@@ -1,0 +1,24 @@
+{
+  "name": "@r-novel/host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Node 宿主编排层：阅读会话、书源搜索、离线下载、本地存储；以 VS Code 扩展 API 子集为契约，由各端注入实现（VS Code 真 API / 浏览器版本地适配器）",
+  "exports": {
+    "./*": "./dist/*.js"
+  },
+  "typesVersions": {
+    "*": {
+      "*": ["dist/*"]
+    }
+  },
+  "scripts": {
+    "build": "tsc -p ./"
+  },
+  "dependencies": {
+    "@r-novel/core": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.0",
+    "@types/vscode": "^1.85.0"
+  }
+}

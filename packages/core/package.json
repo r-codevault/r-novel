@@ -1,0 +1,17 @@
+{
+  "name": "@r-novel/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "平台无关核心逻辑：txt 解析、书源规则引擎、主题色板、消息协议与数据模型（不依赖 Node / VS Code / DOM）",
+  "exports": {
+    "./*": "./dist/*.js"
+  },
+  "typesVersions": {
+    "*": {
+      "*": ["dist/*"]
+    }
+  },
+  "scripts": {
+    "build": "tsc -p ./"
+  }
+}

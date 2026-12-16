@@ -1,0 +1,20 @@
+{
+  "name": "r-novel-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "浏览器版本地服务：桌面图标启动后用默认浏览器阅读（本地 txt + 书源搜索），数据存在本机",
+  "main": "./dist/cli.js",
+  "bin": {
+    "r-novel": "./bin/r-novel.js"
+  },
+  "scripts": {
+    "build": "tsc -p ./",
+    "start": "node dist/cli.js",
+    "shortcut": "node scripts/install-shortcut.js",
+    "smoke": "node scripts/smoke.js"
+  },
+  "dependencies": {
+    "@r-novel/core": "*",
+    "@r-novel/host": "*"
+  }
+}

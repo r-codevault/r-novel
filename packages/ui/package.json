@@ -1,0 +1,18 @@
+{
+  "name": "@r-novel/ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "平台无关阅读界面（Vue 3 组件 + 样式 + 通信桥），构建产物 dist-webview/reader.js + reader.css",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --open /src/dev.html"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.44"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
+    "vite": "^5.4.21",
+    "vue": "^3.5.44"
+  }
+}
