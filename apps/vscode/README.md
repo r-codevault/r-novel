@@ -11,7 +11,7 @@
 | 当前版本 | 1.48.30 |
 | 要求 | VS Code 1.85.0+（实测 1.128.0），Node.js 18+（仅打包时需要） |
 | 开源协议 | MIT |
-| 代码仓库 | [Gitee](https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel-reader)（主仓） · [GitHub](https://github.com/r-codevault/r-novel-reader)（同步镜像） |
+| 代码仓库 | [Gitee](https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel)（主仓） · [GitHub](https://github.com/r-codevault/r-novel)（同步镜像）· 本插件在 `apps/vscode` |
 
 ---
 
@@ -171,21 +171,21 @@
 
 ```bash
 # 1. 克隆仓库（两个仓库内容一致，任选一个）
-git clone https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel-reader.git
+git clone https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel.git
 # 或
-git clone https://github.com/r-codevault/r-novel-reader.git
-cd r-novel-reader
+git clone https://github.com/r-codevault/r-novel.git
+cd r-novel
 
-# 2. 安装依赖并编译
+# 2. 安装依赖并构建（monorepo 根目录一次构建 core / host / ui / 两个应用）
 npm install
-npm run compile
+npm run build
 
 # 3. 打包成 vsix
-npm run package
-# 生成 r-novel-reader-1.48.30.vsix
+npm run package -w r-novel-reader
+# 生成 apps/vscode/r-novel-reader-1.48.30.vsix
 
 # 4. 安装到 VS Code
-code --install-extension r-novel-reader-1.48.30.vsix
+code --install-extension apps/vscode/r-novel-reader-1.48.30.vsix
 ```
 
 安装后**重启 VS Code**（或 `Ctrl+Shift+P` → `Developer: Reload Window`）。
@@ -199,10 +199,10 @@ code --install-extension r-novel-reader-1.48.30.vsix
 
 ```bash
 npm install
-npm run compile
+npm run build          # 根目录: 构建 core / host / ui / 两个应用
 ```
 
-用 VS Code 打开项目目录 → 按 `F5` → 在弹出的「扩展开发宿主」窗口中使用插件。改代码后 `Developer: Reload Window` 生效；或运行 `npm run watch` 自动增量编译。
+用 VS Code 打开 `apps/vscode` 目录 → 按 `F5` → 在弹出的「扩展开发宿主」窗口中使用插件。改代码后 `Developer: Reload Window` 生效（`apps/vscode` 下 `npm run watch` 可监听类型检查）。
 
 > 无法使用 `code` 命令行的环境（如受限终端），请参考 **[docs/INSTALL.md](docs/INSTALL.md)** 的「离线解包安装」章节。
 
@@ -289,29 +289,24 @@ npm run compile
 
 ## 项目结构
 
+本插件是 `r-novel` monorepo 的一个应用（`apps/vscode`），公共逻辑在 `packages/` 下，浏览器版共用同一套包：
+
 ```
-novel-reader/
-├── package.json                # 插件清单（命令 / 视图 / 配置贡献点）
-├── tsconfig.json
-├── src/
-│   ├── extension.ts            # 入口：命令注册、文件加载、编码识别、书架接线
-│   ├── novelParser.ts          # 章节目录解析器（编码/标题识别/去重/告示过滤）
-│   ├── shelf.ts                # 我的书架：书籍列表 + 阅读进度 + 章内位置记忆（globalState）
-│   ├── readerPanel.ts          # 阅读界面 Webview（正文渲染 + 首帧主题变量 + 消息协议）
-│   ├── settings.ts             # 阅读偏好与主题：12 令牌模型 + 预设/省/节气/节日派生
-│   ├── festivals.ts            # 传统节日数据（18 日景 + 5 夜场）与主/辅/点缀色
-│   ├── provinceColors.ts       # 34 省代表色数据
-│   ├── solarTerms.ts           # 廿四节气代表色数据
-│   ├── bookSource.ts           # 书源数据模型与文件存储（导入解析 / 启停 / 导出）
-│   ├── http.ts                 # 书源请求：重定向 + cookie + 解码 + 超时 + 体积上限
-│   ├── onlinePath.ts           # 在线书在书架里的虚拟路径（online://）
-│   ├── rules/                  # legado 规则引擎：HTML 解析 / CSS / JSONPath / 求值 / JS 沙箱
-│   ├── online/                 # 搜索链路：searchUrl 构建 / 结果映射 / 多源并发搜索
-│   └── webviewAssets.ts        # 读取 Vue 打包产物（dist-webview）
-├── webview/reader/             # 阅读界面源码（Vue 3 + Vite）
-├── scripts/                    # 测试与工具脚本（书架 / 解析 / 主题契约 / 冒烟 / 打包登记）
-├── media/                      # 图标资源
-└── docs/                       # 安装教程、配色方案与节日主题规范
+r-novel/
+├── packages/
+│   ├── core/                   # 平台无关核心逻辑（零 Node / VS Code 依赖）
+│   │   └── src/                # novelParser / shelf / settings / bookSource / http / rules/ / online/ / protocol …
+│   ├── host/                   # Node 宿主编排层（VS Code 扩展 API 子集为契约，由各端注入）
+│   │   └── src/                # extension.ts / readerPanel.ts / slacker.ts / 离线存储 / 缓存 / 沙箱(vm) …
+│   └── ui/                     # 阅读界面（Vue 3 + Vite），构建产物 dist-webview/reader.js + reader.css
+├── apps/
+│   ├── vscode/                 # ← 本插件：VS Code 扩展壳
+│   │   ├── src/extension.ts    # 入口薄壳（注入 vscode API → 激活 @r-novel/host）
+│   │   ├── scripts/            # 测试与工具脚本（书架 / 解析 / 主题契约 / 界面冒烟 / 打包登记）
+│   │   ├── media/              # 图标资源
+│   │   └── docs/               # 安装教程、配色方案与节日主题规范
+│   └── browser/                # 浏览器版本地服务（桌面图标启动 → 默认浏览器阅读）
+└── package.json                # npm workspaces 根
 ```
 
 ---
@@ -319,19 +314,15 @@ novel-reader/
 ## 本地开发
 
 ```bash
-npm install          # 安装开发依赖
-npm run compile      # 编译 TypeScript → dist/
-npm run watch        # 监听模式增量编译
+npm install                    # 根目录安装（workspaces）
+npm run build                  # 构建 core / host / ui / apps
+npm test                       # 全部测试（含界面冒烟 + 浏览器版冒烟）
+node apps/vscode/scripts/test-parser.js <小说.txt>   # 对指定小说文件做解析校验
 
-npm test                                  # 全部测试(书架 + 解析器 + 界面冒烟)
-node scripts/test-parser.js <小说.txt>     # 对指定小说文件做解析校验
-node scripts/test-shelf.js                # 书架数据层测试
-node scripts/smoke-webview.js             # 界面视图的 HTML/脚本冒烟测试
-
-npm run package      # 打包 vsix（脚本内已固化 Gitee 相对链接所需的 baseUrl 参数）
+npm run package -w r-novel-reader   # 打包 vsix（脚本内已固化 Gitee 相对链接所需的 baseUrl 参数）
 ```
 
-> `npm run package` 而不是裸 `vsce package`：本项目主仓在 Gitee（并同步到 GitHub），README 的相对链接会让 vsce 自动推断的仓库地址出错，因此脚本里固化了 `--baseContentUrl` / `--baseImagesUrl`。
+> `npm run package` 而不是裸 `vsce package`：主仓在 Gitee（并同步到 GitHub），README 的相对链接会让 vsce 自动推断的仓库地址出错，因此脚本里固化了 `--baseContentUrl` / `--baseImagesUrl`；同时扩展用 esbuild 打成单文件 `dist/extension.js`（`--no-dependencies`），vsix 不依赖 node_modules。
 
 ### 仓库与同步
 
@@ -339,6 +330,20 @@ npm run package      # 打包 vsix（脚本内已固化 Gitee 相对链接所需
 
 | 仓库 | 地址 | 角色 |
 | --- | --- | --- |
+| Gitee | https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel | 主仓（`origin` 的拉取地址） |
+| GitHub | https://github.com/r-codevault/r-novel | 同步镜像 |
+
+本地 `origin` 远端配置了**两个推送地址**，因此一次 push 即可同时更新两边：
+
+```bash
+git remote -v                 # 查看：origin 有 2 条 push 地址（gitee + github）
+git push origin master        # 一次性推送到 Gitee 与 GitHub
+
+# 只想推其中一个时，用独立的 github 远端：
+git push github master
+```
+
+| --- | --- |
 | Gitee | https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel-reader | 主仓（`origin` 的拉取地址） |
 | GitHub | https://github.com/r-codevault/r-novel-reader | 同步镜像 |
 

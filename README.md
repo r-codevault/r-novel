@@ -1,0 +1,73 @@
+# r-novel
+
+小说阅读器 monorepo：**VS Code 插件** + **浏览器版（本地服务）** + 平台无关公共包。
+
+同一套界面（Vue 3）与宿主逻辑，跑在两个壳里：
+
+| 应用 | 说明 | 入口 |
+| --- | --- | --- |
+| [`apps/vscode`](apps/vscode/README.md) | VS Code 扩展「小说阅读器」（含摸鱼模式） | `npm run package -w r-novel-reader` |
+| [`apps/browser`](apps/browser/README.md) | 浏览器版本地服务：桌面图标启动 → 默认浏览器阅读（本地 txt + 书源搜索） | `npm run start -w r-novel-browser` |
+
+## 仓库结构
+
+```
+r-novel/
+├── packages/
+│   ├── core/      @r-novel/core   平台无关核心逻辑（零 Node / VS Code / DOM 依赖）
+│   │              txt 解析 · 书源规则引擎(html/css/jsonPath/evalRule) · 主题色板 · 数据模型 · 消息协议 · 纯 JS 摘要
+│   ├── host/      @r-novel/host   Node 宿主编排层（以 VS Code 扩展 API 子集为契约，由各端注入）
+│   │              阅读会话(readerPanel) · 业务编排(extension) · 离线下载 · 缓存 · vm 沙箱 · 书源/设置/书架存储
+│   └── ui/        @r-novel/ui     阅读界面（Vue 3 组件 + 样式 + 通信桥），构建产物 dist-webview/reader.js + reader.css
+├── apps/
+│   ├── vscode/     r-novel-reader  VS Code 扩展壳（注入真 vscode API；esbuild 打包单文件 extension.js）
+│   └── browser/    r-novel-browser 浏览器版本地服务（HTTP + SSE + vscode API 适配器 + 桌面启动器）
+└── package.json   npm workspaces 根
+```
+
+依赖方向：`apps/*` → `packages/ui` / `packages/host` → `packages/core`。
+
+- **core 不 import** `node:*`、`vscode`、`vue`，也不碰 DOM（仅用 TextDecoder / fetch 等标准 API）——未来做 App / 小程序可直接复用。
+- **ui** 只通过 `acquireVsCodeApi()` + `window` 的 `message` 事件与宿主通信（协议见 `packages/core/src/protocol.ts`），换一个通信桥即可跑在新壳里（浏览器版就是用 `bridge.js` 把 postMessage 接到 HTTP/SSE）。
+- **host** 里的 `import { vscode } from './vscodeRef'` 是注入点：VS Code 版注入真 API，浏览器版注入本地服务适配器（`apps/browser/src/vscodeShim.ts`）。
+
+## 快速开始
+
+```bash
+npm install        # 根目录安装（workspaces）
+npm run build      # 构建 core → host → ui → apps/vscode → apps/browser
+npm test           # 全部测试（含界面冒烟 + 浏览器版冒烟）
+```
+
+### VS Code 插件
+
+```bash
+npm run package -w r-novel-reader          # → apps/vscode/r-novel-reader-<版本>.vsix
+code --install-extension apps/vscode/r-novel-reader-*.vsix
+```
+
+详见 [apps/vscode/README.md](apps/vscode/README.md)。
+
+### 浏览器版
+
+```bash
+npm run start -w r-novel-browser           # 启动本地服务并打开默认浏览器（127.0.0.1:17890）
+npm run shortcut -w r-novel-browser        # Windows: 在桌面创建「小说阅读器」快捷方式
+```
+
+详见 [apps/browser/README.md](apps/browser/README.md)。
+
+## 仓库与同步
+
+代码同时托管在两处，内容保持一致：
+
+| 仓库 | 地址 | 角色 |
+| --- | --- | --- |
+| Gitee | https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel | 主仓（`origin` 的拉取地址） |
+| GitHub | https://github.com/r-codevault/r-novel | 同步镜像 |
+
+`origin` 配置了两个 pushurl，`git push origin master` 一次推送两边。
+
+## 许可
+
+MIT（见 [LICENSE](LICENSE)）

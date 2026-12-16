@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小说阅读器</title>
+<link rel="icon" href="/assets/icon.png">
+<link rel="stylesheet" href="/assets/reader.css">
+<style>/*__FIRST_FRAME__*/</style>
+<style>
+  /* 本地服务 chrome: 弹窗 / toast / 退出按钮 —— 与阅读界面样式解耦 */
+  .rn-overlay {
+    position: fixed; inset: 0; z-index: 2147483646; display: flex;
+    align-items: center; justify-content: center; background: rgba(0, 0, 0, .42);
+    font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .rn-card {
+    width: min(440px, calc(100vw - 32px)); max-height: 80vh; overflow: auto;
+    background: #fbf7ee; color: #2b241c; border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .28); padding: 20px 22px 16px;
+    font-size: 14px; line-height: 1.6;
+  }
+  .rn-card-title { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+  .rn-card-msg { white-space: pre-wrap; word-break: break-word; }
+  .rn-card-detail { white-space: pre-wrap; word-break: break-word; margin-top: 8px; color: #6b5f52; font-size: 13px; }
+  .rn-card-body { margin-top: 12px; }
+  .rn-card-body input[type="text"] {
+    width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 14px;
+    border: 1px solid #b9ab97; border-radius: 8px; background: #fffdf8; color: inherit; outline: none;
+  }
+  .rn-card-body input[type="text"]:focus { border-color: #8d3f22; }
+  .rn-pick-list { display: flex; flex-direction: column; gap: 6px; }
+  .rn-pick-item {
+    text-align: left; padding: 8px 10px; border: 1px solid #d8cbb8; border-radius: 8px;
+    background: #fffdf8; cursor: pointer; font-size: 14px; color: inherit;
+  }
+  .rn-pick-item:hover { background: #f3ead9; }
+  .rn-pick-item.is-picked { border-color: #8d3f22; }
+  .rn-pick-desc { color: #6b5f52; font-size: 12px; margin-left: 6px; }
+  .rn-pick-detail { display: block; color: #6b5f52; font-size: 12px; margin-top: 2px; }
+  .rn-card-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+  .rn-btn {
+    padding: 6px 14px; border-radius: 8px; border: 1px solid #b9ab97; background: #fffdf8;
+    color: #2b241c; font-size: 13px; cursor: pointer;
+  }
+  .rn-btn:hover { background: #f3ead9; }
+  .rn-btn-primary { background: #8d3f22; border-color: #8d3f22; color: #fff; }
+  .rn-btn-primary:hover { background: #7a351c; }
+  .rn-hint { margin-top: 8px; color: #6b5f52; font-size: 12px; }
+
+  #rn-toast-wrap {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%);
+    z-index: 2147483645; display: flex; flex-direction: column; gap: 8px; align-items: center;
+    pointer-events: none; font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .rn-toast {
+    max-width: min(520px, calc(100vw - 48px)); padding: 9px 16px; border-radius: 10px;
+    background: rgba(38, 32, 26, .92); color: #f6efe2; font-size: 13px; line-height: 1.5;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .25); transition: opacity .3s, transform .3s;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .rn-toast-error { background: rgba(140, 32, 24, .94); }
+  .rn-toast-warn { background: rgba(120, 78, 12, .94); }
+  .rn-toast-out { opacity: 0; transform: translateY(6px); }
+
+  #rn-exit-btn {
+    position: fixed; right: 10px; bottom: 8px; z-index: 2147483640;
+    padding: 3px 9px; font-size: 11px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(127, 127, 127, .4); background: rgba(127, 127, 127, .12);
+    color: inherit; opacity: .45; font-family: system-ui, sans-serif;
+  }
+  #rn-exit-btn:hover { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/assets/bridge.js"></script>
+<script src="/assets/reader.js"></script>
+</body>
+</html>

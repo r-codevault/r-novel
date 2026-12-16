@@ -8,7 +8,7 @@
     "r-novel": "./bin/r-novel.js"
   },
   "scripts": {
-    "build": "tsc -p ./",
+    "build": "tsc -p ./ && node scripts/copy-webview.js",
     "start": "node dist/cli.js",
     "shortcut": "node scripts/install-shortcut.js",
     "smoke": "node scripts/smoke.js"

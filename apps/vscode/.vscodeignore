@@ -21,3 +21,5 @@ media/**/*.json
 .shots/**
 .vite-dev.log
 media/icon.svg
+release/**
+.shots/**

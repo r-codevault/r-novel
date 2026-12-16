@@ -38,3 +38,10 @@ release/archive/
 
 # VS Code 版构建时从 packages/ui/dist-webview 复制的产物
 apps/vscode/dist-webview/
+
+# 浏览器版: 构建时从 packages/ui/dist-webview 复制的产物 & 本机 node 路径
+apps/browser/dist-webview/
+apps/browser/bin/node-path.txt
+
+# 本地测试数据目录
+.r-novel-data*/

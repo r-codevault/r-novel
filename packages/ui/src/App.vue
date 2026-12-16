@@ -310,6 +310,7 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
       state.chapterError = null;
       // 协议协商: 宿主声明 protocolVersion>=2 才开严格归属校验(见 src/protocol.ts)
       state.ownershipStrict = ((p.protocolVersion as number) || 0) >= 2;
+      state.slackerAvailable = (p.slackerAvailable as boolean | undefined) !== false;
       // 换书/重开: 轮次归零, 旧书任何迟到的 reqId 都会因"归属不符"被丢弃
       state.chapterReqSeq = 0;
       // 任务表是全局视图, 不因换书清空

@@ -16,6 +16,7 @@ import { vscode } from './vscodeRef';
 import type * as VSCode from 'vscode';
 // 副作用导入: 把 vm 版 @js 沙箱注册进 core 的沙箱注册表
 import './rules/jsSandbox';
+import { hostPlatform } from './hostPlatform';
 import { parseNovel, deriveTitleAuthor, createEmptyNovel, Novel } from '@r-novel/core/novelParser';
 import { ReaderPanel, ShelfItemView, DrawerTab, ReaderPanelState, OfflineStatusView, ChapterMarksView } from './readerPanel';
 import { ShelfStore } from '@r-novel/core/shelf';
@@ -1062,7 +1063,7 @@ export function activate(context: VSCode.ExtensionContext): void {
 function openEmptyReader(tab?: DrawerTab): void {
     // 同步路径: 取号紧跟 createOrShow, 让还在飞的"慢打开"作废
     nextOpenIntent();
-    ReaderPanel.createOrShow(createEmptyNovel(shelfItems().length === 0), 0, 0, store);
+    ReaderPanel.createOrShow(createEmptyNovel(shelfItems().length === 0, hostPlatform.name), 0, 0, store);
     refreshShelfView();
     syncLibraryToView();
     if (tab) {
@@ -2306,8 +2307,12 @@ function openEmptyReader(tab?: DrawerTab): void {
         onStateChange: (active: boolean) => ReaderPanel.setSlackerActive(active),
     });
     // 阅读面板(新开/重开)init 时实时查询摸鱼会话状态, 保证侧边栏高亮不丢
-    ReaderPanel.slackerStateProvider = () => slacker.isActive;
-    context.subscriptions.push(slacker.register());
+    // 摸鱼模式是 VS Code 专属(伪装成编辑器里的代码文档); 浏览器版不接入,
+    // slackerStateProvider 保持未设置 → init.slackerAvailable=false → 侧边栏隐藏入口
+    if (hostPlatform.name !== 'browser') {
+        ReaderPanel.slackerStateProvider = () => slacker.isActive;
+        context.subscriptions.push(slacker.register());
+    }
 
 
     // ---------------------------------------------------------------- VS Code 设置页 -> 同步阅读偏好

@@ -291,19 +291,26 @@ export function findChapter(novel: Novel, keyword: string): NovelChapter | undef
  *
  * 判定方式: `filePath === ''`。凡是把进度写回书架/阅读历史的地方都要跳过空路径。
  */
-export function createEmptyNovel(shelfEmpty = true): Novel {
-    const content = [
+export function createEmptyNovel(shelfEmpty = true, platform: 'vscode' | 'browser' = 'vscode'): Novel {
+    const lines: string[] = [
         shelfEmpty ? '书架里还没有小说。' : '书架上暂时没有可读的书。',
         '',
         '可以这样开始：',
         '· 点左侧「书源」搜索在线书籍（需先导入书源）',
-        '· 按 Ctrl+Shift+P 执行「小说阅读器: 打开小说文件」，导入本地 txt',
-        '· 或在资源管理器里右键任意 .txt 文件 →「打开小说文件」',
-        '',
+    ];
+    if (platform === 'browser') {
+        lines.push('· 点左侧「书架」→「＋ 添加书籍」导入本地 txt');
+    } else {
+        lines.push('· 按 Ctrl+Shift+P 执行「小说阅读器: 打开小说文件」，导入本地 txt');
+        lines.push('· 或在资源管理器里右键任意 .txt 文件 →「打开小说文件」');
+    }
+    lines.push('');
+    lines.push(
         shelfEmpty
             ? '导入后会自动登记进书架，阅读进度也会自动记录。'
-            : '若书架里有书但打不开，可能是原文件被移动或删除，重新导入即可。',
-    ].join('\n');
+            : '若书架里有书但打不开，可能是原文件被移动或删除，重新导入即可。'
+    );
+    const content = lines.join('\n');
     return {
         filePath: '',
         bookTitle: '小说阅读器',

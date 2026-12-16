@@ -198,7 +198,7 @@ function startSlacker(): void {
 
     <!-- 摸鱼模式: 动作入口(不开弹窗), 图标为趴着偷懒的猫(用户提供的摸鱼猫图标);
          摸鱼会话开启中高亮 -->
-    <button class="menu-item" :class="{ active: state.slackerActive }" data-menu="slacker"
+    <button v-if="state.slackerAvailable" class="menu-item" :class="{ active: state.slackerActive }" data-menu="slacker"
       title="摸鱼模式（伪装成写代码阅读）" @click="startSlacker">
       <span class="menu-ico" v-html="SVG_SLACKER"></span>
       <span class="menu-label">摸鱼模式</span>

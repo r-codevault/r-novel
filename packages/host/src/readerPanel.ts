@@ -76,6 +76,8 @@ interface InitPayload {
     protocolVersion?: number;
     /** 全局下载任务表快照(webview 任务表, 按 filePath 键) */
     downloadTasks?: DownloadTaskView[];
+    /** 本宿主是否提供摸鱼模式(浏览器版为 false, 侧边栏据此隐藏入口) */
+    slackerAvailable?: boolean;
 }
 
 type WebviewMessage =
@@ -1630,6 +1632,7 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
             // 协议版本协商: 老 webview 忽略这两个字段, 新 webview 据此开严格模式
             protocolVersion: PROTOCOL_VERSION,
             downloadTasks: this._downloadTasks(),
+            slackerAvailable: !!ReaderPanel.slackerStateProvider,
         };
         this._openSettingsOnLoad = false;
         this._panel.webview.postMessage({ type: 'init', payload });
