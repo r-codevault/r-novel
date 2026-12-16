@@ -49,6 +49,7 @@
   /* ============ 屏容器 ============ */
   .screen{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg);overflow:hidden}
   .screen.active{display:flex}
+  .screen.overlay{display:flex;z-index:30}
   .scroll{flex:1;overflow:hidden;position:relative}
   .statusbar{height:36px;flex:none;display:flex;align-items:center;justify-content:space-between;
              padding:0 18px 0 26px;font-size:13px;font-weight:700;letter-spacing:.3px}
@@ -925,8 +926,8 @@
             </div>
             <div class="l2-lab">点击区域</div>
             <div class="zone" data-pick-group>
-              <button data-pick class="on">上一页<small>左 1/3</small></button>
-              <button data-pick>呼出菜单<small>中间</small></button>
+              <button data-pick>上一页<small>左 1/3</small></button>
+              <button data-pick class="on">呼出菜单<small>中间</small></button>
               <button data-pick>下一页<small>右 1/3</small></button>
             </div>
           </div>
@@ -1334,6 +1335,7 @@
   var menuBottomEl = document.querySelector('#s-reader-menu .menu-bottom');
   var lvl1El = document.getElementById('rdLvl1');
   var sourcesEl = document.getElementById('s-sources');
+  var catalogEl = document.getElementById('s-catalog');
 
   function setTab(name) {
     tabs.forEach(function (t) { t.classList.toggle('on', t.dataset.go === name); });
@@ -1427,6 +1429,41 @@
       cb();
     }, 240);
   }
+  // 目录页：自右侧滑入；离开时向右滑出（滑出期间作为覆盖层盖在目标屏之上，露出下层页面）
+  function openCatalog() {
+    setSheet('rdLvl1', true);
+    if (isShot) { showScreen('catalog'); setTab('catalog'); return; }
+    animLock = true;
+    catalogEl.classList.add('overlay');
+    catalogEl.style.transition = 'none';
+    catalogEl.style.transform = 'translateX(100%)';
+    void catalogEl.offsetHeight;
+    catalogEl.style.transition = 'transform .26s cubic-bezier(.22,.85,.3,1)';
+    catalogEl.style.transform = 'translateX(0)';
+    setTimeout(function () {
+      catalogEl.classList.remove('overlay');
+      catalogEl.style.transition = 'none';
+      catalogEl.style.transform = 'none';
+      showScreen('catalog');
+      setTab('catalog');
+      animLock = false;
+    }, 260);
+  }
+  function closeCatalogTo(id) {
+    if (isShot) { doShow(id); return; }
+    animLock = true;
+    catalogEl.classList.add('overlay');
+    doShow(id);
+    catalogEl.style.transition = 'transform .22s cubic-bezier(.45,.05,.75,.5)';
+    catalogEl.style.transform = 'translateX(100%)';
+    setTimeout(function () {
+      catalogEl.classList.remove('overlay');
+      catalogEl.style.transition = 'none';
+      catalogEl.style.transform = 'none';
+      animLock = false;
+    }, 220);
+  }
+
   function doShow(id) {
     setSheet('rdLvl1', true);
     showScreen(id);
@@ -1459,6 +1496,15 @@
       setSheet('rdLvl1', true);
       showScreen('sources');
       setBatch(true);
+      return;
+    }
+    if (id === 'catalog') {
+      if (curScreen === 'catalog') return;
+      openCatalog();
+      return;
+    }
+    if (curScreen === 'catalog') {
+      closeCatalogTo(id);
       return;
     }
     if (SHEET_BY_SCREEN[id]) {
