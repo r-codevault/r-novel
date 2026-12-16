@@ -223,7 +223,7 @@
 
   /* ============ 5. 阅读设置（起点式底部面板：一级 + 二级上滑切换） ============ */
   .sheet-wrap{position:absolute;inset:0;z-index:8;overflow:hidden}
-  #s-settings .sheet-wrap{top:70px}
+  #s-settings .sheet-wrap{top:80px}
   .rd-sheet{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,#E9D9BB 0%,#E0CEAB 100%);
             border-radius:0;padding:8px 18px 26px;color:#3A2E1D;will-change:transform}
   .rd-sheet .grip{width:36px;height:4px;border-radius:2px;background:rgba(90,65,30,.22);margin:2px auto 16px}
@@ -1278,12 +1278,19 @@
   var SHEETS = ['rdLvl1', 'rdFont', 'rdPager', 'rdDisplay', 'rdMore'];
   var curSheet = 'rdLvl1';
   var sheetTimer = null;
+  var curScreen = 'shelf';
+  var animLock = false;
+  var isShot = new URLSearchParams(location.search).get('shot') === '1';
+  var menuTopEl = document.querySelector('#s-reader-menu .menu-top');
+  var menuBottomEl = document.querySelector('#s-reader-menu .menu-bottom');
+  var lvl1El = document.getElementById('rdLvl1');
 
   function setTab(name) {
     tabs.forEach(function (t) { t.classList.toggle('on', t.dataset.go === name); });
   }
 
   function showScreen(id) {
+    curScreen = id;
     screens.forEach(function (s) { s.classList.toggle('active', s.id === 's-' + id); });
     var sc = document.querySelector('#s-' + id + ' .scroll');
     if (sc) sc.scrollTop = 0;
@@ -1325,17 +1332,98 @@
     curSheet = id;
   }
 
-  function go(id) {
-    if (SHEET_BY_SCREEN[id]) {
-      showScreen('settings');
-      setSheet(SHEET_BY_SCREEN[id], true);
-      return;
-    }
-    if (!document.getElementById('s-' + id)) return;
-    // 离开设置屏时复位到一级面板，下次进入从一级开始
+  // ===== 0 级弹窗（呼出菜单）与 1 级面板（阅读设置）的出现 / 离开动画 =====
+  function animateMenuIn() {
+    menuTopEl.style.transition = 'none';
+    menuBottomEl.style.transition = 'none';
+    menuTopEl.style.transform = 'translateY(-105%)';
+    menuBottomEl.style.transform = 'translateY(105%)';
+    void menuTopEl.offsetHeight;
+    menuTopEl.style.transition = 'transform .24s cubic-bezier(.22,.85,.3,1)';
+    menuBottomEl.style.transition = 'transform .24s cubic-bezier(.22,.85,.3,1)';
+    menuTopEl.style.transform = 'translateY(0)';
+    menuBottomEl.style.transform = 'translateY(0)';
+  }
+  function animateMenuOut(cb) {
+    animLock = true;
+    menuTopEl.style.transition = 'transform .22s cubic-bezier(.45,.05,.75,.5)';
+    menuBottomEl.style.transition = 'transform .22s cubic-bezier(.45,.05,.75,.5)';
+    menuTopEl.style.transform = 'translateY(-105%)';
+    menuBottomEl.style.transform = 'translateY(105%)';
+    setTimeout(function () {
+      menuTopEl.style.transition = 'none';
+      menuBottomEl.style.transition = 'none';
+      menuTopEl.style.transform = 'none';
+      menuBottomEl.style.transform = 'none';
+      animLock = false;
+      cb();
+    }, 220);
+  }
+  function animateSheetIn() {
+    lvl1El.style.transition = 'none';
+    lvl1El.style.transform = 'translateY(105%)';
+    void lvl1El.offsetHeight;
+    lvl1El.style.transition = 'transform .26s cubic-bezier(.22,.85,.3,1)';
+    lvl1El.style.transform = 'translateY(0)';
+  }
+  function animateSheetOut(cb) {
+    animLock = true;
+    lvl1El.style.transition = 'transform .24s cubic-bezier(.45,.05,.75,.5)';
+    lvl1El.style.transform = 'translateY(105%)';
+    setTimeout(function () {
+      lvl1El.style.transition = 'none';
+      lvl1El.style.transform = 'none';
+      animLock = false;
+      cb();
+    }, 240);
+  }
+  function doShow(id) {
     setSheet('rdLvl1', true);
     showScreen(id);
     setTab(id);
+  }
+
+  function go(id) {
+    if (animLock) return;
+    if (SHEET_BY_SCREEN[id]) {
+      var target = SHEET_BY_SCREEN[id];
+      if (target !== 'rdLvl1') {
+        // 直接打开某个二级面板（桌面 tab / 截图参数）
+        showScreen('settings');
+        setSheet(target, true);
+        return;
+      }
+      if (curScreen === 'settings') { setSheet('rdLvl1'); return; }
+      if (curScreen === 'reader-menu') {
+        animateMenuOut(function () {
+          showScreen('settings');
+          setSheet('rdLvl1', true);
+          animateSheetIn();
+        });
+        return;
+      }
+      showScreen('settings');
+      setSheet('rdLvl1', true);
+      if (!isShot) animateSheetIn();
+      return;
+    }
+    if (!document.getElementById('s-' + id)) return;
+    if (id === 'reader-menu') {
+      if (curScreen === 'reader-menu') return;
+      showScreen('reader-menu');
+      setTab(id);
+      if (!isShot) animateMenuIn();
+      return;
+    }
+    if (curScreen === 'reader-menu') {
+      animateMenuOut(function () { doShow(id); });
+      return;
+    }
+    if (curScreen === 'settings') {
+      animateSheetOut(function () { doShow(id); });
+      return;
+    }
+    doShow(id);
   }
 
   function showToast(msg) {
