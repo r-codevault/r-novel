@@ -15,8 +15,8 @@
     --sans:"PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei",system-ui,sans-serif;
     --rd-size:19px; --rd-lh:1.95;
   }
-  /* ===== 阅读主题变量（阅读页 / 呼出菜单 / 设置面板共用；默认米黄） ===== */
-  :root, body[data-theme="paper"]{
+  /* ===== 阅读主题变量（阅读页 / 呼出菜单 / 设置面板共用；默认羊皮纸） ===== */
+  body[data-theme="paper"]{
     --paper:#F6EFE0; --reader-ink:#2B2520; --reader-sub:#6F6350; --reader-icon:#6F6350; --reader-foot:#6F6350;
     --reader-bar-bg:#DCD0B8; --reader-bar-fill:#A43E20; --reader-status:#4A4136;
     --panel-grad:linear-gradient(180deg,#DCC8A2 0%,#D4BE96 100%);
@@ -24,7 +24,7 @@
     --accent-solid:#A43E20; --accent-deep:#8A3418; --on-accent:#FFFFFF;
     --track-bg:#C2AB82; --knob-bg:#FBF6EC; --switch-off:#B7A480; --switch-knob:#FFFFFF; --divider:#CDB88F;
   }
-  body[data-theme="parchment"]{
+  :root, body[data-theme="parchment"]{
     --paper:#EFE0C0; --reader-ink:#3A2C18; --reader-sub:#6E5A38; --reader-icon:#6E5A38; --reader-foot:#6E5A38;
     --reader-bar-bg:#DCC9A2; --reader-bar-fill:#8A3418; --reader-status:#4A3A22;
     --panel-grad:linear-gradient(180deg,#D0B78C 0%,#C8AE82 100%);
@@ -235,8 +235,6 @@
   .menu-tools button{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11px;color:var(--panel-sub);width:48px}
   .menu-tools .ci{width:46px;height:46px;border-radius:50%;background:var(--ctrl-bg);display:flex;align-items:center;justify-content:center;color:var(--ctrl-ink)}
   .menu-tools .ci svg{width:22px;height:22px}
-  .menu-tools .ci.main{background:var(--accent-solid);color:var(--on-accent)}
-  .menu-tools button.main-btn{color:var(--accent-deep);font-weight:700}
 
   /* ============ 4. 目录 ============ */
   .cat-top{flex:none;margin:2px 20px 6px;background:var(--card);border:1px solid #F0E9DC;border-radius:14px;padding:12px 14px;
@@ -563,7 +561,7 @@
   .toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
-<body>
+<body data-theme="parchment">
 
 <!-- ============ SVG 图标库 ============ -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -635,8 +633,8 @@
     <button class="tab" data-go="profile">10 我的</button>
   </div>
   <div class="tabs" id="themeTabs">
-    <button class="tab" data-set-theme="paper">主题：米黄</button>
-    <button class="tab" data-set-theme="parchment">羊皮纸</button>
+    <button class="tab" data-set-theme="parchment">主题：羊皮纸</button>
+    <button class="tab" data-set-theme="paper">米黄</button>
     <button class="tab" data-set-theme="green">护眼</button>
     <button class="tab" data-set-theme="night">夜间</button>
     <button class="tab" data-set-theme="black">省电</button>
@@ -794,7 +792,7 @@
           </div>
           <div class="menu-tools">
             <button data-go="catalog"><span class="ci"><svg class="ic"><use href="#i-list"/></svg></span>目录</button>
-            <button class="main-btn" data-go="settings"><span class="ci main"><svg class="ic"><use href="#i-aa"/></svg></span>设置</button>
+            <button data-go="settings"><span class="ci"><svg class="ic"><use href="#i-aa"/></svg></span>设置</button>
             <button data-go="notes"><span class="ci"><svg class="ic"><use href="#i-note"/></svg></span>笔记</button>
             <button data-go="download"><span class="ci"><svg class="ic"><use href="#i-download"/></svg></span>缓存</button>
             <button data-toast="已切换为下一书源（演示）"><span class="ci"><svg class="ic"><use href="#i-refresh"/></svg></span>换源</button>
@@ -885,11 +883,11 @@
             </div>
 
             <div class="theme-row" data-pick-group>
-              <button class="tdot t1 on" data-pick data-theme-pick="paper" aria-label="米黄"><span class="curck"><svg class="ic"><use href="#i-check"/></svg></span></button>
+              <button class="tdot t5 on" data-pick data-theme-pick="parchment" aria-label="羊皮纸"><span class="curck"><svg class="ic"><use href="#i-check"/></svg></span></button>
+              <button class="tdot t1" data-pick data-theme-pick="paper" aria-label="米黄"><span class="curck"><svg class="ic"><use href="#i-check"/></svg></span></button>
               <button class="tdot t2" data-pick data-theme-pick="night" aria-label="夜间"><span class="tlab">夜间</span><span class="curck"><svg class="ic"><use href="#i-check"/></svg></span></button>
               <button class="tdot t3" data-pick data-theme-pick="black" aria-label="省电"><span class="tlab">省电</span><span class="curck"><svg class="ic"><use href="#i-check"/></svg></span></button>
               <button class="tdot t4" data-pick data-theme-pick="green" aria-label="护眼"><span class="tlab">护眼</span><span class="curck"><svg class="ic"><use href="#i-check"/></svg></span></button>
-              <button class="tdot t5" data-pick data-theme-pick="parchment" aria-label="羊皮纸"><span class="curck"><svg class="ic"><use href="#i-check"/></svg></span></button>
               <button class="tdot more" data-toast="更多主题：纯白 / 暗夜绿 / 自定义背景"><svg class="ic"><use href="#i-plus"/></svg>更多</button>
             </div>
 
@@ -1385,10 +1383,10 @@
   var sourcesEl = document.getElementById('s-sources');
   var catalogEl = document.getElementById('s-catalog');
 
-  var THEMES = ['paper', 'parchment', 'green', 'night', 'black'];
-  var curTheme = 'paper';
+  var THEMES = ['parchment', 'paper', 'green', 'night', 'black'];
+  var curTheme = 'parchment';
   function setTheme(id) {
-    if (THEMES.indexOf(id) < 0) id = 'paper';
+    if (THEMES.indexOf(id) < 0) id = 'parchment';
     curTheme = id;
     document.body.setAttribute('data-theme', id);
     Array.prototype.forEach.call(document.querySelectorAll('[data-set-theme]'), function (b) {
@@ -1664,7 +1662,7 @@
     if (nightBtn) {
       e.stopPropagation();
       var toNight = !(curTheme === 'night' || curTheme === 'black');
-      setTheme(toNight ? 'night' : 'paper');
+      setTheme(toNight ? 'night' : 'parchment');
       showToast(toNight ? '已切换为夜间模式' : '已切换为日间模式');
       return;
     }
@@ -1726,7 +1724,7 @@
   // 初始屏：?screen=xxx&shot=1
   var q = new URLSearchParams(location.search);
   if (q.get('shot') === '1') document.body.classList.add('shot');
-  setTheme(q.get('theme') || 'paper');
+  setTheme(q.get('theme') || 'parchment');
   go(q.get('screen') || 'shelf');
   applyFontSize();
 })();
