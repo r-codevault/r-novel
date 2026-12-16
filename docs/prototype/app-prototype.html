@@ -222,44 +222,93 @@
   .cat-note{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 0 16px;font-size:10.5px;color:#B0A491}
   .cat-note .dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:1px}
 
-  /* ============ 5. 阅读设置抽屉 ============ */
-  .sheet-wrap{position:absolute;inset:0;z-index:8;background:rgba(18,13,8,.45);display:flex;flex-direction:column;justify-content:flex-end}
-  .sheet{background:#FBF8F2;border-radius:22px 22px 0 0;padding:16px 20px 24px;box-shadow:0 -12px 34px rgba(0,0,0,.22)}
-  .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-  .sheet-head b{font-size:16.5px;font-weight:800;letter-spacing:.3px}
+  /* ============ 5. 阅读设置抽屉（一级面板 + 二级「更多设置」） ============ */
+  .sheet-wrap{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;justify-content:flex-end}
+  .sheet-dim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,13,8,.08) 0%,rgba(18,13,8,.24) 42%,rgba(18,13,8,.34) 100%)}
+  .sheet{position:relative;background:#FCF8F1;border-radius:24px 24px 0 0;padding:8px 20px 26px;
+         box-shadow:0 -18px 44px rgba(30,20,10,.22)}
+  .sheet-grip{width:36px;height:4px;border-radius:2px;background:#DDD3C2;margin:2px auto 10px}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .sheet-head b{font-size:17px;font-weight:800;letter-spacing:.3px}
+  .sheet-head .more{display:flex;align-items:center;gap:1px;font-size:12px;font-weight:600;color:var(--accent);padding:6px 2px 6px 8px}
+  .sheet-head .more svg{width:13px;height:13px}
   .sheet-head .iconbtn{width:32px;height:32px;color:var(--ink2)}
   .set-sec{margin-bottom:13px}
-  .set-lab{font-size:11.5px;color:var(--ink3);margin-bottom:8px;letter-spacing:.3px}
-  .themes{display:flex;gap:18px;padding:2px 2px 2px}
-  .theme{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10.5px;color:var(--ink2);position:relative}
-  .theme .sw{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-             font-family:var(--serif);font-size:14px;border:1px solid rgba(0,0,0,.08);position:relative}
+  .set-lab-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+  .set-lab{font-size:11.5px;color:var(--ink3);letter-spacing:.3px}
+  .set-val{font-size:11px;color:var(--ink2);font-variant-numeric:tabular-nums}
+
+  /* 亮度细滑条 */
+  .bright-row{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
+  .bright-row .lab{font-size:11.5px;color:var(--ink3);width:26px;flex:none}
+  .bright-row svg{width:16px;height:16px;color:var(--ink2);flex:none}
+  .thin-slider{flex:1;height:26px;display:flex;align-items:center}
+  .thin-slider .trk{width:100%;height:4px;border-radius:2px;background:#E7DECE;position:relative}
+  .thin-slider .trk i{position:absolute;left:0;top:0;bottom:0;width:68%;border-radius:2px;background:linear-gradient(90deg,#D9A05B,var(--accent))}
+  .thin-slider .trk b{position:absolute;top:50%;left:68%;width:16px;height:16px;border-radius:50%;background:#fff;
+                      border:2px solid var(--accent);transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(0,0,0,.16)}
+
+  /* 字号胶囊 */
+  .size-pill{height:52px;border-radius:17px;background:#F2ECE1;display:flex;align-items:center;gap:10px;padding:0 8px}
+  .size-pill .stepbtn{width:36px;height:36px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;
+                      font-family:var(--serif);font-weight:700;color:var(--ink2);flex:none;box-shadow:0 1px 4px rgba(80,55,25,.12)}
+  .size-pill .stepbtn.sm{font-size:13px}
+  .size-pill .stepbtn.lg{font-size:16px;color:var(--ink)}
+  .size-pill .light-slider{flex:1;height:34px;display:flex;align-items:center;position:relative}
+  .size-pill .light-slider .trk{width:100%;height:4px;border-radius:2px;background:#E1D7C5;position:relative}
+  .size-pill .light-slider .trk i{position:absolute;left:0;top:0;bottom:0;width:46%;border-radius:2px;background:var(--accent)}
+  .size-pill .light-slider .trk b{position:absolute;top:50%;left:46%;width:18px;height:18px;border-radius:50%;background:#fff;
+                                  border:2px solid var(--accent);transform:translate(-50%,-50%);box-shadow:0 2px 5px rgba(120,60,25,.25)}
+
+  /* 主题色卡 */
+  .themes{display:flex;gap:20px;padding:2px 2px 0}
+  .theme{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10.5px;color:var(--ink3);position:relative}
+  .theme .sw{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+             font-family:var(--serif);font-size:14px;border:1px solid rgba(60,40,20,.10);position:relative;
+             box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
+  .theme .sw.d1{background:linear-gradient(150deg,#FBF5E7,#EDE0C7);color:#2B2520}
+  .theme .sw.d2{background:linear-gradient(150deg,#F3E2BC,#DFC893);color:#3A2C18}
+  .theme .sw.d3{background:linear-gradient(150deg,#E6EFDD,#C9DBB8);color:#233822}
+  .theme .sw.d4{background:linear-gradient(150deg,#2A2622,#141210);color:#E6D9B8;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
   .theme.on .sw{outline:2px solid var(--accent);outline-offset:2px}
   .theme.on{color:var(--accent-deep);font-weight:700}
-  .theme .sw.d1{background:#F6EFE0;color:#2B2520}
-  .theme .sw.d2{background:#EFE0C0;color:#3A2C18}
-  .theme .sw.d3{background:#DDE8D2;color:#233822}
-  .theme .sw.d4{background:#1B1917;color:#E6D9B8}
   .theme .check{position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border-radius:50%;background:var(--accent);
-                color:#fff;display:none;align-items:center;justify-content:center}
+                color:#fff;display:none;align-items:center;justify-content:center;box-shadow:0 0 0 2px #FCF8F1}
   .theme .check svg{width:10px;height:10px;stroke-width:3.2}
   .theme.on .check{display:flex}
-  .fontsize-row{display:flex;align-items:center;gap:12px}
-  .stepbtn{width:38px;height:34px;border-radius:10px;background:#F1EBDF;display:flex;align-items:center;justify-content:center;
-           font-family:var(--serif);font-weight:700;font-size:14px;color:var(--ink2);flex:none}
-  .stepbtn.big{font-size:18px}
-  .light-slider{flex:1;height:30px;display:flex;align-items:center;position:relative}
-  .light-slider .trk{width:100%;height:4px;border-radius:2px;background:#E4DCCB;position:relative}
-  .light-slider .trk i{position:absolute;left:0;top:0;bottom:0;width:46%;border-radius:2px;background:var(--accent)}
-  .light-slider .trk b{position:absolute;top:50%;left:46%;width:16px;height:16px;border-radius:50%;background:#fff;
-                       border:2px solid var(--accent);transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(0,0,0,.15)}
-  .fontsize-val{width:34px;text-align:right;font-size:13px;font-weight:700;color:var(--accent-deep);font-variant-numeric:tabular-nums}
-  .chips-wrap{display:flex;gap:8px}
-  .chips-wrap .chip{flex:1;justify-content:center;height:32px;font-size:12px;border-radius:10px;background:#F1EBDF;color:var(--ink2)}
-  .chips-wrap .chip.on{background:var(--accent-soft);color:var(--accent-deep);font-weight:700;box-shadow:inset 0 0 0 1px rgba(181,74,42,.35)}
-  .toggle-row{display:flex;align-items:center;justify-content:space-between;height:39px;font-size:13px;color:var(--ink)}
-  .toggle-row .r{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--ink3)}
-  .toggle-row + .toggle-row{border-top:1px solid var(--line2)}
+
+  /* 翻页方式图标卡 */
+  .page-modes{display:flex;gap:8px}
+  .pmode{flex:1;height:56px;border-radius:13px;background:#F2ECE1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+         font-size:10px;color:var(--ink2);transition:.15s}
+  .pmode svg{width:21px;height:21px;stroke-width:1.7}
+  .pmode.on{background:var(--accent-soft);color:var(--accent-deep);font-weight:700;box-shadow:inset 0 0 0 1px rgba(181,74,42,.32)}
+
+  /* 字体 / 行距：标签在左、chips 在右 */
+  .inline-row{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+  .inline-row .lab{width:28px;flex:none;font-size:11.5px;color:var(--ink3)}
+  .chips-wrap{display:flex;gap:7px;flex:1}
+  .chips-wrap .chip{flex:1;justify-content:center;height:33px;font-size:12px;border-radius:10px;background:#F2ECE1;color:var(--ink2)}
+  .chips-wrap .chip.on{background:#fff;color:var(--accent-deep);font-weight:700;box-shadow:0 1px 5px rgba(120,60,25,.14), inset 0 0 0 1px rgba(181,74,42,.38)}
+  .chip.f-serif{font-family:var(--serif)}
+  .chip.f-kai{font-family:"KaiTi","STKaiti","Kaiti SC",var(--serif)}
+
+  /* 二级「更多设置」 */
+  .sheet.more-sheet{padding-bottom:28px}
+  .more-head{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+  .more-head .iconbtn{width:32px;height:32px;margin-left:-6px}
+  .more-head b{flex:1;font-size:16.5px;font-weight:800}
+  .slider-row{display:flex;align-items:center;gap:10px;height:38px}
+  .slider-row .lab{width:52px;flex:none;font-size:12.5px;color:var(--ink)}
+  .slider-row .thin-slider{flex:1}
+  .slider-row .val{width:30px;flex:none;text-align:right;font-size:11px;color:var(--ink3)}
+  .switch-list{margin-top:8px;background:#F6F1E7;border-radius:15px;padding:0 13px}
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;padding:8px 0;font-size:13px;color:var(--ink)}
+  .toggle-row + .toggle-row{border-top:1px solid #EAE2D4}
+  .toggle-row .tx b{display:block;font-size:13px;font-weight:500}
+  .toggle-row .tx small{display:block;font-size:10.5px;color:var(--ink3);margin-top:2px}
+  .toggle-row .switch{transform:scale(.94);transform-origin:right center}
+  .more-foot{margin-top:12px;text-align:center;font-size:10.5px;color:#B3A793}
 
   /* ============ 6. 搜索 ============ */
   .searchbar{flex:none;display:flex;align-items:center;gap:9px;padding:2px 16px 8px}
@@ -464,6 +513,12 @@
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-p-flip" viewBox="0 0 24 24"><path d="M5 4h10v16H5z"/><path d="M15 4c2.6 2.8 2.6 12.2 0 15"/></symbol>
+  <symbol id="i-p-cover" viewBox="0 0 24 24"><rect x="4" y="7" width="11" height="14" rx="1.2"/><path d="M9 3h11v14"/></symbol>
+  <symbol id="i-p-slide" viewBox="0 0 24 24"><path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/></symbol>
+  <symbol id="i-p-scroll" viewBox="0 0 24 24"><path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/></symbol>
+  <symbol id="i-p-none" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="16" rx="1.5"/></symbol>
   <!-- 状态栏 -->
   <symbol id="i-sig" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="0.8" fill="currentColor"/><rect x="4.5" y="6" width="3" height="6" rx="0.8" fill="currentColor"/><rect x="9" y="3.5" width="3" height="8.5" rx="0.8" fill="currentColor"/><rect x="13.5" y="1" width="3" height="11" rx="0.8" fill="currentColor"/></symbol>
   <symbol id="i-wifi" viewBox="0 0 18 13"><path d="M1 4.5a12 12 0 0116 0" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M4 7.6a7.5 7.5 0 0110 0" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="9" cy="11" r="1.5" fill="currentColor"/></symbol>
@@ -480,6 +535,7 @@
     <button class="tab" data-go="reader-menu">3 呼出菜单</button>
     <button class="tab" data-go="catalog">4 目录</button>
     <button class="tab" data-go="settings">5 阅读设置</button>
+    <button class="tab" data-go="settings-more">5b 更多设置</button>
     <button class="tab" data-go="search">6 书源搜索</button>
     <button class="tab" data-go="sources">7 书源管理</button>
     <button class="tab" data-go="download">8 离线下载</button>
@@ -721,31 +777,49 @@
         </div>
       </section>
 
-      <!-- ================= 5. 阅读设置 ================= -->
+      <!-- ================= 5. 阅读设置（一级面板） ================= -->
       <section class="screen reader" id="s-settings">
         <div class="statusbar">
           <span>16:14</span>
           <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#4A4136"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#4A4136"/></svg>
             <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#4A4136" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#4A4136"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#4A4136" fill-opacity=".45"/></svg></span>
         </div>
-        <div class="rd-body" style="opacity:.5">
+        <div class="rd-body">
           <div class="rd-article">
             <h4>第五百一十三章 师尊赐宝</h4>
             <p>“息壤？”站在庭院门外的黑袍道人见状，不由吃惊，“牧师妹，你弄到了息壤？”</p>
             <p>白衣女子却没理会，而是看着秦云。</p>
             <p>秦云接过这先天奇物“息壤”后，收起后，就拿出了白玉令：“牧师姐，将一缕法力引入其中，到时候便可一起进入雷兽府了。”</p>
+            <p>“咻。”白衣女子一弹指，一缕法力飞入白玉令内。</p>
+            <p>“这些时日我都会在碧游宫，出发时来找我。”白衣女子说道。</p>
           </div>
         </div>
         <div class="sheet-wrap" style="z-index:9">
-          <div class="dim" style="position:absolute;inset:0;background:rgba(18,13,8,.42)" data-go="reader"></div>
-          <div class="sheet" style="position:relative">
+          <div class="sheet-dim" data-go="reader"></div>
+          <div class="sheet">
+            <div class="sheet-grip"></div>
             <div class="sheet-head">
               <b>阅读设置</b>
-              <button class="iconbtn" data-go="reader" aria-label="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+              <button class="more" data-go="settings-more">更多设置 <svg class="ic"><use href="#i-chev"/></svg></button>
+            </div>
+
+            <div class="bright-row">
+              <span class="lab">亮度</span>
+              <svg class="ic"><use href="#i-sun"/></svg>
+              <div class="thin-slider"><div class="trk"><i></i><b></b></div></div>
             </div>
 
             <div class="set-sec">
-              <div class="set-lab">主题</div>
+              <div class="set-lab-row"><span class="set-lab">字号</span><span class="set-val" id="fontVal">19</span></div>
+              <div class="size-pill">
+                <button class="stepbtn sm" data-font="-1" aria-label="减小字号">A-</button>
+                <div class="light-slider"><div class="trk"><i id="fontFill" style="width:46%"></i><b id="fontKnob" style="left:46%"></b></div></div>
+                <button class="stepbtn lg" data-font="1" aria-label="增大字号">A+</button>
+              </div>
+            </div>
+
+            <div class="set-sec">
+              <div class="set-lab-row"><span class="set-lab">主题</span></div>
               <div class="themes" data-pick-group>
                 <button class="theme on" data-pick><span class="sw d1">Aa<span class="check"><svg class="ic"><use href="#i-check"/></svg></span></span>米黄</button>
                 <button class="theme" data-pick><span class="sw d2">Aa<span class="check"><svg class="ic"><use href="#i-check"/></svg></span></span>羊皮纸</button>
@@ -755,49 +829,74 @@
             </div>
 
             <div class="set-sec">
-              <div class="set-lab">字号</div>
-              <div class="fontsize-row">
-                <button class="stepbtn" data-font="-1">A-</button>
-                <div class="light-slider"><div class="trk"><i id="fontFill" style="width:46%"></i><b id="fontKnob" style="left:46%"></b></div></div>
-                <button class="stepbtn big" data-font="1">A+</button>
-                <span class="fontsize-val" id="fontVal">19</span>
+              <div class="set-lab-row"><span class="set-lab">翻页方式</span></div>
+              <div class="page-modes" data-pick-group>
+                <button class="pmode on" data-pick><svg class="ic"><use href="#i-p-flip"/></svg>仿真</button>
+                <button class="pmode" data-pick><svg class="ic"><use href="#i-p-cover"/></svg>覆盖</button>
+                <button class="pmode" data-pick><svg class="ic"><use href="#i-p-slide"/></svg>平移</button>
+                <button class="pmode" data-pick><svg class="ic"><use href="#i-p-scroll"/></svg>滚动</button>
+                <button class="pmode" data-pick><svg class="ic"><use href="#i-p-none"/></svg>无</button>
               </div>
             </div>
 
-            <div class="set-sec">
-              <div class="set-lab">字体</div>
+            <div class="inline-row">
+              <span class="lab">字体</span>
               <div class="chips-wrap" data-pick-group>
-                <button class="chip on" data-pick>宋体</button>
+                <button class="chip f-serif on" data-pick>宋体</button>
                 <button class="chip" data-pick>黑体</button>
-                <button class="chip" data-pick>楷体</button>
+                <button class="chip f-kai" data-pick>楷体</button>
               </div>
             </div>
-
-            <div class="set-sec">
-              <div class="set-lab">行距</div>
+            <div class="inline-row" style="margin-bottom:2px">
+              <span class="lab">行距</span>
               <div class="chips-wrap" data-pick-group>
                 <button class="chip" data-pick>紧凑</button>
                 <button class="chip on" data-pick>标准</button>
                 <button class="chip" data-pick>宽松</button>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 5b. 更多设置（二级面板） ================= -->
+      <section class="screen reader" id="s-settings-more">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#4A4136"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#4A4136"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#4A4136" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#4A4136"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#4A4136" fill-opacity=".45"/></svg></span>
+        </div>
+        <div class="rd-body">
+          <div class="rd-article">
+            <h4>第五百一十三章 师尊赐宝</h4>
+            <p>“息壤？”站在庭院门外的黑袍道人见状，不由吃惊，“牧师妹，你弄到了息壤？”</p>
+            <p>白衣女子却没理会，而是看着秦云。</p>
+            <p>秦云接过这先天奇物“息壤”后，收起后，就拿出了白玉令：“牧师姐，将一缕法力引入其中，到时候便可一起进入雷兽府了。”</p>
+          </div>
+        </div>
+        <div class="sheet-wrap" style="z-index:9">
+          <div class="sheet-dim" data-go="settings"></div>
+          <div class="sheet more-sheet">
+            <div class="sheet-grip"></div>
+            <div class="more-head">
+              <button class="iconbtn" data-go="settings" aria-label="返回阅读设置"><svg class="ic"><use href="#i-back"/></svg></button>
+              <b>更多设置</b>
+              <button class="iconbtn" data-go="reader" aria-label="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+            </div>
 
             <div class="set-sec">
-              <div class="set-lab">翻页方式</div>
-              <div class="seg" data-pick-group style="padding:3px">
-                <button class="on" data-pick>仿真</button>
-                <button data-pick>覆盖</button>
-                <button data-pick>平移</button>
-                <button data-pick>滚动</button>
-                <button data-pick>无</button>
-              </div>
+              <div class="slider-row"><span class="lab">段间距</span><div class="thin-slider"><div class="trk"><i style="width:42%"></i><b style="left:42%"></b></div></div><span class="val">标准</span></div>
+              <div class="slider-row"><span class="lab">页边距</span><div class="thin-slider"><div class="trk"><i style="width:56%"></i><b style="left:56%"></b></div></div><span class="val">中</span></div>
+              <div class="slider-row"><span class="lab">字距</span><div class="thin-slider"><div class="trk"><i style="width:50%"></i><b style="left:50%"></b></div></div><span class="val">标准</span></div>
             </div>
 
-            <div class="set-sec" style="margin-bottom:4px">
-              <div class="toggle-row"><span>音量键翻页</span><span class="switch on" data-toggle></span></div>
-              <div class="toggle-row"><span>点击左右区域翻页</span><span class="switch on" data-toggle></span></div>
-              <div class="toggle-row"><span>跟随系统自动夜间</span><span class="switch" data-toggle></span></div>
+            <div class="switch-list">
+              <div class="toggle-row"><div class="tx"><b>音量键翻页</b><small>音量上 / 下键翻页，长按连续翻页</small></div><span class="switch on" data-toggle></span></div>
+              <div class="toggle-row"><div class="tx"><b>点击左右区域翻页</b><small>关闭后仅中间区域呼出菜单</small></div><span class="switch on" data-toggle></span></div>
+              <div class="toggle-row"><div class="tx"><b>跟随系统自动夜间</b><small>日落后自动切换到夜间主题</small></div><span class="switch" data-toggle></span></div>
+              <div class="toggle-row"><div class="tx"><b>保持屏幕常亮</b><small>阅读时屏幕不自动熄灭</small></div><span class="switch" data-toggle></span></div>
             </div>
+            <div class="more-foot">这些开关只影响当前设备上的阅读体验</div>
           </div>
         </div>
       </section>
