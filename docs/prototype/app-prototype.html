@@ -387,6 +387,30 @@
   .src-toolbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;color:var(--ink2)}
   .src-toolbar button svg{width:20px;height:20px}
   .src-toolbar button.primary{color:var(--accent)}
+  /* 书源管理：批量模式 */
+  .src-item .bk{display:none;width:20px;height:20px;border-radius:6px;border:1.5px solid #C9BFAE;background:#fff;flex:none;align-items:center;justify-content:center;color:#fff}
+  .src-item .bk svg{width:13px;height:13px;stroke-width:3;display:none}
+  #s-sources.batch .src-item .bk{display:flex}
+  #s-sources.batch .src-item .switch{display:none}
+  .src-item.sel .bk{background:var(--accent);border-color:var(--accent)}
+  .src-item.sel .bk svg{display:block}
+  .src-item.sel{background:var(--accent-soft)}
+  .sub-batch{display:none}
+  #s-sources.batch .sub-normal{display:none}
+  #s-sources.batch .sub-batch{display:inline}
+  .src-head-act{display:none;font-size:13px;font-weight:600;color:var(--accent);padding:6px 6px}
+  #s-sources.batch .src-head-act{display:block}
+  #s-sources.batch .appbar .iconbtn{display:none}
+  .batch-bar{display:none;flex:none;background:#FDFBF7;border-top:1px solid var(--line);padding:6px 8px 8px}
+  #s-sources.batch .batch-bar{display:block}
+  #s-sources.batch .src-toolbar{display:none}
+  .batch-info{display:flex;align-items:center;justify-content:space-between;padding:2px 8px 6px;font-size:11.5px;color:var(--ink2)}
+  .batch-info b{color:var(--accent-deep);font-weight:700}
+  .batch-info .all{color:var(--accent);font-weight:600;padding:2px 4px;font-size:11.5px}
+  .batch-acts{display:flex;justify-content:space-between}
+  .batch-acts button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--ink2);padding:4px 0}
+  .batch-acts button svg{width:20px;height:20px}
+  .batch-acts button.danger{color:#C0583D}
 
   /* ============ 8. 离线下载 ============ */
   .dl-card{margin:0 16px 10px;background:var(--card);border:1px solid #F0E9DC;border-radius:16px;padding:13px 14px;
@@ -563,6 +587,7 @@
     <button class="tab" data-go="settings-more">5e 更多设置</button>
     <button class="tab" data-go="search">6 书源搜索</button>
     <button class="tab" data-go="sources">7 书源管理</button>
+    <button class="tab" data-go="sources-batch">7b 书源批量</button>
     <button class="tab" data-go="download">8 离线下载</button>
     <button class="tab" data-go="notes">9 笔记</button>
     <button class="tab" data-go="profile">10 我的</button>
@@ -993,9 +1018,10 @@
           <button class="iconbtn" data-go="search" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
           <div class="grow">
             <div class="ttl">书源管理</div>
-            <div class="sub">1491 个 · 已启用 1386 · 失效 14</div>
+            <div class="sub"><span class="sub-normal">1491 个 · 已启用 1386 · 失效 14</span><span class="sub-batch">已选 <b id="selCount">3</b> 项 · 共 1491 个</span></div>
           </div>
           <button class="iconbtn accent" data-toast="粘贴 JSON / 从文件导入 / 从链接导入" aria-label="导入"><svg class="ic"><use href="#i-import"/></svg></button>
+          <button class="src-head-act" data-batch="off">完成</button>
         </div>
 
         <div class="src-search"><svg class="ic"><use href="#i-search"/></svg><span>搜索书源名称 / 域名</span></div>
@@ -1004,12 +1030,13 @@
           <span class="chip">优质 44</span>
           <span class="chip">念心 207</span>
           <span class="chip">源仓库 197</span>
-                    <span class="chip">失效 14</span>
+          <span class="chip">失效 14</span>
         </div>
 
         <div class="scroll">
           <div class="src-list">
-            <div class="src-item">
+            <div class="src-item sel" data-sel>
+              <span class="bk"><svg class="ic"><use href="#i-check"/></svg></span>
               <div class="src-ava" style="background:#F7E7DC;color:#B0512C">八</div>
               <div class="src-info">
                 <div class="l1"><b>🎉 八一中文</b><span class="gtag">优质</span></div>
@@ -1017,7 +1044,8 @@
               </div>
               <span class="switch on" data-toggle></span>
             </div>
-            <div class="src-item">
+            <div class="src-item" data-sel>
+              <span class="bk"><svg class="ic"><use href="#i-check"/></svg></span>
               <div class="src-ava" style="background:#E7EEE4;color:#3E6B4F">精</div>
               <div class="src-info">
                 <div class="l1"><b>精华书阁WAP</b><span class="gtag">念心</span></div>
@@ -1025,7 +1053,8 @@
               </div>
               <span class="switch on" data-toggle></span>
             </div>
-            <div class="src-item">
+            <div class="src-item" data-sel>
+              <span class="bk"><svg class="ic"><use href="#i-check"/></svg></span>
               <div class="src-ava" style="background:#EAE9F4;color:#5A5794">爱</div>
               <div class="src-info">
                 <div class="l1"><b>爱丽丝书屋（极速版）</b><span class="gtag">源仓库</span></div>
@@ -1033,7 +1062,8 @@
               </div>
               <span class="switch on" data-toggle></span>
             </div>
-            <div class="src-item">
+            <div class="src-item sel" data-sel>
+              <span class="bk"><svg class="ic"><use href="#i-check"/></svg></span>
               <div class="src-ava" style="background:#EAF0F3;color:#3E6E88">素</div>
               <div class="src-info">
                 <div class="l1"><b>素书卷</b><span class="gtag">源仓库</span></div>
@@ -1041,7 +1071,8 @@
               </div>
               <span class="switch on" data-toggle></span>
             </div>
-            <div class="src-item">
+            <div class="src-item" data-sel>
+              <span class="bk"><svg class="ic"><use href="#i-check"/></svg></span>
               <div class="src-ava" style="background:#F5EDDA;color:#9C6B22">爱</div>
               <div class="src-info">
                 <div class="l1"><b>爱看吧</b><span class="gtag">优质</span></div>
@@ -1049,7 +1080,8 @@
               </div>
               <span class="switch on" data-toggle></span>
             </div>
-            <div class="src-item">
+            <div class="src-item sel" data-sel>
+              <span class="bk"><svg class="ic"><use href="#i-check"/></svg></span>
               <div class="src-ava" style="background:#F2E9E6;color:#9A4A3A">旧</div>
               <div class="src-info">
                 <div class="l1"><b>旧笔趣阁</b><span class="gtag">未分组</span></div>
@@ -1057,7 +1089,8 @@
               </div>
               <span class="switch" data-toggle></span>
             </div>
-            <div class="src-item">
+            <div class="src-item" data-sel>
+              <span class="bk"><svg class="ic"><use href="#i-check"/></svg></span>
               <div class="src-ava" style="background:#F7E7DC;color:#B0512C">言</div>
               <div class="src-info">
                 <div class="l1"><b>言情小说阁</b><span class="gtag">未分组</span></div>
@@ -1065,7 +1098,8 @@
               </div>
               <span class="switch" data-toggle></span>
             </div>
-            <div class="src-item">
+            <div class="src-item" data-sel>
+              <span class="bk"><svg class="ic"><use href="#i-check"/></svg></span>
               <div class="src-ava" style="background:#E9F1EC;color:#3E7D59">手</div>
               <div class="src-info">
                 <div class="l1"><b>🎉 手机小说</b><span class="gtag">源仓库</span></div>
@@ -1080,7 +1114,22 @@
           <button class="primary" data-toast="粘贴 JSON / 从文件导入 / 从链接导入"><svg class="ic"><use href="#i-import"/></svg>导入</button>
           <button data-toast="新建书源：填写名称、域名与搜索规则"><svg class="ic"><use href="#i-plus"/></svg>新建</button>
           <button data-toast="开始批量检测已启用的书源…"><svg class="ic"><use href="#i-shield"/></svg>检测全部</button>
-          <button data-toast="勾选书源后可批量删除"><svg class="ic"><use href="#i-trash"/></svg>删除</button>
+          <button data-batch="on"><svg class="ic"><use href="#i-check"/></svg>批量</button>
+        </div>
+
+        <div class="batch-bar">
+          <div class="batch-info">
+            <span>已选 <b id="selCountB">3</b> 项</span>
+            <button class="all" data-sel-all>全选</button>
+          </div>
+          <div class="batch-acts">
+            <button data-toast="已启用所选书源（演示）"><svg class="ic"><use href="#i-check"/></svg>启用</button>
+            <button data-toast="已停用所选书源（演示）"><svg class="ic"><use href="#i-close"/></svg>停用</button>
+            <button data-toast="开始检测所选书源…"><svg class="ic"><use href="#i-shield"/></svg>检测</button>
+            <button data-toast="移动到分组 / 新建分组"><svg class="ic"><use href="#i-folder"/></svg>分组</button>
+            <button data-toast="导出所选书源为 JSON"><svg class="ic"><use href="#i-export"/></svg>导出</button>
+            <button class="danger" data-toast="已删除所选书源（演示）"><svg class="ic"><use href="#i-trash"/></svg>删除</button>
+          </div>
         </div>
       </section>
 
@@ -1284,6 +1333,7 @@
   var menuTopEl = document.querySelector('#s-reader-menu .menu-top');
   var menuBottomEl = document.querySelector('#s-reader-menu .menu-bottom');
   var lvl1El = document.getElementById('rdLvl1');
+  var sourcesEl = document.getElementById('s-sources');
 
   function setTab(name) {
     tabs.forEach(function (t) { t.classList.toggle('on', t.dataset.go === name); });
@@ -1381,10 +1431,36 @@
     setSheet('rdLvl1', true);
     showScreen(id);
     setTab(id);
+    if (id === 'sources') setBatch(false);
+  }
+
+  // 书源管理批量模式
+  function updateSelCount() {
+    if (!sourcesEl) return;
+    var n = sourcesEl.querySelectorAll('.src-item.sel').length;
+    var a = document.getElementById('selCount');
+    var b = document.getElementById('selCountB');
+    if (a) a.textContent = n;
+    if (b) b.textContent = n;
+  }
+  function setBatch(on) {
+    if (!sourcesEl) return;
+    sourcesEl.classList.toggle('batch', !!on);
+    setTab(on ? 'sources-batch' : 'sources');
+    if (!on) {
+      Array.prototype.forEach.call(sourcesEl.querySelectorAll('.src-item.sel'), function (x) { x.classList.remove('sel'); });
+    }
+    updateSelCount();
   }
 
   function go(id) {
     if (animLock) return;
+    if (id === 'sources-batch') {
+      setSheet('rdLvl1', true);
+      showScreen('sources');
+      setBatch(true);
+      return;
+    }
     if (SHEET_BY_SCREEN[id]) {
       var target = SHEET_BY_SCREEN[id];
       if (target !== 'rdLvl1') {
@@ -1474,6 +1550,27 @@
       var lab = nightBtn.querySelector('.nl');
       if (lab) lab.textContent = on ? '日间' : '夜间';
       showToast(on ? '已切换为夜间模式（演示）' : '已切换为日间模式（演示）');
+      return;
+    }
+    var batchBtn = t.closest('[data-batch]');
+    if (batchBtn) { e.stopPropagation(); setBatch(batchBtn.dataset.batch === 'on'); return; }
+    var selAll = t.closest('[data-sel-all]');
+    if (selAll) {
+      e.stopPropagation();
+      var items = sourcesEl.querySelectorAll('.src-item');
+      var allSel = Array.prototype.every.call(items, function (x) { return x.classList.contains('sel'); });
+      Array.prototype.forEach.call(items, function (x) { x.classList.toggle('sel', !allSel); });
+      updateSelCount();
+      selAll.textContent = allSel ? '全选' : '取消全选';
+      return;
+    }
+    var selItem = t.closest('[data-sel]');
+    if (selItem) {
+      e.stopPropagation();
+      if (sourcesEl && sourcesEl.classList.contains('batch')) {
+        selItem.classList.toggle('sel');
+        updateSelCount();
+      }
       return;
     }
     var toastBtn = t.closest('[data-toast]');
