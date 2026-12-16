@@ -169,6 +169,43 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
         assert.strictEqual(state['novelReader.settings'].fontSize, 20, '设置应写入 state.json');
         assert(Array.isArray(state['novelReader.shelf']) && state['novelReader.shelf'].length === 1, '书架应落盘');
 
+        // 10.5) 跨端实时同步: 模拟另一端(VS Code 插件)写共享目录 → 文件监听自动刷新并推给页面
+        {
+            const { FileMemento: SharedMemento } = require('@r-novel/host/sharedStore');
+            const external = new SharedMemento(path.join(DATA_DIR, 'state.json'), { watch: false });
+            try {
+                // 书架/进度
+                const extShelf = external.get('novelReader.shelf', []).map((b) => ({ ...b }));
+                const extBook = extShelf.find((b) => b.filePath === book.filePath);
+                assert(extBook, '共享状态应有测试小说');
+                extBook.chapterIndex = 2;
+                extBook.updatedAt = Date.now() + 1000;
+                messages.length = 0;
+                await external.update('novelReader.shelf', extShelf);
+                const shelfMsg = await waitFor(
+                    (m) => m.type === 'shelf' && Array.isArray(m.items)
+                        && m.items.some((b) => b.filePath === book.filePath && b.chapterIndex === 2),
+                    'shelf(另一端写入)',
+                    8000,
+                );
+                assert(shelfMsg, '另一端写书架进度后应自动推送 shelf');
+
+                // 设置
+                const extSettings = { ...external.get('novelReader.settings', {}) };
+                extSettings.fontSize = 26;
+                messages.length = 0;
+                await external.update('novelReader.settings', extSettings);
+                const settingsMsg = await waitFor(
+                    (m) => m.type === 'settings' && m.payload && m.payload.fontSize === 26,
+                    'settings(另一端写入)',
+                    8000,
+                );
+                assert(settingsMsg, '另一端改设置后应自动推送 settings');
+            } finally {
+                external.close();
+            }
+        }
+
         // 11) 单实例: 再启动一次 --no-open 应识别到已有实例并直接退出(不会占新端口)
         const second = spawn(process.execPath, [path.join(APP, 'dist', 'cli.js'), '--no-open', '--port', String(PORT)], {
             env: { ...process.env, R_NOVEL_DATA_DIR: DATA_DIR, R_NOVEL_NO_OPEN: '1' },

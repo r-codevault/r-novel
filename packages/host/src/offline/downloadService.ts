@@ -335,6 +335,11 @@ export class DownloadService {
         return this.running.has(key);
     }
 
+    /** 是否有本端下载任务在跑(共享目录监听据此跳过自己写入引起的缓存刷新) */
+    public hasActive(): boolean {
+        return this.running.size > 0;
+    }
+
     /**
      * 全部运行中任务的快照（按 key）。
      * 与 `statusOf` 的区别: 这是"全局视图", 供 webview 任务表使用,

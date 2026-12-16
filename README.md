@@ -57,6 +57,14 @@ npm run shortcut -w r-novel-browser        # Windows: 在桌面创建「小说�
 
 详见 [apps/browser/README.md](apps/browser/README.md)。
 
+## 数据共享（VS Code 插件 ⇄ 浏览器版）
+
+同一台电脑上两端默认读写**同一份本地数据目录** `%APPDATA%/r-novel`（`R_NOVEL_DATA_DIR` 可覆盖）：书架与阅读进度、书源、笔记、历史、设置、离线 / 在线缓存全部共用；任一端写入后另一端经文件监听自动刷新（已打开的界面也会收到推送），不需要手动同步。
+
+- 并发写用文件锁 + 三方合并（书架 / 笔记 / 历史按条目取较新、设置按字段合并、书源按 id / 字段合并），两端各改不同书或不同字段不会互相覆盖
+- VS Code 插件首次启动（1.48.32+）会把旧 `globalState` / `globalStorage` 数据合并迁入共享目录：迁移前自动备份到 `backup-vscode-migration-<时间戳>/`，旧 `globalState` 保留不删
+- 数据包「导出 / 导入」（「存储位置」→「数据同步」）仍保留：用于备份、换机器或跨设备迁移；旧版 `sync-vscode` 脚本仅用于旧版插件（≤1.48.31）
+
 ## 仓库与同步
 
 代码同时托管在两处，内容保持一致：

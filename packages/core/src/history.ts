@@ -135,11 +135,41 @@ export function buildOpenEntry(
     };
 }
 
+/** 合并历史一栏: 本地相对基线的增删改 + 磁盘(对端)最新内容, 同一条目按 lastReadAt 取新 */
+function mergeHistoryKind(base: HistoryEntry[], local: HistoryEntry[], disk: HistoryEntry[]): HistoryEntry[] {
+    const baseMap = new Map(base.map((e) => [e.filePath, e]));
+    const localMap = new Map(local.map((e) => [e.filePath, e]));
+    const diskMap = new Map(disk.map((e) => [e.filePath, e]));
+    const out = new Map<string, HistoryEntry>();
+    for (const [k, e] of diskMap) { out.set(k, e); }
+    for (const [k, e] of localMap) {
+        const b = baseMap.get(k);
+        const d = diskMap.get(k);
+        if (!b) {
+            if (!d || (e.lastReadAt || 0) >= (d.lastReadAt || 0)) { out.set(k, e); }
+            continue;
+        }
+        if (JSON.stringify(e) === JSON.stringify(b)) { continue; }
+        if (!d) { out.set(k, e); continue; }
+        if (JSON.stringify(d) === JSON.stringify(b)) { out.set(k, e); continue; }
+        out.set(k, (e.lastReadAt || 0) >= (d.lastReadAt || 0) ? e : d);
+    }
+    for (const k of baseMap.keys()) {
+        if (!localMap.has(k)) { out.delete(k); }
+    }
+    return Array.from(out.values())
+        .sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0))
+        .slice(0, HISTORY_MAX_PER_KIND);
+}
+
 export class HistoryStore {
     private local: HistoryEntry[] = [];
     private online: HistoryEntry[] = [];
     private timer: ReturnType<typeof setTimeout> | null = null;
     private dirty = false;
+    /** 上次从磁盘读取时的基线(跨端共享落盘时用来判断本地改了什么) */
+    private baseLocal: HistoryEntry[] = [];
+    private baseOnline: HistoryEntry[] = [];
 
     constructor(private readonly state: Memento) {}
 
@@ -147,6 +177,8 @@ export class HistoryStore {
         const raw = this.state.get<StoredHistory>(HISTORY_KEY, { v: 1, local: [], online: [] });
         this.local = Array.isArray(raw.local) ? raw.local.filter((e) => e && e.filePath).map(normalize).slice(0, HISTORY_MAX_PER_KIND) : [];
         this.online = Array.isArray(raw.online) ? raw.online.filter((e) => e && e.filePath).map(normalize).slice(0, HISTORY_MAX_PER_KIND) : [];
+        this.baseLocal = this.local.map((e) => ({ ...e }));
+        this.baseOnline = this.online.map((e) => ({ ...e }));
     }
 
     /** 按 filePath 查一条(本地/在线都查): 给"从历史打开已下架在线书"兜底用 */
@@ -230,12 +262,26 @@ export class HistoryStore {
         return n;
     }
 
-    /** 立即落盘(退出/测试用) */
+    /**
+     * 立即落盘(退出/测试用)。
+     * 若磁盘上的历史已被另一端(共享目录/其它窗口)改写, 先按条目合并再写回, 不覆盖对端新增/更新。
+     */
     async flush(): Promise<void> {
         if (this.timer) { clearTimeout(this.timer); this.timer = null; }
         if (!this.dirty) { return; }
         this.dirty = false;
-        await this.state.update(HISTORY_KEY, { v: 1, local: this.local, online: this.online });
+        const disk = this.state.get<StoredHistory>(HISTORY_KEY, { v: 1, local: [], online: [] });
+        const diskLocal = Array.isArray(disk.local) ? disk.local.filter((e) => e && e.filePath).map(normalize).slice(0, HISTORY_MAX_PER_KIND) : [];
+        const diskOnline = Array.isArray(disk.online) ? disk.online.filter((e) => e && e.filePath).map(normalize).slice(0, HISTORY_MAX_PER_KIND) : [];
+        const diskMoved = JSON.stringify(diskLocal) !== JSON.stringify(this.baseLocal)
+            || JSON.stringify(diskOnline) !== JSON.stringify(this.baseOnline);
+        const outLocal = diskMoved ? mergeHistoryKind(this.baseLocal, this.local, diskLocal) : this.local.slice();
+        const outOnline = diskMoved ? mergeHistoryKind(this.baseOnline, this.online, diskOnline) : this.online.slice();
+        await this.state.update(HISTORY_KEY, { v: 1, local: outLocal, online: outOnline });
+        this.local = outLocal;
+        this.online = outOnline;
+        this.baseLocal = outLocal.map((e) => ({ ...e }));
+        this.baseOnline = outOnline.map((e) => ({ ...e }));
     }
 
     private schedule(): void {

@@ -17,6 +17,14 @@ import type * as VSCode from 'vscode';
 // 副作用导入: 把 vm 版 @js 沙箱注册进 core 的沙箱注册表
 import './rules/jsSandbox';
 import { hostPlatform } from './hostPlatform';
+import type { Memento } from '@r-novel/core/memento';
+import {
+    FileMemento,
+    createSharedSourceStorage,
+    ensureSharedDirs,
+    migrateLegacyVscodeData,
+    watchSharedDir,
+} from './sharedStore';
 import { parseNovel, deriveTitleAuthor, createEmptyNovel, Novel } from '@r-novel/core/novelParser';
 import { ReaderPanel, ShelfItemView, DrawerTab, ReaderPanelState, OfflineStatusView, ChapterMarksView } from './readerPanel';
 import { ShelfStore } from '@r-novel/core/shelf';
@@ -69,13 +77,47 @@ let historyStore: HistoryStore | undefined;
 let downloadQueue: DownloadService | undefined;
 
 export function activate(context: VSCode.ExtensionContext): void {
-    const store = new SettingsStore(context.globalState, (key) => vscode.workspace.getConfiguration('novelReader').get(key));
-    const shelf = new ShelfStore(context.globalState);
-    const history = new HistoryStore(context.globalState);
+    // ---------------------------------------------------------------- 共享数据目录
+    // 两端读写同一份本地数据目录(默认 %APPDATA%/r-novel, R_NOVEL_DATA_DIR 可覆盖):
+    //  - 浏览器版 cli 传入的 globalState 本身就是该目录上的 FileMemento
+    //  - VS Code 端首次启动把旧 globalState/globalStorage 合并迁入共享目录(先备份, 旧数据保留不删)
+    let state: Memento;
+    let storageDir: string;
+    if (hostPlatform.name === 'browser') {
+        state = context.globalState as unknown as Memento;
+        storageDir = context.globalStorageUri.fsPath;
+    } else {
+        const dirs = ensureSharedDirs();
+        storageDir = dirs.root;
+        const sharedMemento = new FileMemento(dirs.stateFile);
+        state = sharedMemento;
+        try {
+            const res = migrateLegacyVscodeData({
+                globalState: context.globalState as unknown as {
+                    get<T>(key: string, defaultValue?: T): T | undefined;
+                    update(key: string, value: unknown): unknown;
+                },
+                globalStorageDir: context.globalStorageUri ? context.globalStorageUri.fsPath : '',
+            }, sharedMemento, dirs);
+            if (res.migrated && (res.stateKeysWritten > 0 || res.sourcesAdded > 0 || res.cacheFilesCopied > 0)) {
+                console.log(
+                    '[r-novel] 已迁移到共享数据目录: ' + storageDir
+                    + '（状态键 ' + res.stateKeysWritten + ' / 书源补充 ' + res.sourcesAdded
+                    + ' / 缓存 ' + res.cacheFilesCopied + ' 个文件'
+                    + (res.backupDir ? '；备份: ' + res.backupDir : '') + '）'
+                );
+            }
+        } catch (err) {
+            console.error('[r-novel] 旧数据迁移到共享目录失败(继续使用共享目录):', err);
+        }
+    }
+    const store = new SettingsStore(state, (key) => vscode.workspace.getConfiguration('novelReader').get(key));
+    const shelf = new ShelfStore(state);
+    const history = new HistoryStore(state);
     history.load();
     historyStore = history;
     ReaderPanel.historyProvider = () => history.list();
-    const notes = new NotesStore(context.globalState);
+    const notes = new NotesStore(state);
     // 书架/目录/存储 已并入阅读面板左抽屉; 面板未打开时用状态栏按钮或命令面板进入
     ReaderPanel.getShelf = () => shelfItems();
     ReaderPanel.notes = notes;
@@ -92,7 +134,7 @@ export function activate(context: VSCode.ExtensionContext): void {
      *
      * 声明放在 shelfItems 之前: 书架列表要读 offlineIndex 打「离线 N」标签。
      */
-    const offlineStore = new OfflineStore(path.join(context.globalStorageUri.fsPath, 'offline-cache'));
+    const offlineStore = new OfflineStore(path.join(storageDir, 'offline-cache'));
     /** 阅读侧与下载侧的同一章请求去重 */
     const inflightChapters = new SingleFlight<string, string[]>();
     /** 内存索引: filePath(online://伪路径) → 状态快照 */
@@ -1123,19 +1165,16 @@ function openEmptyReader(tab?: DrawerTab): void {
 
     // ---------------------------------------------------------------- 网络书源(可选功能)
 
-    const sourcesFile = path.join(context.globalStorageUri.fsPath, 'book-sources.json');
+    const sourcesFile = path.join(storageDir, 'book-sources.json');
+    // 共享书源文件: 跨进程文件锁 + 三方合并(两端各改不同书源/字段不互相覆盖) + 外部变更监听
+    const sourceStorage = createSharedSourceStorage(sourcesFile);
     const bookSources = new BookSourceStore({
-        read: async () => {
-            try { return await fs.promises.readFile(sourcesFile, 'utf8'); } catch { return null; }
-        },
-        write: async (text: string) => {
-            await fs.promises.mkdir(path.dirname(sourcesFile), { recursive: true });
-            await fs.promises.writeFile(sourcesFile, text, 'utf8');
-        },
+        read: () => sourceStorage.read(),
+        write: (text: string) => sourceStorage.write(text),
     });
     const sourcePool = new SourceHttpPool();
     const searchService = new SearchService(bookSources, sourcePool);
-    const onlineCache = new OnlineCache(path.join(context.globalStorageUri.fsPath, 'online-cache'));
+    const onlineCache = new OnlineCache(path.join(storageDir, 'online-cache'));
     /** 目录缓存有效期: 6 小时; 过期后重新抓, 失败则回退旧缓存 */
     const TOC_TTL = 6 * 60 * 60 * 1000;
     // 书源改存文件(合集可达数千条); 首次启动把旧版 globalState 数据迁移过来
@@ -1148,6 +1187,45 @@ function openEmptyReader(tab?: DrawerTab): void {
                 ReaderPanel.current?.postSources();
             }
         }
+    });
+
+    // ---------------------------------------------------------------- 共享目录跨端同步
+    // 任一端(另一窗口 / 浏览器版)改写共享文件 → 本端已由 FileMemento 重读, 这里刷新内存与界面
+    if (state instanceof FileMemento) {
+        state.onExternalChange((keys) => {
+            if (keys.indexOf('novelReader.shelf') >= 0 || keys.indexOf('novelReader.libraryPath') >= 0) {
+                refreshShelfView();
+                syncLibraryToView();
+            }
+            if (keys.indexOf('novelReader.settings') >= 0) {
+                // 设置变了(主题/字号…): 同步到已打开的阅读面板
+                ReaderPanel.updateSettings(store.get());
+            }
+            if (keys.indexOf('novelReader.history') >= 0) {
+                // 先让未落盘的本地改动合并落盘, 再按磁盘重读
+                void history.flush().then(() => {
+                    history.load();
+                    ReaderPanel.current?.postHistory();
+                });
+            }
+            if (keys.indexOf('novelReader.notes') >= 0) {
+                ReaderPanel.current?.postNotes();
+            }
+        });
+    }
+    sourceStorage.onExternalChange(() => {
+        void bookSources.reload().then((ok) => {
+            if (ok) { ReaderPanel.current?.postSources(); }
+        });
+    });
+    // 另一端离线下载 / 清缓存 → 重建离线索引并刷新书架「离线 N」标签
+    watchSharedDir(path.join(storageDir, 'offline-cache'), () => {
+        // 本端正在下载时缓存变化多半是自己写的: 下载服务本就会刷新索引, 不重复整表扫描
+        if (downloadService.hasActive()) { return; }
+        void refreshOfflineIndex().then(() => {
+            refreshShelfView();
+            pushOfflineStatus();
+        });
     });
 
     /**
@@ -1232,9 +1310,8 @@ function openEmptyReader(tab?: DrawerTab): void {
         });
         if (!picked) { return; }
         try {
-            const storageDir = context.globalStorageUri.fsPath;
             const bundle = buildBundle({
-                state: collectState(context.globalState as unknown as { keys?: () => readonly string[]; get: (k: string, d?: unknown) => unknown }),
+                state: collectState(state as unknown as { keys?: () => readonly string[]; get: (k: string, d?: unknown) => unknown }),
                 sourcesText: bookSources.exportText(),
                 storageDir,
                 source: hostPlatform.name,
@@ -1265,28 +1342,24 @@ function openEmptyReader(tab?: DrawerTab): void {
         try {
             const text = fs.readFileSync(picked[0].fsPath, 'utf8');
             const bundle = parseBundle(text);
-            const storageDir = context.globalStorageUri.fsPath;
 
-            // 浏览器版: 改动前先把 state.json / book-sources.json 备份到 backup-<时间戳>/
-            // (VS Code 的 globalState 在 state.vscdb 里, 合并本身不删本端数据, 不单独备份)
-            if (hostPlatform.name === 'browser') {
-                try {
-                    const d = new Date();
-                    const p2 = (n: number): string => (n < 10 ? '0' + n : String(n));
-                    const stamp = d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
-                    const backupDir = path.join(storageDir, 'backup-' + stamp);
-                    for (const name of ['state.json', 'book-sources.json']) {
-                        const src = path.join(storageDir, name);
-                        if (fs.existsSync(src)) {
-                            fs.mkdirSync(backupDir, { recursive: true });
-                            fs.copyFileSync(src, path.join(backupDir, name));
-                        }
+            // 改动前先把共享目录里的 state.json / book-sources.json 备份到 backup-<时间戳>/ (两端通用)
+            try {
+                const d = new Date();
+                const p2 = (n: number): string => (n < 10 ? '0' + n : String(n));
+                const stamp = d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+                const backupDir = path.join(storageDir, 'backup-' + stamp);
+                for (const name of ['state.json', 'book-sources.json']) {
+                    const src = path.join(storageDir, name);
+                    if (fs.existsSync(src)) {
+                        fs.mkdirSync(backupDir, { recursive: true });
+                        fs.copyFileSync(src, path.join(backupDir, name));
                     }
-                } catch { /* 备份失败不阻断导入 */ }
-            }
+                }
+            } catch { /* 备份失败不阻断导入 */ }
 
-            // 1) 状态合并(设置/书架/笔记/历史/书库路径) → 逐键写回 globalState
-            const gs = context.globalState as unknown as { keys?: () => readonly string[]; get: (k: string, d?: unknown) => unknown; update: (k: string, v: unknown) => Thenable<void> };
+            // 1) 状态合并(设置/书架/笔记/历史/书库路径) → 逐键写回共享状态(合并语义)
+            const gs = state as unknown as { keys?: () => readonly string[]; get: (k: string, d?: unknown) => unknown; update: (k: string, v: unknown) => Thenable<void> };
             const current = collectState(gs);
             const merged = mergeState(current, bundle.data.state || {});
             let stateChanged = 0;

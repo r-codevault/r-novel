@@ -140,7 +140,11 @@ interface SourceFile {
 /** 存储适配器: 扩展用文件, 测试用内存 */
 export interface BookSourceStorage {
     read(): Promise<string | null>;
-    write(text: string): Promise<void>;
+    /**
+     * 写回; 共享存储(多端同时读写)会合并后返回「最终落盘的完整文本」,
+     * BookSourceStore 据此刷新内存; 普通单进程存储返回 void 即可。
+     */
+    write(text: string): Promise<string | void>;
 }
 
 /** 单源检查/搜索结果 */
@@ -352,6 +356,25 @@ export class BookSourceStore {
         }
     }
 
+    /**
+     * 外部(另一端进程 / 共享文件)改写书源文件后重读。
+     * 与本地写操作同一队列串行, 不会和进行中的写互相踩。
+     */
+    async reload(): Promise<boolean> {
+        return this._enqueue(async () => {
+            try {
+                const text = await this.storage.read();
+                if (!text) { return false; }
+                const parsed = JSON.parse(text) as SourceFile;
+                if (parsed && parsed.v === 1 && Array.isArray(parsed.items)) {
+                    this.items = hydrate(parsed.items.filter(isSource));
+                    return true;
+                }
+            } catch { /* 读失败保留现有内存表 */ }
+            return false;
+        });
+    }
+
     /** 从旧版 globalState 迁移(幂等; 迁移后由调用方清掉旧键) */
     async migrateLegacy(raw: unknown): Promise<number> {
         if (!raw || typeof raw !== 'object' || !Array.isArray((raw as SourceFile).items)) { return 0; }
@@ -369,7 +392,16 @@ export class BookSourceStore {
 
     private async _persist(): Promise<void> {
         const doc: SourceFile = { v: 1, items: this.items.slice(0, MAX_SOURCES) };
-        await this.storage.write(JSON.stringify(doc));
+        const written = await this.storage.write(JSON.stringify(doc));
+        // 共享存储可能合并进另一端的改动并返回最终文本 → 采纳, 避免内存表落后
+        if (typeof written === 'string' && written) {
+            try {
+                const parsed = JSON.parse(written) as SourceFile;
+                if (parsed && parsed.v === 1 && Array.isArray(parsed.items)) {
+                    this.items = hydrate(parsed.items.filter(isSource));
+                }
+            } catch { /* 非法返回文本不采纳 */ }
+        }
     }
 
     private async _write(items: BookSource[]): Promise<void> {

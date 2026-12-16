@@ -21,7 +21,7 @@ import * as crypto from 'crypto';
 import { spawn } from 'child_process';
 import { DEFAULT_SETTINGS, themeById, fontStackById, type ReadingSettings } from '@r-novel/core/settings';
 import { uiFontVars } from '@r-novel/core/uiFont';
-import { FileMemento } from './fileMemento';
+import { FileMemento } from '@r-novel/host/sharedStore';
 import type { DataDirs } from './dataDir';
 import type { DialogRequest, HostBridge } from './types';
 

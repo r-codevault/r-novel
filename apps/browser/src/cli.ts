@@ -14,7 +14,7 @@ import * as http from 'http';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { ensureDataDirs } from './dataDir';
-import { FileMemento } from './fileMemento';
+import { FileMemento } from '@r-novel/host/sharedStore';
 import { startServer, type ServerHandle } from './server';
 import { createVscodeShim, createExtensionContext } from './vscodeShim';
 import { setVscode, type VscodeApi } from '@r-novel/host/vscodeRef';

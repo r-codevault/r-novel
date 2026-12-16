@@ -31,30 +31,21 @@ node dist/cli.js --port 17890 --no-open # 可选参数
 - 导出文件（txt / 书源 JSON / 数据包）写入数据目录 `exports/` 后会自动触发浏览器下载
 - **数据同步**：左侧「存储位置」→「数据同步」可「导出数据包 / 导入数据包」，与 VS Code 插件互通（见下）
 
-## 数据同步（VS Code 插件 ⇄ 浏览器版）
+## 数据共享（与 VS Code 插件自动同步）
 
-三种方式，任选：
+同一台电脑上，VS Code 插件（1.48.32+）与浏览器版**共用同一个本地数据目录**（默认 `%APPDATA%\r-novel`，`R_NOVEL_DATA_DIR` 可覆盖）：
 
-1. **本机直接同步（推荐，一步到位）**：读取本机 VS Code 的 `state.vscdb`（插件 globalState）与 `globalStorage/local.r-novel-reader/`（书源、离线/在线缓存），合并写入浏览器版数据目录
+- 书架 / 阅读进度、书源、笔记、历史记录、阅读设置、离线与在线缓存全部共用**同一份文件**
+- 任一端（浏览器或 VS Code 窗口）写入后，另一端经文件监听自动重读并刷新界面（书架 / 设置 / 笔记 / 历史 / 书源 / 离线标签），不用点任何「同步」按钮
+- 两端同时写：文件锁 + 三方合并（书架 / 笔记 / 历史按条目取较新、设置按字段、书源按 id / 字段），各改不同书或不同字段互不覆盖；同一本书两端同时翻到不同章时以最后写入为准
+- VS Code 插件首次切到共享目录时，会把旧 `globalState` / `globalStorage` 里的数据合并迁入（按时间戳取新），迁移前备份到 `backup-vscode-migration-<时间戳>/`
+- 浏览器版单独使用（VS Code 没开）也完全正常：直接读写这份共享目录
 
-   ```bash
-   npm run build -w @r-novel/ui && npm run build -w r-novel-browser   # 首次需先构建
-   npm run sync-vscode -w r-novel-browser -- --dry-run   # 先演练：只打印数量，不写盘
-   npm run sync-vscode -w r-novel-browser                # 正式同步
-   ```
+仍保留的辅助同步方式：
 
-   可选参数：`--vscode-data <VS Code 用户目录或 globalStorage>`、`--data-dir <数据目录>`、`--no-cache`（不带缓存）、`--no-online`（不带在线阅读缓存）
-
-2. **数据包文件（跨机器 / 界面操作）**：
-   - **导出**：VS Code 插件或浏览器版 → 左侧「存储位置」→「数据同步」→「导出数据包」（VS Code 也可用命令面板 `小说阅读器: 导出阅读数据（同步用）`）→ 生成单个 JSON（书架 / 书源 / 笔记 / 历史 / 设置 / 离线与在线缓存）
-   - **导入**：另一端 →「存储位置」→「导入数据包」选择该 JSON；或命令行 `npm run import-bundle -w r-novel-browser -- <数据包.json>`
-   - 浏览器版导入时文件先上传到数据目录 `imports/` 再合并（不进入书库）
-
-3. **合并规则**（导入是合并不是覆盖，重复导入幂等）：
-   - 书架按 `filePath`、笔记按 `id`、历史按 `filePath`、书源按书源 id 去重，同键以导入端为准；**本端独有的条目保留**
-   - 设置逐字段覆盖；书库路径仅导入端非空时覆盖；缓存文件按相对路径覆盖写入
-   - 改动前自动备份到 `<数据目录>/backup-<时间戳>/`（浏览器版导入 / 同步脚本都会备份）
-   - 本地 txt 小说文件本体不打包：同一台机器两边都读原始绝对路径；跨机器导入后若书路径不存在，重新导入对应 txt 即可（进度与笔记保留）
+1. **数据包文件（备份 / 跨机器）**：两端「存储位置」→「数据同步」→「导出数据包 / 导入数据包」（VS Code 也可用命令面板 `小说阅读器: 导出阅读数据（同步用）` / `导入阅读数据（同步用）`）；或 `npm run import-bundle -w r-novel-browser -- <数据包.json>`。导入为去重**合并**（书架按 `filePath`、笔记按 `id`、历史按 `filePath`、书源按 id），改动前自动备份到 `backup-<时间戳>/`
+2. **旧版插件（≤1.48.31）一次性迁移**：`npm run sync-vscode -w r-novel-browser -- [--dry-run]` 读取旧 `state.vscdb`（插件 globalState）与 `globalStorage/local.r-novel-reader/` 写入共享目录；升级到 1.48.32 后插件会自己迁移，不再需要该脚本
+3. 本地 txt 小说文件本体不打包共享：同机两端都读同一份绝对路径（书库 `novel-books`）；跨机器导入数据包后若书路径不存在，重新导入对应 txt 即可（进度与笔记保留）
 
 ## 数据目录
 
@@ -64,14 +55,15 @@ node dist/cli.js --port 17890 --no-open # 可选参数
 - macOS / Linux: `~/.r-novel`
 
 ```
-state.json           设置 / 书架 / 历史 / 笔记 / 书库路径（FileMemento，等价于插件的 globalState）
-book-sources.json    书源
+state.json           设置 / 书架 / 进度 / 历史 / 笔记 / 书库路径（VS Code 插件与浏览器版共用）
+book-sources.json    书源（两端共用）
 books/               网页上传的本地 txt（默认书库目录）
 exports/             导出的 txt / 书源（写完后自动下载）
-offline-cache/       离线下载缓存
-online-cache/        在线阅读临时缓存
+offline-cache/       离线下载缓存（两端共用）
+online-cache/        在线阅读临时缓存（两端共用）
 imports/             网页选择的临时上传（数据包导入用，不入书库）
 backup-<时间戳>/      导入 / 同步前的 state.json 与 book-sources.json 备份
+backup-vscode-migration-<时间戳>/  插件旧数据首次迁入前的备份（仅首次迁移生成）
 server.json          运行中服务的端口与 token（单实例检测用）
 ```
 
