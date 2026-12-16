@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>r-novel Android 原型 · 方案 A 纯原生</title>
+<style>
+  /* ============ 基础与桌面舞台 ============ */
+  :root{
+    --paper:#F6EFE0; --ink:#2C2620; --ink2:#6B6156; --ink3:#9A8F82;
+    --accent:#B54A2A; --accent-soft:#F6E3D9; --accent-deep:#9A3B1F;
+    --bg:#FAF7F1; --card:#FFFFFF; --line:#EDE5D8; --line2:#F3EEE4;
+    --green:#3E7D59; --green-soft:#E4F0E8; --amber:#C98A2B;
+    --serif:"Songti SC","Noto Serif SC","Source Han Serif SC","SimSun",serif;
+    --sans:"PingFang SC","HarmonyOS Sans SC","MiSans","Microsoft YaHei",system-ui,sans-serif;
+    --rd-size:19px; --rd-lh:1.95;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{font-family:var(--sans);background:#E7E1D6;color:var(--ink);min-height:100vh;
+       background-image:radial-gradient(circle at 20% 0%, #EFEAE0 0%, #E2DBCE 60%, #D9D1C2 100%);
+       display:flex;flex-direction:column;align-items:center}
+  button{font-family:inherit;border:none;background:none;padding:0;margin:0;color:inherit;cursor:pointer}
+  svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+  /* 桌面端舞台 UI（截图模式隐藏） */
+  .stage{padding:26px 16px 46px;display:flex;flex-direction:column;align-items:center;gap:16px}
+  .stage-head{text-align:center}
+  .stage-head h1{margin:0 0 6px;font-size:19px;font-weight:800;letter-spacing:.3px}
+  .stage-head p{margin:0;font-size:12.5px;color:#7A6F5F}
+  .tabs{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:880px}
+  .tab{padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.85);border:1px solid #DCD3C2;font-size:12.5px;color:#4C4337;transition:.15s}
+  .tab:hover{border-color:var(--accent);color:var(--accent)}
+  .tab.on{background:var(--accent);color:#fff;border-color:var(--accent);box-shadow:0 4px 12px rgba(181,74,42,.28)}
+  .stage-hint{font-size:12px;color:#8A7E6D;max-width:620px;text-align:center;line-height:1.7}
+
+  /* 手机壳 */
+  .phone{width:390px;height:844px;border-radius:42px;position:relative;flex:none;
+         box-shadow:0 0 0 9px #1D1916, 0 0 0 11px #4A4038, 0 34px 70px rgba(40,28,18,.38)}
+  .viewport{position:absolute;inset:0;border-radius:42px;overflow:hidden;background:var(--bg)}
+
+  /* 截图模式：纯 390×844 内容 */
+  body.shot{display:block;background:#fff;background-image:none;min-height:0}
+  body.shot .stage{padding:0;gap:0;display:block}
+  body.shot .stage-head,body.shot .tabs,body.shot .stage-hint{display:none}
+  body.shot .phone{width:390px;height:844px;border-radius:0;box-shadow:none}
+  body.shot .viewport{border-radius:0}
+
+  /* ============ 屏容器 ============ */
+  .screen{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg);overflow:hidden}
+  .screen.active{display:flex}
+  .scroll{flex:1;overflow:hidden;position:relative}
+  .statusbar{height:36px;flex:none;display:flex;align-items:center;justify-content:space-between;
+             padding:0 18px 0 26px;font-size:13px;font-weight:700;letter-spacing:.3px}
+  .sb-icons{display:flex;align-items:center;gap:5px}
+  .sb-icons svg{display:block}
+
+  /* 顶栏 */
+  .appbar{flex:none;display:flex;align-items:center;gap:10px;padding:4px 16px 10px}
+  .appbar .ttl{font-size:17px;font-weight:700;letter-spacing:.2px}
+  .appbar .sub{font-size:11px;color:var(--ink3);margin-top:1px}
+  .iconbtn{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ink);flex:none}
+  .iconbtn:active{background:rgba(0,0,0,.05)}
+  .iconbtn.accent{color:var(--accent)}
+  .grow{flex:1;min-width:0}
+
+  /* 底部 Tab 栏 */
+  .tabbar{flex:none;margin-top:auto;height:64px;background:#FDFBF7;border-top:1px solid var(--line);
+          display:flex;align-items:flex-start;padding-top:6px;position:relative}
+  .tabbar::after{content:'';position:absolute;left:50%;bottom:7px;transform:translateX(-50%);
+                 width:112px;height:4px;border-radius:2px;background:#D8D0C2}
+  .tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
+                 font-size:10.5px;color:var(--ink3);padding-top:3px}
+  .tabbar button svg{width:23px;height:23px}
+  .tabbar button.on{color:var(--accent);font-weight:600}
+
+  /* 通用小件 */
+  .switch{width:38px;height:22px;border-radius:11px;background:#DCD4C6;position:relative;flex:none;transition:.18s;display:inline-block}
+  .switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;
+                 box-shadow:0 1px 3px rgba(0,0,0,.22);transition:.18s}
+  .switch.on{background:var(--accent)}
+  .switch.on::after{left:18px}
+  .chip{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;font-size:12px;
+        background:#F1ECE2;color:var(--ink2);white-space:nowrap}
+  .chip.on{background:var(--accent-soft);color:var(--accent-deep);font-weight:600}
+  .chips{display:flex;gap:7px;align-items:center;overflow:hidden}
+  .seg{display:flex;background:#EFE9DE;border-radius:10px;padding:3px;gap:2px}
+  .seg button{flex:1;height:30px;border-radius:8px;font-size:12px;color:var(--ink2);white-space:nowrap}
+  .seg button.on{background:#fff;color:var(--accent-deep);font-weight:700;box-shadow:0 1px 4px rgba(60,40,20,.12)}
+  .divider{height:1px;background:var(--line);margin:0}
+
+  /* 封面 */
+  .cover{position:relative;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;
+         background:linear-gradient(155deg,var(--c1),var(--c2));flex:none;
+         box-shadow:0 3px 8px rgba(45,28,12,.22), inset 0 0 0 1px rgba(255,255,255,.07)}
+  .cover::before{content:'';position:absolute;inset:5px;border:1px solid rgba(243,231,201,.26);border-radius:3px;pointer-events:none}
+  .cover::after{content:'';position:absolute;inset:0;background:radial-gradient(120% 70% at 15% 0%,rgba(255,255,255,.17),transparent 55%);pointer-events:none}
+  .cover i{writing-mode:vertical-rl;font-style:normal;font-family:var(--serif);font-weight:700;
+           color:#F3E7C9;letter-spacing:2px;text-shadow:0 1px 2px rgba(0,0,0,.45);position:relative;z-index:1}
+  .cover em{position:absolute;left:8px;bottom:8px;writing-mode:vertical-rl;font-style:normal;
+            font-size:8px;color:rgba(243,231,201,.72);letter-spacing:1px;z-index:1}
+  .c1{--c1:#3F6282;--c2:#1C3044}
+  .c2{--c1:#6A4030;--c2:#2D1810}
+  .c3{--c1:#4A4580;--c2:#201C40}
+  .c4{--c1:#356053;--c2:#15271F}
+  .c5{--c1:#5A3D69;--c2:#281A35}
+  .c6{--c1:#26324F;--c2:#0C1220}
+  .c7{--c1:#2F6A66;--c2:#143331}
+  .c8{--c1:#6B532C;--c2:#2E2110}
+  .c9{--c1:#53752F;--c2:#253512}
+
+  /* ============ 1. 书架 ============ */
+  .shelf-head{flex:none;padding:2px 20px 0}
+  .shelf-head .row1{display:flex;align-items:center;justify-content:space-between}
+  .shelf-head h2{margin:0;font-size:26px;font-weight:800;letter-spacing:.5px}
+  .shelf-head .sub{font-size:11.5px;color:var(--ink3);margin-top:3px}
+  .continue{margin:12px 20px 0;background:var(--card);border-radius:18px;padding:13px;display:flex;gap:13px;
+            box-shadow:0 6px 18px rgba(80,55,25,.08);border:1px solid #F0E9DC;position:relative;flex:none}
+  .continue .cover{width:62px;height:86px}
+  .continue .cover i{font-size:13px;letter-spacing:1px}
+  .continue .info{flex:1;min-width:0;display:flex;flex-direction:column}
+  .continue .tag{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--accent);font-weight:700;letter-spacing:.4px}
+  .continue .tag::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--accent)}
+  .continue h3{margin:3px 0 2px;font-size:16.5px;font-weight:800;letter-spacing:.2px}
+  .continue .author{font-size:11px;color:var(--ink3)}
+  .continue .bottom{margin-top:auto;display:flex;align-items:center;gap:10px}
+  .continue .bar{flex:1;height:4px;border-radius:2px;background:#EFE7D8;overflow:hidden}
+  .continue .bar i{display:block;height:100%;border-radius:2px;background:var(--accent)}
+  .continue .pct{font-size:11px;color:var(--ink2);font-variant-numeric:tabular-nums}
+  .continue .go{font-size:11.5px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:1px;white-space:nowrap}
+  .shelf-filter{display:flex;align-items:center;gap:7px;padding:14px 20px 10px;flex:none}
+  .shelf-filter .chip{height:27px;padding:0 11px;font-size:11.5px}
+  .shelf-filter .manage{margin-left:auto;font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:2px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px 14px;padding:2px 20px 0}
+  .book .cover{width:100%;height:134px}
+  .book .cover i{font-size:15px;letter-spacing:2.5px}
+  .book .cover .rd{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.35);z-index:2}
+  .book .cover .rd i{display:block;height:100%;background:#F0B27A}
+  .book .cover .done{position:absolute;top:5px;right:5px;z-index:2;width:18px;height:18px;border-radius:50%;
+                     background:rgba(62,125,89,.92);display:flex;align-items:center;justify-content:center;color:#fff}
+  .book .cover .done svg{width:11px;height:11px;stroke-width:3}
+  .book .cover .reading{position:absolute;top:5px;right:5px;z-index:2;height:17px;padding:0 6px;border-radius:9px;
+                        background:rgba(181,74,42,.94);color:#fff;font-size:9px;font-weight:700;display:flex;align-items:center}
+  .book .name{margin:7px 0 2px;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .book .meta{font-size:10.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .book .meta.green{color:var(--green);font-weight:600}
+
+  /* ============ 2. 阅读页 ============ */
+  .reader{background:var(--paper);color:#2B2520}
+  .reader .statusbar{color:#4A4136}
+  .rd-head{flex:none;height:34px;display:flex;align-items:center;padding:0 14px;gap:6px}
+  .rd-head .chap{flex:1;text-align:center;font-size:11.5px;color:#8C7F6C;letter-spacing:.4px;
+                 white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rd-head .iconbtn{width:32px;height:32px;color:#7A6D5B}
+  .rd-body{flex:1;overflow:hidden;padding:2px 24px 0;position:relative}
+  .rd-article{font-family:var(--serif);font-size:var(--rd-size);line-height:var(--rd-lh);text-align:justify;color:#2B2520}
+  .rd-article h4{font-family:var(--serif);font-size:calc(var(--rd-size) + 2px);font-weight:700;margin:6px 0 16px;letter-spacing:.5px}
+  .rd-article p{margin:0 0 .72em;text-indent:2em}
+  .rd-foot{flex:none;padding:0 24px;position:relative;height:48px;display:flex;align-items:center;justify-content:space-between;
+           font-size:11px;color:#94866F;font-variant-numeric:tabular-nums}
+  .rd-foot .bar{position:absolute;left:24px;right:24px;top:4px;height:2px;border-radius:1px;background:rgba(120,95,55,.14)}
+  .rd-foot .bar i{display:block;height:100%;border-radius:1px;background:rgba(181,74,42,.55)}
+  .rd-foot .row{width:100%;display:flex;justify-content:space-between;align-items:center;padding-top:8px}
+  .page-no{position:absolute;right:26px;bottom:6px;font-size:10.5px;color:#A2947F}
+
+  /* ============ 3. 呼出菜单 ============ */
+  #s-reader-menu{background:var(--paper)}
+  .menu-scrim{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column}
+  .menu-scrim .dim{position:absolute;inset:0;background:rgba(18,13,8,.42)}
+  .menu-top{position:absolute;top:0;left:0;right:0;z-index:6;padding:40px 14px 24px;
+            background:linear-gradient(180deg,rgba(16,12,8,.9),rgba(16,12,8,.6) 66%,transparent);
+            display:flex;align-items:center;gap:8px;color:#fff}
+  .menu-top .iconbtn{color:#fff;width:34px;height:34px}
+  .menu-top .mi{min-width:0;flex:1;padding-left:2px}
+  .menu-top .mi b{display:block;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .menu-top .mi span{display:block;font-size:11px;color:rgba(255,255,255,.65);margin-top:3px}
+  .menu-top .pill{height:29px;padding:0 10px;border-radius:15px;background:rgba(255,255,255,.14);
+                  display:flex;align-items:center;gap:4px;font-size:11.5px;color:#fff}
+  .menu-top .pill svg{width:14px;height:14px}
+  .menu-bottom{position:absolute;left:0;right:0;bottom:0;z-index:6;background:#1D1813;border-radius:22px 22px 0 0;
+               padding:18px 20px 30px;color:#fff;box-shadow:0 -10px 30px rgba(0,0,0,.25)}
+  .menu-prog .row{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:rgba(255,255,255,.68)}
+  .menu-prog .row b{color:#fff;font-weight:700;font-size:12.5px}
+  .menu-prog .row .chap{color:#fff;font-weight:600}
+  .slider{position:relative;height:28px;margin:8px 2px 4px;display:flex;align-items:center}
+  .slider .trk{width:100%;height:4px;border-radius:2px;background:rgba(255,255,255,.18);position:relative}
+  .slider .trk i{position:absolute;left:0;top:0;bottom:0;width:58%;border-radius:2px;background:var(--accent)}
+  .slider .trk b{position:absolute;top:50%;left:58%;width:16px;height:16px;border-radius:50%;background:#fff;
+                 transform:translate(-50%,-50%);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+  .menu-tools{display:flex;justify-content:space-between;margin-top:16px;padding:0 4px}
+  .menu-tools button{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11px;color:rgba(255,255,255,.72);width:52px}
+  .menu-tools .ci{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;color:#fff}
+  .menu-tools .ci svg{width:22px;height:22px}
+  .menu-tools .ci.acc{background:var(--accent)}
+  .menu-chapter-row{display:flex;align-items:center;gap:10px;margin-top:14px}
+  .menu-chapter-row .pbtn{flex:1;height:34px;border-radius:17px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;gap:4px;font-size:12px;color:rgba(255,255,255,.85)}
+  .menu-chapter-row .pbtn svg{width:15px;height:15px}
+
+  /* ============ 4. 目录 ============ */
+  .cat-top{flex:none;margin:2px 20px 6px;background:var(--card);border:1px solid #F0E9DC;border-radius:14px;padding:12px 14px;
+           box-shadow:0 4px 14px rgba(80,55,25,.05)}
+  .cat-top .row{display:flex;align-items:center;justify-content:space-between}
+  .cat-top .lab{font-size:12px;color:var(--ink2)}
+  .cat-top .pct{font-size:12px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+  .cat-top .bar{height:5px;border-radius:3px;background:#EFE7D8;margin:8px 0 0;overflow:hidden}
+  .cat-top .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#C9653F,#B54A2A)}
+  .cat-tools{flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 20px 6px}
+  .cat-tools .switch-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
+  .cat-tools .sort{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:4px;background:#F1ECE2;padding:5px 10px;border-radius:999px}
+  .cat-tools .sort svg{width:13px;height:13px}
+  .cat-list{padding:2px 12px 0;overflow:hidden}
+  .cat-item{height:45px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:10px;position:relative;font-size:14px}
+  .cat-item .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cat-item.read{color:#A79B88}
+  .cat-item.read .ck{color:#BDB29F}
+  .cat-item .ck{width:15px;height:15px;stroke-width:2.6;flex:none}
+  .cat-item.cur{background:var(--accent-soft);color:var(--accent-deep);font-weight:700}
+  .cat-item.cur::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--accent)}
+  .cat-item.cur .nm{padding-left:2px}
+  .cat-item .curtag{margin-left:6px;font-size:9.5px;font-weight:700;height:17px;padding:0 6px;border-radius:9px;
+                    background:var(--accent);color:#fff;display:flex;align-items:center}
+  .cat-note{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 0 16px;font-size:10.5px;color:#B0A491}
+  .cat-note .dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:1px}
+
+  /* ============ 5. 阅读设置抽屉 ============ */
+  .sheet-wrap{position:absolute;inset:0;z-index:8;background:rgba(18,13,8,.45);display:flex;flex-direction:column;justify-content:flex-end}
+  .sheet{background:#FBF8F2;border-radius:22px 22px 0 0;padding:16px 20px 24px;box-shadow:0 -12px 34px rgba(0,0,0,.22)}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .sheet-head b{font-size:16.5px;font-weight:800;letter-spacing:.3px}
+  .sheet-head .iconbtn{width:32px;height:32px;color:var(--ink2)}
+  .set-sec{margin-bottom:13px}
+  .set-lab{font-size:11.5px;color:var(--ink3);margin-bottom:8px;letter-spacing:.3px}
+  .themes{display:flex;gap:18px;padding:2px 2px 2px}
+  .theme{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10.5px;color:var(--ink2);position:relative}
+  .theme .sw{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+             font-family:var(--serif);font-size:14px;border:1px solid rgba(0,0,0,.08);position:relative}
+  .theme.on .sw{outline:2px solid var(--accent);outline-offset:2px}
+  .theme.on{color:var(--accent-deep);font-weight:700}
+  .theme .sw.d1{background:#F6EFE0;color:#2B2520}
+  .theme .sw.d2{background:#EFE0C0;color:#3A2C18}
+  .theme .sw.d3{background:#DDE8D2;color:#233822}
+  .theme .sw.d4{background:#1B1917;color:#E6D9B8}
+  .theme .check{position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border-radius:50%;background:var(--accent);
+                color:#fff;display:none;align-items:center;justify-content:center}
+  .theme .check svg{width:10px;height:10px;stroke-width:3.2}
+  .theme.on .check{display:flex}
+  .fontsize-row{display:flex;align-items:center;gap:12px}
+  .stepbtn{width:38px;height:34px;border-radius:10px;background:#F1EBDF;display:flex;align-items:center;justify-content:center;
+           font-family:var(--serif);font-weight:700;font-size:14px;color:var(--ink2);flex:none}
+  .stepbtn.big{font-size:18px}
+  .light-slider{flex:1;height:30px;display:flex;align-items:center;position:relative}
+  .light-slider .trk{width:100%;height:4px;border-radius:2px;background:#E4DCCB;position:relative}
+  .light-slider .trk i{position:absolute;left:0;top:0;bottom:0;width:46%;border-radius:2px;background:var(--accent)}
+  .light-slider .trk b{position:absolute;top:50%;left:46%;width:16px;height:16px;border-radius:50%;background:#fff;
+                       border:2px solid var(--accent);transform:translate(-50%,-50%);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+  .fontsize-val{width:34px;text-align:right;font-size:13px;font-weight:700;color:var(--accent-deep);font-variant-numeric:tabular-nums}
+  .chips-wrap{display:flex;gap:8px}
+  .chips-wrap .chip{flex:1;justify-content:center;height:32px;font-size:12px;border-radius:10px;background:#F1EBDF;color:var(--ink2)}
+  .chips-wrap .chip.on{background:var(--accent-soft);color:var(--accent-deep);font-weight:700;box-shadow:inset 0 0 0 1px rgba(181,74,42,.35)}
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;height:39px;font-size:13px;color:var(--ink)}
+  .toggle-row .r{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--ink3)}
+  .toggle-row + .toggle-row{border-top:1px solid var(--line2)}
+
+  /* ============ 6. 搜索 ============ */
+  .searchbar{flex:none;display:flex;align-items:center;gap:9px;padding:2px 16px 8px}
+  .searchbar .box{flex:1;height:38px;border-radius:19px;background:#fff;border:1px solid #EFE7D8;display:flex;align-items:center;gap:7px;padding:0 12px;
+                  box-shadow:0 2px 8px rgba(80,55,25,.05)}
+  .searchbar .box svg{width:17px;height:17px;color:var(--ink3)}
+  .searchbar .box .kw{flex:1;font-size:13.5px;color:var(--ink)}
+  .searchbar .box .clr{width:18px;height:18px;border-radius:50%;background:#E9E2D5;display:flex;align-items:center;justify-content:center;color:#8B7F6D}
+  .searchbar .box .clr svg{width:11px;height:11px;stroke-width:2.4}
+  .searchbar .mng{font-size:12.5px;color:var(--accent);font-weight:600;white-space:nowrap;padding:4px 2px}
+  .search-meta{flex:none;display:flex;align-items:center;justify-content:space-between;padding:2px 20px 8px;font-size:11px;color:var(--ink3)}
+  .search-meta b{color:var(--ink2);font-weight:600}
+  .search-meta .flt{display:flex;align-items:center;gap:3px;color:var(--ink2);font-size:11.5px}
+  .search-meta .flt svg{width:12px;height:12px}
+  .res-list{padding:2px 14px 0;display:flex;flex-direction:column;gap:9px}
+  .res{background:var(--card);border:1px solid #F0E9DC;border-radius:14px;padding:11px;display:flex;gap:11px;
+       box-shadow:0 3px 10px rgba(80,55,25,.045);position:relative}
+  .res .cover{width:52px;height:70px}
+  .res .cover i{font-size:11px;letter-spacing:1px}
+  .res .ri{flex:1;min-width:0;display:flex;flex-direction:column}
+  .res .t{display:flex;align-items:center;gap:6px}
+  .res .t b{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .res .t .hot{flex:none;font-size:9px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:2px 5px;border-radius:4px}
+  .res .au{font-size:11px;color:var(--ink2);margin-top:2px}
+  .res .lc{font-size:11px;color:var(--ink3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .res .src-row{display:flex;align-items:center;gap:5px;margin-top:6px;flex-wrap:wrap}
+  .res .src{font-size:9.5px;color:var(--ink2);background:#F3EEE4;padding:2px 6px;border-radius:5px;white-space:nowrap}
+  .res .src.more{color:var(--ink3);background:transparent;padding:2px 0}
+  .res .add{flex:none;align-self:center;height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--accent);
+            color:var(--accent);font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:3px;white-space:nowrap}
+  .res .add svg{width:12px;height:12px;stroke-width:2.4}
+  .res .add.done{border-color:#DDD5C6;color:var(--ink3)}
+
+  /* ============ 7. 书源管理 ============ */
+  .src-search{margin:0 16px 10px;height:36px;border-radius:12px;background:#fff;border:1px solid #EFE7D8;display:flex;align-items:center;gap:7px;padding:0 11px;flex:none}
+  .src-search svg{width:15px;height:15px;color:var(--ink3)}
+  .src-search span{font-size:12.5px;color:var(--ink3)}
+  .src-chips{padding:0 16px 8px;flex:none}
+  .src-chips .chip{height:26px;font-size:11px;padding:0 10px}
+  .src-list{padding:0 12px;overflow:hidden}
+  .src-item{display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:12px}
+  .src-item + .src-item{border-top:1px solid var(--line2)}
+  .src-ava{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+           font-size:14px;font-weight:700;flex:none}
+  .src-info{flex:1;min-width:0}
+  .src-info .l1{display:flex;align-items:center;gap:6px}
+  .src-info .l1 b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .src-info .gtag{flex:none;font-size:9px;color:var(--ink2);background:#F1ECE2;border-radius:4px;padding:1px 5px}
+  .src-info .l2{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3);margin-top:3px}
+  .src-info .l2 .dot{width:6px;height:6px;border-radius:50%;background:#C9BFAD;flex:none}
+  .src-info .l2.ok .dot{background:var(--green)}
+  .src-info .l2.bad{color:#C0583D}
+  .src-info .l2.bad .dot{background:#C0583D}
+  .src-info .l2 .u{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .src-item .switch{transform:scale(.92);transform-origin:right center}
+  .src-toolbar{flex:none;height:60px;background:#FDFBF7;border-top:1px solid var(--line);display:flex;align-items:center;padding:0 8px 6px}
+  .src-toolbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;color:var(--ink2)}
+  .src-toolbar button svg{width:20px;height:20px}
+  .src-toolbar button.primary{color:var(--accent)}
+
+  /* ============ 8. 离线下载 ============ */
+  .dl-card{margin:0 16px 10px;background:var(--card);border:1px solid #F0E9DC;border-radius:16px;padding:13px 14px;
+           box-shadow:0 3px 10px rgba(80,55,25,.045);flex:none}
+  .dl-card .l1{display:flex;align-items:baseline;justify-content:space-between}
+  .dl-card .l1 b{font-size:14px;font-weight:700}
+  .dl-card .l1 span{font-size:11.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+  .dl-card .bar{height:5px;border-radius:3px;background:#EFE7D8;overflow:hidden;margin-top:9px}
+  .dl-card .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#C9653F,#B54A2A)}
+  .dl-card .hint{font-size:11px;color:var(--ink3);margin-top:8px;line-height:1.55}
+  .dl-btn{margin:2px 16px 12px;height:46px;border-radius:13px;background:var(--accent);color:#fff;font-size:14px;font-weight:700;
+          display:flex;align-items:center;justify-content:center;gap:6px;flex:none;box-shadow:0 6px 16px rgba(181,74,42,.28)}
+  .dl-btn svg{width:17px;height:17px}
+  .sec-title{flex:none;display:flex;align-items:center;justify-content:space-between;padding:2px 20px 8px}
+  .sec-title b{font-size:13.5px;font-weight:700}
+  .sec-title span{font-size:11.5px;color:var(--ink3)}
+  .task{margin:0 16px 8px;background:var(--card);border:1px solid #F0E9DC;border-radius:14px;padding:11px 12px;flex:none}
+  .task .t1{display:flex;align-items:center;gap:9px}
+  .task .cover{width:30px;height:40px;border-radius:4px}
+  .task .cover i{font-size:7px;letter-spacing:0}
+  .task .cover em{display:none}
+  .task .ti{flex:1;min-width:0}
+  .task .ti b{display:block;font-size:13px;font-weight:700}
+  .task .ti span{display:block;font-size:11px;color:var(--ink2);margin-top:2px}
+  .task .act{width:30px;height:30px;border-radius:50%;background:#F3EEE4;display:flex;align-items:center;justify-content:center;color:var(--ink2)}
+  .task .act svg{width:15px;height:15px}
+  .task .bar{height:4px;border-radius:2px;background:#EFE7D8;overflow:hidden;margin-top:9px}
+  .task .bar i{display:block;height:100%;border-radius:2px;background:var(--accent)}
+  .task .t3{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink3);margin-top:5px;font-variant-numeric:tabular-nums}
+  .dl-tip{margin:4px 16px 0;background:#FBF0E9;border:1px solid #F3DDD0;border-radius:12px;padding:9px 11px;display:flex;gap:8px;align-items:flex-start;flex:none}
+  .dl-tip svg{width:16px;height:16px;color:var(--accent);margin-top:1px}
+  .dl-tip p{margin:0;font-size:11px;color:#7C4A35;line-height:1.55}
+  .dl-row{margin:8px 16px 0;background:var(--card);border:1px solid #F0E9DC;border-radius:14px;padding:10px 13px;display:flex;align-items:center;justify-content:space-between;flex:none}
+  .dl-row .l{display:flex;align-items:center;gap:8px;font-size:12.5px}
+  .dl-row .l svg{width:17px;height:17px;color:var(--ink2)}
+  .dl-row .l small{display:block;font-size:10.5px;color:var(--ink3);margin-top:2px;font-weight:400}
+
+  /* ============ 9. 笔记 ============ */
+  .note-filter{padding:0 16px 8px}
+  .note-filter .chip{height:27px;font-size:11.5px;padding:0 11px}
+  .note-card{margin:0 16px 10px;background:var(--card);border:1px solid #F0E9DC;border-radius:16px;padding:13px 14px;
+             box-shadow:0 3px 10px rgba(80,55,25,.045);position:relative}
+  .note-card .meta{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink3);margin-bottom:8px}
+  .note-card .meta b{color:var(--ink2);font-weight:600;font-size:11.5px}
+  .note-card .meta .chap{color:var(--accent);background:var(--accent-soft);font-weight:600;border-radius:5px;padding:1px 6px;font-size:10.5px}
+  .note-card .quote{font-family:var(--serif);font-size:12.5px;line-height:1.7;color:#6E6353;border-left:2px solid #D9B9A6;
+                    padding-left:9px;margin-bottom:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .note-card .thought{font-size:13px;line-height:1.65;color:var(--ink)}
+  .note-card .foot{display:flex;align-items:center;justify-content:space-between;margin-top:9px;font-size:10.5px;color:var(--ink3)}
+  .note-card .foot .go{display:flex;align-items:center;gap:2px;color:var(--ink3)}
+  .note-card .foot svg{width:13px;height:13px}
+  .note-hint{text-align:center;font-size:10.5px;color:#B3A793;margin-top:2px;display:flex;align-items:center;justify-content:center;gap:5px}
+  .note-hint svg{width:12px;height:12px}
+
+  /* ============ 10. 我的 ============ */
+  .me-head{flex:none;display:flex;align-items:center;gap:12px;padding:2px 20px 12px}
+  .me-ava{width:52px;height:52px;border-radius:50%;background:linear-gradient(145deg,#C8633F,#8E3419);display:flex;align-items:center;justify-content:center;
+          color:#F8E9D8;font-family:var(--serif);font-weight:800;font-size:22px;box-shadow:0 4px 12px rgba(160,70,35,.3);flex:none}
+  .me-head .mi{flex:1;min-width:0}
+  .me-head .mi b{display:block;font-size:18px;font-weight:800}
+  .me-head .mi span{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--ink3);margin-top:3px}
+  .me-head .mi span svg{width:11px;height:11px}
+  .stats{margin:0 16px 10px;background:var(--card);border:1px solid #F0E9DC;border-radius:16px;padding:12px 6px;display:flex;flex:none}
+  .stat{flex:1;text-align:center;position:relative}
+  .stat + .stat::before{content:'';position:absolute;left:0;top:20%;bottom:20%;width:1px;background:var(--line2)}
+  .stat b{display:block;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+  .stat span{display:block;font-size:10.5px;color:var(--ink3);margin-top:2px}
+  .storage{margin:0 16px 10px;background:var(--card);border:1px solid #F0E9DC;border-radius:16px;padding:13px 14px;flex:none}
+  .storage .l1{display:flex;align-items:baseline;justify-content:space-between}
+  .storage .l1 b{font-size:14px;font-weight:700}
+  .storage .l1 span{font-size:12px;font-weight:700;color:var(--accent-deep);font-variant-numeric:tabular-nums}
+  .storage .segbar{display:flex;height:7px;border-radius:4px;overflow:hidden;margin:10px 0 8px;gap:2px;background:#F1EADF}
+  .storage .segbar i{display:block;height:100%}
+  .storage .segbar .s1{width:68%;background:var(--accent)}
+  .storage .segbar .s2{width:18%;background:#D8A14A}
+  .storage .segbar .s3{width:9%;background:#CDC3B1}
+  .storage .legend{display:flex;gap:12px;font-size:10.5px;color:var(--ink2)}
+  .storage .legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:4px}
+  .storage .acts{display:flex;gap:8px;margin-top:11px}
+  .storage .acts button{flex:1;height:32px;border-radius:9px;border:1px solid #E6DDCD;font-size:11.5px;color:var(--ink2);display:flex;align-items:center;justify-content:center;gap:4px}
+  .storage .acts button svg{width:13px;height:13px}
+  .sync-card{margin:0 16px 10px;background:var(--card);border:1px solid #F0E9DC;border-radius:16px;padding:13px 14px;flex:none}
+  .sync-card .l1{display:flex;align-items:center;gap:8px}
+  .sync-card .l1 svg{width:18px;height:18px;color:var(--accent)}
+  .sync-card .l1 b{font-size:14px;font-weight:700}
+  .sync-card .l1 .badge{margin-left:auto;font-size:9.5px;color:var(--green);background:var(--green-soft);padding:2px 6px;border-radius:5px;font-weight:600}
+  .sync-card p{margin:6px 0 10px;font-size:11px;color:var(--ink2);line-height:1.6}
+  .sync-card .btns{display:flex;gap:8px}
+  .sync-card .btns button{flex:1;height:36px;border-radius:10px;font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px}
+  .sync-card .btns button svg{width:14px;height:14px}
+  .sync-card .btns .exp{background:var(--accent);color:#fff}
+  .sync-card .btns .imp{border:1px solid var(--accent);color:var(--accent);background:#fff}
+  .sync-card .compat{margin-top:8px;font-size:10px;color:var(--ink3);display:flex;align-items:center;gap:4px}
+  .sync-card .compat svg{width:11px;height:11px}
+  .me-list{margin:0 11px;flex:none}
+  .me-row{display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;border-radius:10px;font-size:13px}
+  .me-row + .me-row{border-top:1px solid var(--line2)}
+  .me-row .ric{width:30px;height:30px;border-radius:9px;background:#F4EFE6;display:flex;align-items:center;justify-content:center;color:var(--ink2);flex:none}
+  .me-row .ric svg{width:16px;height:16px}
+  .me-row .txt{flex:1}
+  .me-row .val{font-size:11px;color:var(--ink3)}
+  .me-row .chev{width:15px;height:15px;color:#C4B9A7}
+
+  /* Toast */
+  .toast{position:absolute;left:50%;bottom:104px;transform:translate(-50%,8px);background:rgba(34,27,20,.9);color:#fff;
+         font-size:12px;padding:9px 15px;border-radius:10px;opacity:0;pointer-events:none;transition:.2s;z-index:99;
+         max-width:300px;text-align:center;line-height:1.5;white-space:nowrap}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<!-- ============ SVG 图标库 ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+  <symbol id="i-search2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-aa" viewBox="0 0 24 24"><path d="M3 19l5.5-14h1L15 19M5 14.2h8"/><path d="M16 13.5c1.4-1 5-1.4 5 1.7V19M21 16.3c-3.6-.3-5.4.4-5.4 1.8 0 1 .9 1.6 2 1.6 1.5 0 3.4-1 3.4-2.8"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 16l-4-4 4-4M3 12h18M17 8l4 4-4 4"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M12 3v12M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M12 15V3M7 8l5-5 5 5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></symbol>
+  <!-- 状态栏 -->
+  <symbol id="i-sig" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="0.8" fill="currentColor"/><rect x="4.5" y="6" width="3" height="6" rx="0.8" fill="currentColor"/><rect x="9" y="3.5" width="3" height="8.5" rx="0.8" fill="currentColor"/><rect x="13.5" y="1" width="3" height="11" rx="0.8" fill="currentColor"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 18 13"><path d="M1 4.5a12 12 0 0116 0" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M4 7.6a7.5 7.5 0 0110 0" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="9" cy="11" r="1.5" fill="currentColor"/></symbol>
+</svg>
+
+<div class="stage">
+  <div class="stage-head">
+    <h1>r-novel Android 原型 · 纯原生方案（Kotlin + Compose）</h1>
+    <p>点击屏幕内按钮可跳转 · 顶部切换 10 个页面 · 离线本地存储，不做云同步</p>
+  </div>
+  <div class="tabs" id="deskTabs">
+    <button class="tab" data-go="shelf">1 书架</button>
+    <button class="tab" data-go="reader">2 阅读</button>
+    <button class="tab" data-go="reader-menu">3 呼出菜单</button>
+    <button class="tab" data-go="catalog">4 目录</button>
+    <button class="tab" data-go="settings">5 阅读设置</button>
+    <button class="tab" data-go="search">6 书源搜索</button>
+    <button class="tab" data-go="sources">7 书源管理</button>
+    <button class="tab" data-go="download">8 离线下载</button>
+    <button class="tab" data-go="notes">9 笔记</button>
+    <button class="tab" data-go="profile">10 我的</button>
+  </div>
+
+  <div class="phone">
+    <div class="viewport" id="viewport">
+
+      <!-- ================= 1. 书架 ================= -->
+      <section class="screen" id="s-shelf">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#2C2620"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#2C2620"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#2C2620" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#2C2620"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#2C2620" fill-opacity=".45"/></svg></span>
+        </div>
+
+        <div class="shelf-head">
+          <div class="row1">
+            <h2>书架</h2>
+            <div style="display:flex;gap:2px">
+              <button class="iconbtn" data-go="search" aria-label="搜索"><svg class="ic"><use href="#i-search"/></svg></button>
+              <button class="iconbtn" data-toast="书架管理：批量分组 / 排序 / 删除"><svg class="ic"><use href="#i-more"/></svg></button>
+            </div>
+          </div>
+          <div class="sub">10 本藏书 · 2 本在读 · 全部保存在本机</div>
+        </div>
+
+        <div class="continue" data-go="reader">
+          <div class="cover c1"><i>飞剑问道</i><em>我吃西红柿</em></div>
+          <div class="info">
+            <span class="tag">继续阅读</span>
+            <h3>飞剑问道</h3>
+            <div class="author">我吃西红柿 · 读到 第 513 / 761 章</div>
+            <div class="bottom">
+              <div class="bar"><i style="width:58%"></i></div>
+              <span class="pct">58%</span>
+              <span class="go">继续 <svg class="ic" style="width:13px;height:13px"><use href="#i-chev"/></svg></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="shelf-filter">
+          <span class="chip on">全部 10</span>
+          <span class="chip">在读 2</span>
+          <span class="chip">未读 5</span>
+          <span class="chip">已读完 1</span>
+          <button class="manage" data-toast="按最近阅读排序"><svg class="ic" style="width:14px;height:14px"><use href="#i-sort"/></svg> 最近阅读</button>
+        </div>
+
+        <div class="scroll">
+          <div class="grid">
+            <div class="book" data-go="reader">
+              <div class="cover c1"><i>飞剑问道</i><span class="reading">在读</span><div class="rd"><i style="width:58%"></i></div></div>
+              <div class="name">飞剑问道</div>
+              <div class="meta">读到 513 / 761 章</div>
+            </div>
+            <div class="book" data-go="reader">
+              <div class="cover c2"><i>神墓</i><em>辰东</em></div>
+              <div class="name">神墓</div>
+              <div class="meta">未开始 · 共 779 章</div>
+            </div>
+            <div class="book" data-go="reader">
+              <div class="cover c4"><i>凡人修仙传</i><em>忘语</em><span class="done"><svg class="ic"><use href="#i-check"/></svg></span></div>
+              <div class="name">凡人修仙传</div>
+              <div class="meta green">已读完 · 共 2463 章</div>
+            </div>
+            <div class="book" data-go="reader">
+              <div class="cover c3"><i>星辰变</i><em>我吃西红柿</em></div>
+              <div class="name">星辰变</div>
+              <div class="meta">未开始 · 共 679 章</div>
+            </div>
+            <div class="book" data-go="reader">
+              <div class="cover c5"><i>仙逆</i><em>耳根</em><div class="rd"><i style="width:0%"></i></div></div>
+              <div class="name">仙逆</div>
+              <div class="meta">读到 1 / 2067 章</div>
+            </div>
+            <div class="book" data-go="reader">
+              <div class="cover c6"><i>吞噬星空</i><em>我吃西红柿</em><div class="rd"><i style="width:1%"></i></div></div>
+              <div class="name">吞噬星空</div>
+              <div class="meta">读到 2 / 1518 章</div>
+            </div>
+            <div class="book" data-go="reader">
+              <div class="cover c7"><i>一念永恒</i><em>耳根</em><div class="rd"><i style="width:1%"></i></div></div>
+              <div class="name">一念永恒</div>
+              <div class="meta">读到 12 / 1314 章</div>
+            </div>
+            <div class="book" data-go="reader">
+              <div class="cover c8"><i>帝霸</i><em>厌笔萧生</em><div class="rd"><i style="width:1%"></i></div></div>
+              <div class="name">帝霸</div>
+              <div class="meta">读到 4 / 5000 章</div>
+            </div>
+            <div class="book" data-go="reader">
+              <div class="cover c9"><i>带着农场混异界</i><em>明宇</em></div>
+              <div class="name">带着农场混异界</div>
+              <div class="meta">未开始 · 共 3666 章</div>
+            </div>
+          </div>
+        </div>
+
+        <nav class="tabbar">
+          <button class="on" data-go="shelf"><svg class="ic"><use href="#i-book"/></svg><span>书架</span></button>
+          <button data-go="search"><svg class="ic"><use href="#i-search2"/></svg><span>书源</span></button>
+          <button data-go="profile"><svg class="ic"><use href="#i-user"/></svg><span>我的</span></button>
+        </nav>
+      </section>
+
+      <!-- ================= 2. 阅读 ================= -->
+      <section class="screen reader" id="s-reader">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#4A4136"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#4A4136"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#4A4136" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#4A4136"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#4A4136" fill-opacity=".45"/></svg></span>
+        </div>
+        <div class="rd-head">
+          <button class="iconbtn" data-go="shelf" aria-label="返回书架"><svg class="ic" style="width:20px;height:20px"><use href="#i-back"/></svg></button>
+          <div class="chap">第五百一十三章 师尊赐宝</div>
+          <span style="width:32px;flex:none"></span>
+        </div>
+        <div class="rd-body" data-go="reader-menu">
+          <div class="rd-article">
+            <h4>第五百一十三章 师尊赐宝</h4>
+            <p>“息壤？”站在庭院门外的黑袍道人见状，不由吃惊，“牧师妹，你弄到了息壤？”</p>
+            <p>白衣女子却没理会，而是看着秦云。</p>
+            <p>秦云接过这先天奇物“息壤”后，收起后，就拿出了白玉令：“牧师姐，将一缕法力引入其中，到时候便可一起进入雷兽府了。”</p>
+            <p>“咻。”白衣女子一弹指，一缕法力飞入白玉令内。</p>
+            <p>“这些时日我都会在碧游宫，出发时来找我。”白衣女子说道。</p>
+            <p>“牧师姐尽管放心。”秦云微笑道，他此刻心情大好，五行先天奇物，这土属的他等太久了，他都怕一年时间都找不到这土属先天奇物。</p>
+            <p>白衣女子转头离去。</p>
+            <p>“这你不需要知道。”白衣女子朝远处走去。</p>
+          </div>
+          <span class="page-no">513 / 761</span>
+        </div>
+        <div class="rd-foot">
+          <div class="bar"><i style="width:58%"></i></div>
+          <div class="row">
+            <span>第 513 章 · 本章 2,843 字</span>
+            <span>58%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 3. 呼出菜单 ================= -->
+      <section class="screen reader" id="s-reader-menu">
+        <div class="statusbar" style="color:#fff;position:relative;z-index:9;pointer-events:none">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#fff"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#fff"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#fff" stroke-opacity=".5"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#fff"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#fff" fill-opacity=".5"/></svg></span>
+        </div>
+        <!-- 背景正文（不可交互，压暗） -->
+        <div class="rd-head"><span style="width:32px;flex:none"></span><div class="chap"></div><span style="width:32px;flex:none"></span></div>
+        <div class="rd-body" style="opacity:.55;padding-top:34px">
+          <div class="rd-article">
+            <p>“息壤？”站在庭院门外的黑袍道人见状，不由吃惊，“牧师妹，你弄到了息壤？”</p>
+            <p>白衣女子却没理会，而是看着秦云。</p>
+            <p>秦云接过这先天奇物“息壤”后，收起后，就拿出了白玉令：“牧师姐，将一缕法力引入其中，到时候便可一起进入雷兽府了。”</p>
+            <p>“咻。”白衣女子一弹指，一缕法力飞入白玉令内。</p>
+            <p>“这些时日我都会在碧游宫，出发时来找我。”白衣女子说道。</p>
+            <p>“牧师姐尽管放心。”秦云微笑道，他此刻心情大好，五行先天奇物，这土属的他等太久了，他都怕一年时间都找不到这土属先天奇物。</p>
+            <p>白衣女子转头离去。</p>
+            <p>“这你不需要知道。”白衣女子朝远处走去。</p>
+          </div>
+        </div>
+        <div class="dim" style="position:absolute;inset:0;z-index:5;background:rgba(18,13,8,.46)"></div>
+        <div class="menu-top" style="z-index:7">
+          <button class="iconbtn" data-go="shelf" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="mi"><b>飞剑问道</b><span>我吃西红柿 · 第 513 章</span></div>
+          <button class="pill" data-go="search"><svg class="ic"><use href="#i-refresh"/></svg>换源</button>
+        </div>
+        <div class="menu-bottom">
+          <div class="menu-prog">
+            <div class="row"><span>章节进度</span><span><b>第 513 章</b> / 共 761 章</span></div>
+            <div class="slider"><div class="trk"><i></i><b></b></div></div>
+            <div class="row"><span>58%</span><span>剩余 248 章</span></div>
+          </div>
+          <div class="menu-tools">
+            <button data-go="catalog"><span class="ci"><svg class="ic"><use href="#i-list"/></svg></span>目录</button>
+            <button data-go="settings"><span class="ci"><svg class="ic"><use href="#i-aa"/></svg></span>设置</button>
+            <button data-go="notes"><span class="ci"><svg class="ic"><use href="#i-note"/></svg></span>笔记</button>
+            <button data-go="download"><span class="ci"><svg class="ic"><use href="#i-download"/></svg></span>缓存</button>
+            <button data-toast="已切换为下一书源（演示）"><span class="ci"><svg class="ic"><use href="#i-refresh"/></svg></span>换源</button>
+          </div>
+          <div class="menu-chapter-row">
+            <button class="pbtn" data-go="reader"><svg class="ic"><use href="#i-prev"/></svg>上一章</button>
+            <button class="pbtn" data-go="reader">下一章<svg class="ic"><use href="#i-next"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 4. 目录 ================= -->
+      <section class="screen" id="s-catalog">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#2C2620"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#2C2620"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#2C2620" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#2C2620"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#2C2620" fill-opacity=".45"/></svg></span>
+        </div>
+        <div class="appbar">
+          <button class="iconbtn" data-go="reader-menu" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="grow">
+            <div class="ttl">目录</div>
+            <div class="sub">飞剑问道 · 共 761 章</div>
+          </div>
+          <button class="iconbtn" data-go="download" aria-label="离线下载"><svg class="ic"><use href="#i-download"/></svg></button>
+        </div>
+
+        <div class="cat-top">
+          <div class="row"><span class="lab">已读 443 / 761 章</span><span class="pct">58%</span></div>
+          <div class="bar"><i style="width:58%"></i></div>
+        </div>
+        <div class="cat-tools">
+          <div class="switch-row"><span class="switch" data-toggle></span>只看未读</div>
+          <div class="sort"><svg class="ic"><use href="#i-sort"/></svg>正序</div>
+        </div>
+
+        <div class="scroll">
+          <div class="cat-list">
+            <div class="cat-item read" data-go="reader"><span class="nm">第510章 青霜剑成</span><svg class="ic ck"><use href="#i-check"/></svg></div>
+            <div class="cat-item read" data-go="reader"><span class="nm">第511章 雷兽府的消息</span><svg class="ic ck"><use href="#i-check"/></svg></div>
+            <div class="cat-item read" data-go="reader"><span class="nm">第512章 玉清心符</span><svg class="ic ck"><use href="#i-check"/></svg></div>
+            <div class="cat-item cur" data-go="reader"><span class="nm">第513章 师尊赐宝</span><span class="curtag">当前</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第514章 息壤入体</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第515章 烟雨剑蜕变</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第516章 碧游宫论道</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第517章 六个名额</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第518章 火阐道人</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第519章 黑袍道人的算盘</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第520章 启程之前</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第521章 混沌雷兽</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第522章 洞府开启</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第523章 魔道踪迹</span></div>
+            <div class="cat-item" data-go="reader"><span class="nm">第524章 雷兽之怒</span></div>
+          </div>
+        </div>
+        <div class="cat-note">
+          <span><i class="dot" style="background:var(--accent)"></i>当前章</span>
+          <span><i class="dot" style="background:#BDB29F"></i>已读</span>
+          <span><i class="dot" style="background:#E6DFD2"></i>未读</span>
+        </div>
+      </section>
+
+      <!-- ================= 5. 阅读设置 ================= -->
+      <section class="screen reader" id="s-settings">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#4A4136"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#4A4136"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#4A4136" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#4A4136"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#4A4136" fill-opacity=".45"/></svg></span>
+        </div>
+        <div class="rd-body" style="opacity:.5">
+          <div class="rd-article">
+            <h4>第五百一十三章 师尊赐宝</h4>
+            <p>“息壤？”站在庭院门外的黑袍道人见状，不由吃惊，“牧师妹，你弄到了息壤？”</p>
+            <p>白衣女子却没理会，而是看着秦云。</p>
+            <p>秦云接过这先天奇物“息壤”后，收起后，就拿出了白玉令：“牧师姐，将一缕法力引入其中，到时候便可一起进入雷兽府了。”</p>
+          </div>
+        </div>
+        <div class="sheet-wrap" style="z-index:9">
+          <div class="dim" style="position:absolute;inset:0;background:rgba(18,13,8,.42)" data-go="reader"></div>
+          <div class="sheet" style="position:relative">
+            <div class="sheet-head">
+              <b>阅读设置</b>
+              <button class="iconbtn" data-go="reader" aria-label="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+            </div>
+
+            <div class="set-sec">
+              <div class="set-lab">主题</div>
+              <div class="themes" data-pick-group>
+                <button class="theme on" data-pick><span class="sw d1">Aa<span class="check"><svg class="ic"><use href="#i-check"/></svg></span></span>米黄</button>
+                <button class="theme" data-pick><span class="sw d2">Aa<span class="check"><svg class="ic"><use href="#i-check"/></svg></span></span>羊皮纸</button>
+                <button class="theme" data-pick><span class="sw d3">Aa<span class="check"><svg class="ic"><use href="#i-check"/></svg></span></span>护眼</button>
+                <button class="theme" data-pick><span class="sw d4">Aa<span class="check"><svg class="ic"><use href="#i-check"/></svg></span></span>夜间</button>
+              </div>
+            </div>
+
+            <div class="set-sec">
+              <div class="set-lab">字号</div>
+              <div class="fontsize-row">
+                <button class="stepbtn" data-font="-1">A-</button>
+                <div class="light-slider"><div class="trk"><i id="fontFill" style="width:46%"></i><b id="fontKnob" style="left:46%"></b></div></div>
+                <button class="stepbtn big" data-font="1">A+</button>
+                <span class="fontsize-val" id="fontVal">19</span>
+              </div>
+            </div>
+
+            <div class="set-sec">
+              <div class="set-lab">字体</div>
+              <div class="chips-wrap" data-pick-group>
+                <button class="chip on" data-pick>宋体</button>
+                <button class="chip" data-pick>黑体</button>
+                <button class="chip" data-pick>楷体</button>
+              </div>
+            </div>
+
+            <div class="set-sec">
+              <div class="set-lab">行距</div>
+              <div class="chips-wrap" data-pick-group>
+                <button class="chip" data-pick>紧凑</button>
+                <button class="chip on" data-pick>标准</button>
+                <button class="chip" data-pick>宽松</button>
+              </div>
+            </div>
+
+            <div class="set-sec">
+              <div class="set-lab">翻页方式</div>
+              <div class="seg" data-pick-group style="padding:3px">
+                <button class="on" data-pick>仿真</button>
+                <button data-pick>覆盖</button>
+                <button data-pick>平移</button>
+                <button data-pick>滚动</button>
+                <button data-pick>无</button>
+              </div>
+            </div>
+
+            <div class="set-sec" style="margin-bottom:4px">
+              <div class="toggle-row"><span>音量键翻页</span><span class="switch on" data-toggle></span></div>
+              <div class="toggle-row"><span>点击左右区域翻页</span><span class="switch on" data-toggle></span></div>
+              <div class="toggle-row"><span>跟随系统自动夜间</span><span class="switch" data-toggle></span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 6. 书源搜索 ================= -->
+      <section class="screen" id="s-search">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#2C2620"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#2C2620"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#2C2620" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#2C2620"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#2C2620" fill-opacity=".45"/></svg></span>
+        </div>
+        <div class="searchbar">
+          <button class="iconbtn" data-go="shelf" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="box" data-go="search">
+            <svg class="ic"><use href="#i-search"/></svg>
+            <span class="kw">飞剑问道</span>
+            <span class="clr"><svg class="ic"><use href="#i-close"/></svg></span>
+          </div>
+          <button class="mng" data-go="sources">管理</button>
+        </div>
+        <div class="search-meta">
+          <span>已启用 <b>1386</b> 个源 · 命中 <b>4</b> 个源 · <b>1.8s</b></span>
+          <span class="flt"><svg class="ic"><use href="#i-filter"/></svg>优质源优先</span>
+        </div>
+
+        <div class="scroll">
+          <div class="res-list">
+            <div class="res" data-go="reader">
+              <div class="cover c1"><i>飞剑问道</i></div>
+              <div class="ri">
+                <div class="t"><b>飞剑问道</b><span class="hot">3 个源</span></div>
+                <div class="au">我吃西红柿 · 仙侠 · 完本</div>
+                <div class="lc">最新：第761章 大结局（完本）</div>
+                <div class="src-row"><span class="src">八一中文</span><span class="src">爱看吧</span><span class="src">精华书阁</span></div>
+              </div>
+              <button class="add" data-toast="已加入书架，并定位到第 513 章"><svg class="ic"><use href="#i-plus"/></svg>书架</button>
+            </div>
+            <div class="res" data-go="reader">
+              <div class="cover c6"><i>飞剑问道</i></div>
+              <div class="ri">
+                <div class="t"><b>飞剑问道（精校版）</b><span class="hot">2 个源</span></div>
+                <div class="au">我吃西红柿 · 仙侠 · 完本</div>
+                <div class="lc">最新：第761章 大结局（完本）</div>
+                <div class="src-row"><span class="src">素书卷</span><span class="src">🎉 手机小说</span></div>
+              </div>
+              <button class="add" data-toast="已加入书架"><svg class="ic"><use href="#i-plus"/></svg>书架</button>
+            </div>
+            <div class="res" data-go="reader">
+              <div class="cover c5"><i>飞剑问道</i></div>
+              <div class="ri">
+                <div class="t"><b>飞剑问道</b></div>
+                <div class="au">我吃西红柿 · 仙侠</div>
+                <div class="lc">最新：第760章 剑仙之路</div>
+                <div class="src-row"><span class="src">起点男频</span></div>
+              </div>
+              <button class="add done" data-toast="已在书架中"><svg class="ic"><use href="#i-check"/></svg>已加入</button>
+            </div>
+            <div class="res" data-go="reader">
+              <div class="cover c3"><i>飞剑问道</i></div>
+              <div class="ri">
+                <div class="t"><b>飞剑问道之剑仙归来</b></div>
+                <div class="au">同人作者 · 仙侠 · 连载</div>
+                <div class="lc">最新：第120章 再入雷兽府</div>
+                <div class="src-row"><span class="src">言情小说阁</span></div>
+              </div>
+              <button class="add" data-toast="已加入书架"><svg class="ic"><use href="#i-plus"/></svg>书架</button>
+            </div>
+          </div>
+        </div>
+
+        <nav class="tabbar">
+          <button data-go="shelf"><svg class="ic"><use href="#i-book"/></svg><span>书架</span></button>
+          <button class="on" data-go="search"><svg class="ic"><use href="#i-search2"/></svg><span>书源</span></button>
+          <button data-go="profile"><svg class="ic"><use href="#i-user"/></svg><span>我的</span></button>
+        </nav>
+      </section>
+
+      <!-- ================= 7. 书源管理 ================= -->
+      <section class="screen" id="s-sources">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#2C2620"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#2C2620"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#2C2620" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#2C2620"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#2C2620" fill-opacity=".45"/></svg></span>
+        </div>
+        <div class="appbar" style="padding-bottom:8px">
+          <button class="iconbtn" data-go="search" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="grow">
+            <div class="ttl">书源管理</div>
+            <div class="sub">1491 个 · 已启用 1386 · 失效 14</div>
+          </div>
+          <button class="iconbtn accent" data-toast="粘贴 JSON / 从文件导入 / 从链接导入" aria-label="导入"><svg class="ic"><use href="#i-import"/></svg></button>
+        </div>
+
+        <div class="src-search"><svg class="ic"><use href="#i-search"/></svg><span>搜索书源名称 / 域名</span></div>
+        <div class="chips src-chips">
+          <span class="chip on">全部 1491</span>
+          <span class="chip">优质 44</span>
+          <span class="chip">念心 207</span>
+          <span class="chip">源仓库 197</span>
+                    <span class="chip">失效 14</span>
+        </div>
+
+        <div class="scroll">
+          <div class="src-list">
+            <div class="src-item">
+              <div class="src-ava" style="background:#F7E7DC;color:#B0512C">八</div>
+              <div class="src-info">
+                <div class="l1"><b>🎉 八一中文</b><span class="gtag">优质</span></div>
+                <div class="l2 ok"><span class="dot"></span><span class="u">m.bayizww.com · 2 小时前检测通过</span></div>
+              </div>
+              <span class="switch on" data-toggle></span>
+            </div>
+            <div class="src-item">
+              <div class="src-ava" style="background:#E7EEE4;color:#3E6B4F">精</div>
+              <div class="src-info">
+                <div class="l1"><b>精华书阁WAP</b><span class="gtag">念心</span></div>
+                <div class="l2 ok"><span class="dot"></span><span class="u">wap.jhssd.com · 搜索可用</span></div>
+              </div>
+              <span class="switch on" data-toggle></span>
+            </div>
+            <div class="src-item">
+              <div class="src-ava" style="background:#EAE9F4;color:#5A5794">爱</div>
+              <div class="src-info">
+                <div class="l1"><b>爱丽丝书屋（极速版）</b><span class="gtag">源仓库</span></div>
+                <div class="l2 ok"><span class="dot"></span><span class="u">www.alicesw.com · 2 小时前检测通过</span></div>
+              </div>
+              <span class="switch on" data-toggle></span>
+            </div>
+            <div class="src-item">
+              <div class="src-ava" style="background:#EAF0F3;color:#3E6E88">素</div>
+              <div class="src-info">
+                <div class="l1"><b>素书卷</b><span class="gtag">源仓库</span></div>
+                <div class="l2"><span class="dot"></span><span class="u">www.sushujuan.org · 未检测</span></div>
+              </div>
+              <span class="switch on" data-toggle></span>
+            </div>
+            <div class="src-item">
+              <div class="src-ava" style="background:#F5EDDA;color:#9C6B22">爱</div>
+              <div class="src-info">
+                <div class="l1"><b>爱看吧</b><span class="gtag">优质</span></div>
+                <div class="l2 ok"><span class="dot"></span><span class="u">ik8.net · 搜索可用</span></div>
+              </div>
+              <span class="switch on" data-toggle></span>
+            </div>
+            <div class="src-item">
+              <div class="src-ava" style="background:#F2E9E6;color:#9A4A3A">旧</div>
+              <div class="src-info">
+                <div class="l1"><b>旧笔趣阁</b><span class="gtag">未分组</span></div>
+                <div class="l2 bad"><span class="dot"></span><span class="u">old.biquge.example · 连续失败 2 次，已自动停用</span></div>
+              </div>
+              <span class="switch" data-toggle></span>
+            </div>
+            <div class="src-item">
+              <div class="src-ava" style="background:#F7E7DC;color:#B0512C">言</div>
+              <div class="src-info">
+                <div class="l1"><b>言情小说阁</b><span class="gtag">未分组</span></div>
+                <div class="l2 bad"><span class="dot"></span><span class="u">xianqihaotianmi.org · 无法连接</span></div>
+              </div>
+              <span class="switch" data-toggle></span>
+            </div>
+            <div class="src-item">
+              <div class="src-ava" style="background:#E9F1EC;color:#3E7D59">手</div>
+              <div class="src-info">
+                <div class="l1"><b>🎉 手机小说</b><span class="gtag">源仓库</span></div>
+                <div class="l2 ok"><span class="dot"></span><span class="u">www.shoujix.com · 搜索可用</span></div>
+              </div>
+              <span class="switch on" data-toggle></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="src-toolbar">
+          <button class="primary" data-toast="粘贴 JSON / 从文件导入 / 从链接导入"><svg class="ic"><use href="#i-import"/></svg>导入</button>
+          <button data-toast="新建书源：填写名称、域名与搜索规则"><svg class="ic"><use href="#i-plus"/></svg>新建</button>
+          <button data-toast="开始批量检测已启用的书源…"><svg class="ic"><use href="#i-shield"/></svg>检测全部</button>
+          <button data-toast="勾选书源后可批量删除"><svg class="ic"><use href="#i-trash"/></svg>删除</button>
+        </div>
+      </section>
+
+      <!-- ================= 8. 离线下载 ================= -->
+      <section class="screen" id="s-download">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#2C2620"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#2C2620"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#2C2620" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#2C2620"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#2C2620" fill-opacity=".45"/></svg></span>
+        </div>
+        <div class="appbar">
+          <button class="iconbtn" data-go="catalog" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="grow">
+            <div class="ttl">离线下载</div>
+            <div class="sub">飞剑问道 · 共 761 章</div>
+          </div>
+          <button class="iconbtn" data-toast="已完成 0 本 · 可清理已缓存章节"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+
+        <div class="dl-card">
+          <div class="l1"><b>已缓存 12 / 761 章</b><span>3.6 MB · 约 1.2%</span></div>
+          <div class="bar"><i style="width:2%"></i></div>
+          <div class="hint">缓存保存在本机私有目录，断网也能读；卸载 App 会一并清除。</div>
+        </div>
+
+        <div class="dl-card" style="padding-bottom:12px">
+          <div class="set-lab" style="margin-bottom:8px">下载范围</div>
+          <div class="seg">
+            <button class="on">未读章节 318</button>
+            <button>全部 761</button>
+            <button>自定义</button>
+          </div>
+          <div class="hint" style="margin-top:9px">从第 514 章开始，自动跳过已读的 443 章</div>
+        </div>
+
+        <button class="dl-btn" data-toast="已加入下载队列，后台缓存中…"><svg class="ic"><use href="#i-download"/></svg>开始下载（318 章）</button>
+
+        <div class="sec-title"><b>下载队列</b><span>暂停全部</span></div>
+        <div class="task">
+          <div class="t1">
+            <div class="cover c1"><i>飞剑</i></div>
+            <div class="ti"><b>飞剑问道</b><span>下载中 · 第 514 章 · 12 / 318</span></div>
+            <span class="act"><svg class="ic"><use href="#i-pause"/></svg></span>
+          </div>
+          <div class="bar"><i style="width:4%"></i></div>
+          <div class="t3"><span>约 3 章 / 秒</span><span>剩余约 1 分 40 秒</span></div>
+        </div>
+
+        <div class="dl-tip">
+          <svg class="ic"><use href="#i-bell"/></svg>
+          <p>后台下载已开启：切到别的页面也会继续，通知栏实时显示进度，可随时暂停或取消。</p>
+        </div>
+
+        <div class="dl-row">
+          <div class="l"><svg class="ic"><use href="#i-wifi"/></svg><div>仅 Wi-Fi 下载<small>移动网络下暂停队列，切回 Wi-Fi 自动继续</small></div></div>
+          <span class="switch on" data-toggle></span>
+        </div>
+      </section>
+
+      <!-- ================= 9. 笔记 ================= -->
+      <section class="screen" id="s-notes">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#2C2620"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#2C2620"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#2C2620" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#2C2620"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#2C2620" fill-opacity=".45"/></svg></span>
+        </div>
+        <div class="appbar">
+          <button class="iconbtn" data-go="reader-menu" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
+          <div class="grow">
+            <div class="ttl">笔记</div>
+            <div class="sub">4 条摘录与想法 · 仅保存在本机</div>
+          </div>
+          <button class="iconbtn" data-toast="搜索笔记内容"><svg class="ic"><use href="#i-search"/></svg></button>
+        </div>
+
+        <div class="chips note-filter">
+          <span class="chip on">全部 4</span>
+          <span class="chip">飞剑问道 2</span>
+          <span class="chip">神墓 1</span>
+          <span class="chip">未关联 1</span>
+        </div>
+
+        <div class="scroll">
+          <div class="note-card" data-go="reader">
+            <div class="meta"><b>飞剑问道</b><span class="chap">第 512 章</span><span>· 玉清心符</span></div>
+            <div class="quote">白玉令……表面上伪装成“玉清心符”，可实际上就是玉清心符！只是内藏“白玉令”功效，而魔道是无法激发白玉令的。</div>
+            <div class="thought">这个设定埋得好，后面进雷兽府应该就是靠它挡住魔道。</div>
+            <div class="foot"><span>12-14 22:10</span><span class="go">跳转正文 <svg class="ic"><use href="#i-chev"/></svg></span></div>
+          </div>
+
+          <div class="note-card" data-go="reader">
+            <div class="meta"><b>飞剑问道</b><span class="chap">第 498 章</span><span>· 五行先天奇物</span></div>
+            <div class="quote">五行先天奇物，这土属的他等太久了，他都怕一年时间都找不到这土属先天奇物。</div>
+            <div class="thought">秦云的性格比一般修仙文主角稳，得到宝物先想的是孕养本命飞剑。</div>
+            <div class="foot"><span>12-12 23:42</span><span class="go">跳转正文 <svg class="ic"><use href="#i-chev"/></svg></span></div>
+          </div>
+
+          <div class="note-card" data-go="reader">
+            <div class="meta"><b>神墓</b><span class="chap">第 1 章</span><span>· 穿越之后</span></div>
+            <div class="quote">这是一片广阔无垠的大陆，有一个流传了数千年的传说……</div>
+            <div class="thought">开篇节奏很快，先记一笔，等读完飞剑问道再接着看。</div>
+            <div class="foot"><span>12-10 20:05</span><span class="go">跳转正文 <svg class="ic"><use href="#i-chev"/></svg></span></div>
+          </div>
+          <div class="note-hint"><svg class="ic"><use href="#i-note"/></svg>阅读时长按选字，可摘录原文并写想法</div>
+        </div>
+      </section>
+
+      <!-- ================= 10. 我的 ================= -->
+      <section class="screen" id="s-profile">
+        <div class="statusbar">
+          <span>16:14</span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#2C2620"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#2C2620"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#2C2620" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#2C2620"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#2C2620" fill-opacity=".45"/></svg></span>
+        </div>
+
+        <div class="me-head">
+          <div class="me-ava">阅</div>
+          <div class="mi">
+            <b>本地读者</b>
+            <span><svg class="ic"><use href="#i-shield"/></svg>离线优先 · 数据只保存在这台设备</span>
+          </div>
+          <button class="iconbtn" data-toast="通用设置：阅读 / 存储 / 关于"><svg class="ic"><use href="#i-settings"/></svg></button>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><b>10</b><span>书架</span></div>
+          <div class="stat"><b>443</b><span>已读章节</span></div>
+          <div class="stat"><b>4</b><span>笔记</span></div>
+          <div class="stat"><b>1491</b><span>书源</span></div>
+        </div>
+
+        <div class="storage">
+          <div class="l1"><b>本地存储</b><span>1.20 GB</span></div>
+          <div class="segbar"><i class="s1"></i><i class="s2"></i><i class="s3"></i></div>
+          <div class="legend">
+            <span><i style="background:var(--accent)"></i>书库 860 MB</span>
+            <span><i style="background:#D8A14A"></i>缓存 210 MB</span>
+            <span><i style="background:#CDC3B1"></i>其他 130 MB</span>
+          </div>
+          <div class="acts">
+            <button data-toast="已清理过期缓存 46 MB"><svg class="ic"><use href="#i-trash"/></svg>清理缓存</button>
+            <button data-toast="当前：内部存储/r-novel（可在系统文件管理器中查看）"><svg class="ic"><use href="#i-folder"/></svg>存储位置</button>
+          </div>
+        </div>
+
+        <div class="sync-card">
+          <div class="l1">
+            <svg class="ic"><use href="#i-swap"/></svg>
+            <b>数据导入导出</b>
+            <span class="badge">与插件 / 网页版互通</span>
+          </div>
+          <p>导出书架进度、书源、笔记、历史与设置，在 VS Code 插件或浏览器版的「数据同步」里导入，反向同样。</p>
+          <div class="btns">
+            <button class="exp" data-toast="已导出 r-novel-2026-12-16.rnbundle（仅记录）"><svg class="ic"><use href="#i-export"/></svg>导出数据包</button>
+            <button class="imp" data-toast="选择 .rnbundle / .json / .txt 文件导入"><svg class="ic"><use href="#i-import"/></svg>导入数据包</button>
+          </div>
+          <div class="compat"><svg class="ic"><use href="#i-info"/></svg>支持「仅记录」与「含书籍与缓存」，兼容格式 v1 / v2</div>
+        </div>
+
+        <div class="me-list">
+          <button class="me-row" data-go="sources">
+            <span class="ric"><svg class="ic"><use href="#i-book"/></svg></span><span class="txt">书源管理</span><span class="val">1491 个 · 已启用 1386</span><svg class="ic chev"><use href="#i-chev"/></svg>
+          </button>
+          <button class="me-row" data-go="download">
+            <span class="ric"><svg class="ic"><use href="#i-download"/></svg></span><span class="txt">离线下载</span><span class="val">1 个任务进行中</span><svg class="ic chev"><use href="#i-chev"/></svg>
+          </button>
+          <button class="me-row" data-go="reader">
+            <span class="ric"><svg class="ic"><use href="#i-clock"/></svg></span><span class="txt">阅读历史</span><span class="val">9 条</span><svg class="ic chev"><use href="#i-chev"/></svg>
+          </button>
+        </div>
+
+        <nav class="tabbar">
+          <button data-go="shelf"><svg class="ic"><use href="#i-book"/></svg><span>书架</span></button>
+          <button data-go="search"><svg class="ic"><use href="#i-search2"/></svg><span>书源</span></button>
+          <button class="on" data-go="profile"><svg class="ic"><use href="#i-user"/></svg><span>我的</span></button>
+        </nav>
+      </section>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <div class="stage-hint">原型说明：10 个页面均为静态演示，数据取自真实书架（《飞剑问道》第 513 章等）；配色、控件为 Android 原生风格，不包含起点品牌元素。</div>
+</div>
+
+<script>
+(function () {
+  var screens = Array.prototype.slice.call(document.querySelectorAll('.screen'));
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('#deskTabs .tab'));
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+
+  function go(id) {
+    if (!document.getElementById('s-' + id)) return;
+    screens.forEach(function (s) { s.classList.toggle('active', s.id === 's-' + id); });
+    tabs.forEach(function (t) { t.classList.toggle('on', t.dataset.go === id); });
+    var sc = document.querySelector('#s-' + id + ' .scroll');
+    if (sc) sc.scrollTop = 0;
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1900);
+  }
+
+  // 字号演示：设置面板内 A- / A+ 调整全局阅读字号
+  var rdSize = 19;
+  function applyFontSize() {
+    document.documentElement.style.setProperty('--rd-size', rdSize + 'px');
+    var val = document.getElementById('fontVal');
+    if (val) val.textContent = rdSize;
+    var pct = Math.max(8, Math.min(92, ((rdSize - 14) / (28 - 14)) * 100));
+    var fill = document.getElementById('fontFill');
+    var knob = document.getElementById('fontKnob');
+    if (fill) fill.style.width = pct + '%';
+    if (knob) knob.style.left = pct + '%';
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    var fontBtn = t.closest('[data-font]');
+    if (fontBtn) {
+      e.stopPropagation();
+      rdSize = Math.max(14, Math.min(28, rdSize + Number(fontBtn.dataset.font)));
+      applyFontSize();
+      return;
+    }
+    var tog = t.closest('[data-toggle]');
+    if (tog) { e.stopPropagation(); tog.classList.toggle('on'); return; }
+    var pick = t.closest('[data-pick]');
+    if (pick) {
+      e.stopPropagation();
+      var grp = pick.closest('[data-pick-group]');
+      Array.prototype.forEach.call(grp.querySelectorAll('[data-pick]'), function (x) { x.classList.remove('on'); });
+      pick.classList.add('on');
+      return;
+    }
+    var toastBtn = t.closest('[data-toast]');
+    if (toastBtn) { e.stopPropagation(); showToast(toastBtn.dataset.toast); return; }
+    var goBtn = t.closest('[data-go]');
+    if (goBtn) { go(goBtn.dataset.go); }
+  });
+
+  // 初始屏：?screen=xxx&shot=1
+  var q = new URLSearchParams(location.search);
+  if (q.get('shot') === '1') document.body.classList.add('shot');
+  go(q.get('screen') || 'shelf');
+  applyFontSize();
+})();
+</script>
+</body>
+</html>
