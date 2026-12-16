@@ -297,6 +297,7 @@ export function createVscodeShim(bridge: HostBridge, opts: ShimOptions): VscodeA
         panelSeq += 1;
         let panelTitle = title;
         const disposeHandlers: Array<() => void> = [];
+        let disposed = false;
         const panel: Record<string, unknown> = {
             viewType,
             active: true,
@@ -334,10 +335,15 @@ export function createVscodeShim(bridge: HostBridge, opts: ShimOptions): VscodeA
                 bridge.send({ type: '__focus', title: panelTitle });
             },
             dispose: () => {
-                for (const fn of [...disposeHandlers]) {
+                // 幂等 + 先摘监听再回调: 与 VS Code 一致(重复 dispose 无副作用).
+                // ReaderPanel.dispose() 内部会再调 panel.dispose(), 且 onDidDispose 回调
+                // 注册的就是 this.dispose() —— 若不加此守卫会无限递归(栈溢出), 退出时触发
+                if (disposed) { return; }
+                disposed = true;
+                const handlers = disposeHandlers.splice(0, disposeHandlers.length);
+                for (const fn of handlers) {
                     try { fn(); } catch { /* ignore */ }
                 }
-                disposeHandlers.length = 0;
             },
         };
         Object.defineProperty(panel, 'title', {

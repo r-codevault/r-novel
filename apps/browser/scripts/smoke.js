@@ -189,6 +189,10 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
         });
         assert(exitCode === 0, '服务应正常退出, 实际: ' + exitCode);
         assert(!fs.existsSync(infoFile), '退出后应清理 server.json');
+        // 回归: 退出时面板 dispose 会触发 onDidDispose → 再进 dispose();
+        // 曾经因 panel.dispose() 非幂等无限递归, 报 RangeError(Maximum call stack size exceeded)
+        await sleep(80);
+        assert(!/RangeError|Maximum call stack|Exception in PromiseReject/.test(logs), '退出时不应有未捕获异常: ' + logs.slice(-600));
         sseReq.destroy();
 
         console.log('浏览器版本地服务冒烟测试通过 ✔ (静态页/SSE/消息/上传/书架/阅读/设置/单实例/退出)');

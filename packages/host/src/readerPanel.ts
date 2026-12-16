@@ -397,6 +397,8 @@ public static onProgress?: (filePath: string, chapterIndex: number, scrollRatio:
     private _activeSearch: { token: number; control: SearchControl } | undefined;
     private _openSettingsOnLoad = false;
     private readonly _disposables: VSCode.Disposable[] = [];
+    /** 已释放(防重入: dispose() 内部会调 panel.dispose(), 会再触发 onDidDispose) */
+    private _disposed = false;
 
     private constructor(
         panel: VSCode.WebviewPanel,
@@ -756,6 +758,10 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
     }
 
     dispose(): void {
+        // 幂等防重入: panel.dispose() 会触发 onDidDispose → 再次进入 dispose(),
+        // 不加守卫会无限递归(栈溢出), 并重复触发 onProgress
+        if (this._disposed) { return; }
+        this._disposed = true;
         // 关闭前尽力保存当前进度(在线预览书不在书架时会 no-op)
         if (this._novel) {
             ReaderPanel.onProgress?.(this._novel.filePath, this._chapterIndex, this._scrollRatio);
