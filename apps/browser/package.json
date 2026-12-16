@@ -4,9 +4,6 @@
   "private": true,
   "description": "浏览器版本地服务：桌面图标启动后用默认浏览器阅读（本地 txt + 书源搜索），数据存在本机",
   "main": "./dist/cli.js",
-  "bin": {
-    "r-novel": "./bin/r-novel.js"
-  },
   "scripts": {
     "build": "tsc -p ./ && node scripts/copy-webview.js",
     "start": "node dist/cli.js",
