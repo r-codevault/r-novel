@@ -176,7 +176,7 @@
                   display:flex;align-items:center;gap:4px;font-size:11.5px;color:#3A2E1D;box-shadow:0 1px 3px rgba(90,60,20,.10)}
   .menu-top .pill svg{width:14px;height:14px}
   .menu-bottom{position:absolute;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(180deg,#F0E4CC 0%,#E7D7B8 100%);
-               border-radius:26px 26px 0 0;padding:16px 18px 28px;color:#3A2E1D;box-shadow:0 -12px 32px rgba(50,32,10,.2)}
+               border-radius:0;padding:16px 18px 28px;color:#3A2E1D;box-shadow:0 -12px 32px rgba(50,32,10,.22)}
   .menu-prog .row{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#6E5E45}
   .menu-prog .row b{color:#2F2517;font-weight:700;font-size:12.5px}
   /* 进度滑条 + 上一章 / 下一章 同一行（参考起点阅读） */
@@ -221,8 +221,7 @@
 
   /* ============ 5. 阅读设置（起点式底部面板 + 居中弹窗） ============ */
   .sheet-wrap{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;justify-content:flex-end}
-  .sheet-dim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(18,13,8,.03) 0%,rgba(18,13,8,.12) 55%,rgba(18,13,8,.2) 100%)}
-  .rd-sheet{position:relative;background:linear-gradient(180deg,#F0E4CC 0%,#E7D7B8 100%);border-radius:26px 26px 0 0;
+  .rd-sheet{position:relative;background:linear-gradient(180deg,#F0E4CC 0%,#E7D7B8 100%);border-radius:0;
             padding:8px 18px 26px;box-shadow:0 -14px 36px rgba(40,26,10,.24);color:#3A2E1D}
   .rd-sheet .grip{width:36px;height:4px;border-radius:2px;background:rgba(90,65,30,.22);margin:2px auto 16px}
   .rs-row{display:flex;align-items:center;gap:8px;margin-bottom:14px}
@@ -282,8 +281,7 @@
   /* 居中弹窗（字体与间距 / 翻页方式 / 显示设置 / 更多设置） */
   .settings-clone{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
   .modal-wrap{position:absolute;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;padding:0 22px}
-  .modal-dim{position:absolute;inset:0;background:rgba(18,13,8,.42)}
-  .modal{position:relative;width:100%;background:#FCF9F2;border-radius:22px;padding:16px 18px 18px;box-shadow:0 22px 54px rgba(20,12,4,.32)}
+  .modal{position:relative;width:100%;background:#FCF9F2;border-radius:0;padding:16px 18px 18px;box-shadow:0 22px 54px rgba(20,12,4,.32)}
   .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
   .modal-head b{font-size:16.5px;font-weight:800;color:#2C2620}
   .modal-head .iconbtn{width:30px;height:30px;color:#6B6156;margin-right:-4px}
@@ -703,7 +701,7 @@
         </div>
         <!-- 背景正文（不可交互，轻压暗） -->
         <div class="rd-head"><span style="width:32px;flex:none"></span><div class="chap"></div><span style="width:32px;flex:none"></span></div>
-        <div class="rd-body" style="padding-top:34px">
+        <div class="rd-body" style="padding-top:34px" data-close="reader">
           <div class="rd-article">
             <p>“息壤？”站在庭院门外的黑袍道人见状，不由吃惊，“牧师妹，你弄到了息壤？”</p>
             <p>白衣女子却没理会，而是看着秦云。</p>
@@ -715,7 +713,6 @@
             <p>“这你不需要知道。”白衣女子朝远处走去。</p>
           </div>
         </div>
-        <div class="dim" style="position:absolute;inset:0;z-index:5;background:rgba(48,35,18,.12)"></div>
         <div class="menu-top" style="z-index:7">
           <button class="iconbtn" data-go="shelf" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
           <div class="mi"><b>飞剑问道</b><span>我吃西红柿 · 第 513 章</span></div>
@@ -808,8 +805,7 @@
             <p>“这些时日我都会在碧游宫，出发时来找我。”白衣女子说道。</p>
           </div>
         </div>
-        <div class="sheet-wrap" style="z-index:9">
-          <div class="sheet-dim" data-go="reader"></div>
+        <div class="sheet-wrap" style="z-index:9" data-close="reader">
           <div class="rd-sheet">
             <div class="grip"></div>
 
@@ -855,8 +851,7 @@
       <!-- ================= 5b. 字体与间距（弹窗） ================= -->
       <section class="screen reader" id="s-settings-font">
         <div class="settings-clone" data-clone="settings"></div>
-        <div class="modal-wrap">
-          <div class="modal-dim" data-go="settings"></div>
+        <div class="modal-wrap" data-close="settings">
           <div class="modal">
             <div class="modal-head">
               <b>字体与间距</b>
@@ -892,8 +887,7 @@
       <!-- ================= 5c. 翻页方式（弹窗） ================= -->
       <section class="screen reader" id="s-settings-pager">
         <div class="settings-clone" data-clone="settings"></div>
-        <div class="modal-wrap">
-          <div class="modal-dim" data-go="settings"></div>
+        <div class="modal-wrap" data-close="settings">
           <div class="modal">
             <div class="modal-head">
               <b>翻页方式</b>
@@ -915,8 +909,7 @@
       <!-- ================= 5d. 显示设置（弹窗） ================= -->
       <section class="screen reader" id="s-settings-display">
         <div class="settings-clone" data-clone="settings"></div>
-        <div class="modal-wrap">
-          <div class="modal-dim" data-go="settings"></div>
+        <div class="modal-wrap" data-close="settings">
           <div class="modal">
             <div class="modal-head">
               <b>显示设置</b>
@@ -936,8 +929,7 @@
       <!-- ================= 5e. 更多设置（弹窗） ================= -->
       <section class="screen reader" id="s-settings-more">
         <div class="settings-clone" data-clone="settings"></div>
-        <div class="modal-wrap">
-          <div class="modal-dim" data-go="settings"></div>
+        <div class="modal-wrap" data-close="settings">
           <div class="modal">
             <div class="modal-head">
               <b>更多设置</b>
@@ -1374,7 +1366,12 @@
     var toastBtn = t.closest('[data-toast]');
     if (toastBtn) { e.stopPropagation(); showToast(toastBtn.dataset.toast); return; }
     var goBtn = t.closest('[data-go]');
-    if (goBtn) { go(goBtn.dataset.go); }
+    if (goBtn) { go(goBtn.dataset.go); return; }
+    // 点击弹窗/面板内容以外的区域收起（面板内部空白不关闭）
+    var closeEl = t.closest('[data-close]');
+    if (closeEl && !t.closest('.rd-sheet, .modal, .menu-bottom, .menu-top')) {
+      go(closeEl.dataset.close);
+    }
   });
 
   // 弹窗屏背景：克隆阅读设置主面板（去掉重复 id，交互仍走 data-* 委托）
