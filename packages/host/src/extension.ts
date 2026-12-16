@@ -22,9 +22,21 @@ import {
     FileMemento,
     createSharedSourceStorage,
     ensureSharedDirs,
+    ensureCacheDirs,
     migrateLegacyVscodeData,
+    resolveCachePaths,
     watchSharedDir,
+    type CachePaths,
 } from './sharedStore';
+import {
+    validateCacheRootChange,
+    sameFsPath,
+    countDirFiles,
+    createCopyTracker,
+    rollbackCopyTracker,
+    migrateBooksTracked,
+    copyTreeTracked,
+} from './cachePath';
 import { parseNovel, deriveTitleAuthor, createEmptyNovel, Novel } from '@r-novel/core/novelParser';
 import { ReaderPanel, ShelfItemView, DrawerTab, ReaderPanelState, OfflineStatusView, ChapterMarksView } from './readerPanel';
 import { ShelfStore } from '@r-novel/core/shelf';
@@ -59,7 +71,6 @@ import {
     serializeBundle,
     bundleSummary,
     writeDirFiles,
-    CACHE_DIRS,
 } from './dataBundle';
 
 interface LoadOptions {
@@ -118,10 +129,15 @@ export function activate(context: VSCode.ExtensionContext): void {
     historyStore = history;
     ReaderPanel.historyProvider = () => history.list();
     const notes = new NotesStore(state);
+    // 缓存路径（主设置项）: 默认 = 共享数据目录；其下自动使用 novel-books 作为书库
+    let cachePaths: CachePaths = resolveCachePaths(storageDir, store.getCachePath());
+    try { ensureCacheDirs(cachePaths); } catch { /* 自定义缓存路径暂不可用时等运行期再试 */ }
     // 书架/目录/存储 已并入阅读面板左抽屉; 面板未打开时用状态栏按钮或命令面板进入
     ReaderPanel.getShelf = () => shelfItems();
     ReaderPanel.notes = notes;
     ReaderPanel.getLibrary = () => getLibraryPath();
+    ReaderPanel.getCachePath = () => getCacheRoot();
+    ReaderPanel.onReady = () => { void maybePromptLegacyLibraryMigration(); };
     // 章节位置记忆(书架 chapterRatios): 目录切走再切回时恢复原阅读位置
     ReaderPanel.getChapterRatio = (filePath: string, chapterIndex: number) =>
         shelf.getRatio(filePath, chapterIndex);
@@ -134,7 +150,7 @@ export function activate(context: VSCode.ExtensionContext): void {
      *
      * 声明放在 shelfItems 之前: 书架列表要读 offlineIndex 打「离线 N」标签。
      */
-    const offlineStore = new OfflineStore(path.join(storageDir, 'offline-cache'));
+    const offlineStore = new OfflineStore(cachePaths.offlineCacheDir);
     /** 阅读侧与下载侧的同一章请求去重 */
     const inflightChapters = new SingleFlight<string, string[]>();
     /** 内存索引: filePath(online://伪路径) → 状态快照 */
@@ -234,13 +250,293 @@ export function activate(context: VSCode.ExtensionContext): void {
         ReaderPanel.setSlackerActive(slacker.isActive);
     }
 
-    /** 书库目录(空 = 未设置, 直接读取原路径); 由 SettingsStore 统一读写 */
+    /** 当前生效的缓存路径（主设置项；默认 = 共享数据目录） */
+    function getCacheRoot(): string {
+        return cachePaths.cacheRoot;
+    }
+
+    /** 自动书库目录（= <缓存路径>/novel-books，不再单独配置） */
     function getLibraryPath(): string {
+        return cachePaths.bookDir;
+    }
+
+    /** 旧版独立书库目录（legacy：仅用于首次升级提示迁移旧书，不参与日常读写） */
+    function getLegacyLibraryPath(): string {
         return store.getLibraryPath();
     }
 
     function syncLibraryToView(): void {
         ReaderPanel.setLibrary(getLibraryPath());
+        ReaderPanel.setCachePath(getCacheRoot());
+    }
+
+    // ---------------------------------------------------------------- 缓存路径切换 / 旧书库迁移
+
+    let stopOfflineWatch: (() => void) | undefined;
+
+    /** 监听当前缓存路径下的 offline-cache(切换缓存路径后重建监听) */
+    function watchOfflineCacheDir(): void {
+        if (stopOfflineWatch) {
+            try { stopOfflineWatch(); } catch { /* ignore */ }
+            stopOfflineWatch = undefined;
+        }
+        stopOfflineWatch = watchSharedDir(cachePaths.offlineCacheDir, () => {
+            // 本端正在下载时缓存变化多半是自己写的: 下载服务本就会刷新索引, 不重复整表扫描
+            if (downloadService.hasActive()) { return; }
+            void refreshOfflineIndex().then(() => {
+                refreshShelfView();
+                pushOfflineStatus();
+            });
+        });
+    }
+
+    /** 把运行期缓存对象/监听/界面切到新的缓存路径(文件已就绪或仅切换路径时调用) */
+    function applyCachePathsNext(next: CachePaths, refresh: boolean): void {
+        cachePaths = next;
+        try { ensureCacheDirs(cachePaths); } catch (err) {
+            console.error('[r-novel] 创建缓存目录失败:', err);
+        }
+        offlineStore.setRoot(cachePaths.offlineCacheDir);
+        onlineCache.setRoot(cachePaths.onlineCacheDir);
+        watchOfflineCacheDir();
+        syncLibraryToView();
+        if (refresh) {
+            void refreshOfflineIndex().then(() => {
+                refreshShelfView();
+                pushOfflineStatus();
+                ReaderPanel.current?.postDownloadTasks();
+                ReaderPanel.current?.postHistory();
+                ReaderPanel.current?.postNotes();
+            });
+        }
+    }
+
+    /** 另一端修改了缓存路径(文件已由那一端迁移/准备): 本端跟随切换运行期目录 */
+    function applyCachePathsFromState(): void {
+        const next = resolveCachePaths(storageDir, store.getCachePath());
+        if (sameFsPath(next.cacheRoot, cachePaths.cacheRoot)) { return; }
+        applyCachePathsNext(next, true);
+    }
+
+    function cachePathSettingValue(target: CachePaths): string {
+        return sameFsPath(target.cacheRoot, storageDir) ? '' : target.cacheRoot;
+    }
+
+    interface RelinkApplied {
+        oldPath: string;
+        newPath: string;
+        entry?: { title: string; author: string; totalChapters: number };
+    }
+
+    /** 把本地书文件路径迁移结果同步到书架/笔记/历史与当前打开面板 */
+    async function relinkBooks(mappings: Array<{ oldPath: string; newPath: string }>): Promise<RelinkApplied[]> {
+        const applied: RelinkApplied[] = [];
+        for (const m of mappings) {
+            const entry = shelf.get(m.oldPath);
+            const meta = entry
+                ? { title: entry.title, author: entry.author, totalChapters: entry.totalChapters }
+                : undefined;
+            if (entry) {
+                await shelf.relink(m.oldPath, m.newPath, meta as { title: string; author: string; totalChapters: number });
+            }
+            await notes.relink(m.oldPath, m.newPath, entry?.title);
+            await history.relink(m.oldPath, m.newPath);
+            if (currentNovel && currentNovel.filePath === m.oldPath) {
+                currentNovel.filePath = m.newPath;
+            }
+            ReaderPanel.current?.relinkPath(m.oldPath, m.newPath);
+            applied.push({ oldPath: m.oldPath, newPath: m.newPath, entry: meta });
+        }
+        return applied;
+    }
+
+    async function rollbackRelink(applied: RelinkApplied[]): Promise<void> {
+        for (let i = applied.length - 1; i >= 0; i--) {
+            const m = applied[i];
+            try {
+                if (m.entry) { await shelf.relink(m.newPath, m.oldPath, m.entry); }
+                await notes.relink(m.newPath, m.oldPath, m.entry?.title);
+                await history.relink(m.newPath, m.oldPath);
+                if (currentNovel && currentNovel.filePath === m.newPath) {
+                    currentNovel.filePath = m.oldPath;
+                }
+                ReaderPanel.current?.relinkPath(m.newPath, m.oldPath);
+            } catch { /* 回滚尽力而为 */ }
+        }
+    }
+
+    /**
+     * 旧版浏览器上传目录 <数据根>/books 曾存放上传的 txt；新版统一到 <缓存路径>/novel-books。
+     * 启动时幂等迁移一次（引用一并重定位，旧文件保留；用标记避免每次启动重复扫描）。
+     */
+    async function migrateLegacyBooksDirIfNeeded(): Promise<void> {
+        const marker = path.join(storageDir, 'legacy-books-migrated.json');
+        if (fs.existsSync(marker)) { return; }
+        const legacyDir = path.join(storageDir, 'books');
+        if (sameFsPath(legacyDir, cachePaths.bookDir) || !fs.existsSync(legacyDir)) {
+            return;
+        }
+        try {
+            const extra = fs.readdirSync(legacyDir, { withFileTypes: true })
+                .filter((e) => e.isFile() && !e.name.endsWith('.tmp'))
+                .map((e) => path.join(legacyDir, e.name));
+            const inShelf = shelf.list()
+                .filter((b) => !isOnlinePath(b.filePath) && isInsideDir(b.filePath, legacyDir))
+                .map((b) => b.filePath);
+            const sources = Array.from(new Set([...inShelf, ...extra]));
+            if (!sources.length) { return; }
+            const tracker = createCopyTracker();
+            try {
+                ensureCacheDirs(cachePaths);
+                const res = migrateBooksTracked(sources, cachePaths.bookDir, tracker);
+                if (res.mappings.length) {
+                    await relinkBooks(res.mappings);
+                }
+                try { fs.writeFileSync(marker, JSON.stringify({ migratedAt: Date.now(), from: legacyDir, to: cachePaths.bookDir }), 'utf8'); } catch { /* ignore */ }
+            } catch (err) {
+                rollbackCopyTracker(tracker);
+                console.error('[r-novel] 迁移旧 books 目录失败(下次启动重试):', err instanceof Error ? err.message : err);
+            }
+        } catch (err) {
+            console.error('[r-novel] 扫描旧 books 目录失败:', err instanceof Error ? err.message : err);
+        }
+    }
+
+    // 旧书库（独立 libraryPath 配置）首次升级提示：询问是否迁入新的自动书库 novel-books
+    const LEGACY_LIBRARY_PROMPTED_KEY = 'novelReader.legacyLibraryPrompted';
+    let legacyPromptBusy = false;
+    let legacyPromptHandled = false;
+
+    async function maybePromptLegacyLibraryMigration(): Promise<void> {
+        if (legacyPromptBusy || legacyPromptHandled) { return; }
+        try {
+            if (state.get(LEGACY_LIBRARY_PROMPTED_KEY, undefined)) { legacyPromptHandled = true; return; }
+        } catch { /* ignore */ }
+        const legacyLib = getLegacyLibraryPath();
+        if (!legacyLib) { return; }
+        const targets = shelf.list().filter((b) =>
+            !isOnlinePath(b.filePath)
+            && isInsideDir(b.filePath, legacyLib)
+            && !isInsideDir(b.filePath, cachePaths.bookDir)
+            && fs.existsSync(b.filePath));
+        if (!targets.length) { return; }
+        legacyPromptBusy = true;
+        try {
+            const targetBooks = cachePaths.bookDir;
+            const ans = await vscode.window.showInformationMessage(
+                `检测到旧书库目录里的 ${targets.length} 本书，是否迁移到新的自动书库？`,
+                {
+                    modal: true,
+                    detail: `旧书库目录：${legacyLib}\n新的自动书库：${targetBooks}\n\n新版本不再单独配置书库目录：书库统一为「缓存路径」下的 novel-books。\n· 迁移旧书库：把书复制到新书库并更新书架 / 笔记 / 历史中的路径（旧文件保留在原处）\n· 暂不迁移：旧书继续按原路径可读，之后新导入的书进入新书库`,
+                },
+                '迁移旧书库', '暂不迁移'
+            );
+            legacyPromptHandled = true;
+            if (ans === '迁移旧书库') {
+                const tracker = createCopyTracker();
+                let applied: RelinkApplied[] = [];
+                try {
+                    ensureCacheDirs(cachePaths);
+                    const res = migrateBooksTracked(targets.map((b) => b.filePath), targetBooks, tracker);
+                    applied = await relinkBooks(res.mappings);
+                    await state.update(LEGACY_LIBRARY_PROMPTED_KEY, Date.now());
+                    refreshShelfView();
+                    ReaderPanel.current?.postHistory();
+                    ReaderPanel.current?.postNotes();
+                    const parts = [`已迁移 ${res.mappings.length} 本书到自动书库`];
+                    if (res.skipped) { parts.push(`${res.skipped} 本已在书库内`); }
+                    if (res.missing) { parts.push(`${res.missing} 本源文件缺失跳过`); }
+                    parts.push('旧文件保留在原处');
+                    void vscode.window.showInformationMessage(parts.join('，'));
+                } catch (err) {
+                    await rollbackRelink(applied);
+                    rollbackCopyTracker(tracker);
+                    legacyPromptHandled = false;
+                    void vscode.window.showErrorMessage(
+                        '迁移旧书库失败（已回滚，旧书仍在原位）：' + (err instanceof Error ? err.message : String(err))
+                    );
+                }
+            } else {
+                // 暂不迁移/关闭弹窗: 记录标记不再重复打扰; 旧书仍按原绝对路径可读
+                await state.update(LEGACY_LIBRARY_PROMPTED_KEY, Date.now());
+            }
+        } finally {
+            legacyPromptBusy = false;
+        }
+    }
+
+    /** 执行缓存路径切换（确认弹窗 → 迁移或仅切换 → 失败回滚 → 更新状态与运行期） */
+    async function switchCachePath(target: CachePaths): Promise<void> {
+        if (downloadService.hasActive()) {
+            void vscode.window.showWarningMessage('有离线下载任务正在进行，请先等待完成或暂停/取消后再切换缓存路径。');
+            return;
+        }
+        const oldPaths = cachePaths;
+        const localBooks = shelf.list().filter((b) => !isOnlinePath(b.filePath));
+        const needBooks = localBooks.filter((b) => !isInsideDir(b.filePath, target.bookDir) && fs.existsSync(b.filePath));
+        const missingBooks = localBooks.filter((b) => !isInsideDir(b.filePath, target.bookDir) && !fs.existsSync(b.filePath));
+        const offlineStat = countDirFiles(oldPaths.offlineCacheDir);
+        const onlineStat = countDirFiles(oldPaths.onlineCacheDir);
+        const detailLines = [
+            `新的缓存路径：${target.cacheRoot}`,
+            `自动书库目录：${target.bookDir}`,
+            `现有本地书：${localBooks.length} 本（其中 ${needBooks.length} 本需要复制到新书库` +
+                (missingBooks.length ? `，${missingBooks.length} 本源文件缺失` : '') + '）',
+            `离线缓存：${offlineStat.files} 个文件；在线阅读缓存：${onlineStat.files} 个文件`,
+            '',
+            '· 迁移并切换：把现有书籍与缓存复制到新目录并更新书架 / 笔记 / 历史路径，旧文件保留在原处',
+            '· 仅切换不迁移：旧书仍按原路径可读，旧缓存留在原目录不再展示',
+            '· 取消则不做任何修改',
+        ];
+        const choice = await vscode.window.showInformationMessage(
+            `切换缓存路径到 ${target.cacheRoot}？`,
+            { modal: true, detail: detailLines.join('\n') },
+            '迁移并切换', '仅切换不迁移'
+        );
+        if (!choice) { return; }
+
+        if (choice === '迁移并切换') {
+            const tracker = createCopyTracker();
+            let applied: RelinkApplied[] = [];
+            try {
+                ensureCacheDirs(target);
+                const bookRes = migrateBooksTracked(needBooks.map((b) => b.filePath), target.bookDir, tracker);
+                const offRes = copyTreeTracked(oldPaths.offlineCacheDir, target.offlineCacheDir, tracker);
+                const onRes = copyTreeTracked(oldPaths.onlineCacheDir, target.onlineCacheDir, tracker);
+                applied = await relinkBooks(bookRes.mappings);
+                await store.setCachePath(cachePathSettingValue(target));
+                applyCachePathsNext(target, true);
+                const parts = [
+                    `缓存路径已切换到 ${target.cacheRoot}`,
+                    `自动书库：${target.bookDir}`,
+                    `迁移书籍 ${bookRes.mappings.length} 本`,
+                    `离线缓存 ${offRes.files} 个文件 / 在线阅读缓存 ${onRes.files} 个文件`,
+                ];
+                if (bookRes.missing) { parts.push(`${bookRes.missing} 本源文件缺失未迁移`); }
+                parts.push('旧文件已保留在原目录');
+                void vscode.window.showInformationMessage(parts.join('；'));
+            } catch (err) {
+                await rollbackRelink(applied);
+                rollbackCopyTracker(tracker);
+                void vscode.window.showErrorMessage(
+                    '切换缓存路径失败（已回滚，设置未修改）：' + (err instanceof Error ? err.message : String(err))
+                );
+            }
+            return;
+        }
+
+        // 仅切换不迁移: 旧书保持原绝对路径可读, 旧缓存留在原目录
+        try {
+            await store.setCachePath(cachePathSettingValue(target));
+            applyCachePathsNext(target, true);
+            void vscode.window.showInformationMessage(
+                `缓存路径已切换到 ${target.cacheRoot}（未迁移旧书与旧缓存；旧书仍按原路径可读，旧缓存留在原目录）`
+            );
+        } catch (err) {
+            void vscode.window.showErrorMessage(
+                '保存缓存路径失败：' + (err instanceof Error ? err.message : String(err))
+            );
+        }
     }
 
     // ---------------------------------------------------------------- 加载小说
@@ -300,9 +596,11 @@ export function activate(context: VSCode.ExtensionContext): void {
 
             currentNovel = novel;
 
-            // 书库目录: 已设置则导入时复制一份到书库, 之后引用副本(原文件可自行移动/删除)
+            // 自动书库(novel-books): 仅新导入的本地文件复制进书库;
+            // 已在书架里的旧位置书籍(legacy 书库/切换缓存路径时选不迁移)保持原绝对路径可读，不偷偷搬动
             const library = getLibraryPath();
-            if (library) {
+            const alreadyShelved = !!shelf.get(filePath);
+            if (library && !alreadyShelved) {
                 try {
                     const res = await ensureInLibrary(filePath, library);
                     if (res.path !== filePath) {
@@ -336,6 +634,7 @@ export function activate(context: VSCode.ExtensionContext): void {
                     });
                 }
                 await notes.relink(filePath, novel.filePath, novel.bookTitle);
+                await history.relink(filePath, novel.filePath);
             }
             const entry = await shelf.upsert({
                 filePath: novel.filePath,
@@ -1174,7 +1473,7 @@ function openEmptyReader(tab?: DrawerTab): void {
     });
     const sourcePool = new SourceHttpPool();
     const searchService = new SearchService(bookSources, sourcePool);
-    const onlineCache = new OnlineCache(path.join(storageDir, 'online-cache'));
+    const onlineCache = new OnlineCache(cachePaths.onlineCacheDir);
     /** 目录缓存有效期: 6 小时; 过期后重新抓, 失败则回退旧缓存 */
     const TOC_TTL = 6 * 60 * 60 * 1000;
     // 书源改存文件(合集可达数千条); 首次启动把旧版 globalState 数据迁移过来
@@ -1196,6 +1495,10 @@ function openEmptyReader(tab?: DrawerTab): void {
             if (keys.indexOf('novelReader.shelf') >= 0 || keys.indexOf('novelReader.libraryPath') >= 0) {
                 refreshShelfView();
                 syncLibraryToView();
+            }
+            if (keys.indexOf('novelReader.cachePath') >= 0) {
+                // 另一端把缓存路径改了(文件已由那一端迁移/准备): 本端只管切换到同一目录并刷新
+                applyCachePathsFromState();
             }
             if (keys.indexOf('novelReader.settings') >= 0) {
                 // 设置变了(主题/字号…): 同步到已打开的阅读面板
@@ -1219,14 +1522,7 @@ function openEmptyReader(tab?: DrawerTab): void {
         });
     });
     // 另一端离线下载 / 清缓存 → 重建离线索引并刷新书架「离线 N」标签
-    watchSharedDir(path.join(storageDir, 'offline-cache'), () => {
-        // 本端正在下载时缓存变化多半是自己写的: 下载服务本就会刷新索引, 不重复整表扫描
-        if (downloadService.hasActive()) { return; }
-        void refreshOfflineIndex().then(() => {
-            refreshShelfView();
-            pushOfflineStatus();
-        });
-    });
+    watchOfflineCacheDir();
 
     /**
      * 书源文本解码: **UTF-8 优先**。
@@ -1314,6 +1610,8 @@ function openEmptyReader(tab?: DrawerTab): void {
                 state: collectState(state as unknown as { keys?: () => readonly string[]; get: (k: string, d?: unknown) => unknown }),
                 sourcesText: bookSources.exportText(),
                 storageDir,
+                offlineCacheDir: cachePaths.offlineCacheDir,
+                onlineCacheDir: cachePaths.onlineCacheDir,
                 source: hostPlatform.name,
             });
             fs.mkdirSync(path.dirname(picked.fsPath), { recursive: true });
@@ -1380,8 +1678,8 @@ function openEmptyReader(tab?: DrawerTab): void {
             }
 
             // 3) 缓存落盘(离线下载 / 在线阅读缓存; 按相对路径覆盖写入)
-            const offlineFiles = writeDirFiles(path.join(storageDir, CACHE_DIRS.offline), bundle.data.offlineCache || []);
-            const onlineFiles = writeDirFiles(path.join(storageDir, CACHE_DIRS.online), bundle.data.onlineCache || []);
+            const offlineFiles = writeDirFiles(cachePaths.offlineCacheDir, bundle.data.offlineCache || []);
+            const onlineFiles = writeDirFiles(cachePaths.onlineCacheDir, bundle.data.onlineCache || []);
 
             // 4) 刷新内存缓存与界面
             history.load();
@@ -1706,11 +2004,9 @@ function openEmptyReader(tab?: DrawerTab): void {
         const view = offlineKey ? offlineIndex.get(offlineKey) : undefined;
         const whyNotTrash = online
             ? '在线书没有本地文件'
-            : !libPath
-                ? '未设置书库目录'
-                : !inLibrary
-                    ? '该书文件不在书库目录内'
-                    : '文件不存在';
+            : !inLibrary
+                ? '该书文件不在自动书库(novel-books)内'
+                : '文件不存在';
         return {
             filePath,
             name: book?.title || path.basename(filePath),
@@ -1888,13 +2184,15 @@ function openEmptyReader(tab?: DrawerTab): void {
     /** 第一步: 预演。只读盘, 不写任何东西 */
     async function refreshShelfPlan(): Promise<{ ok: boolean; message?: string }> {
         const dir = getLibraryPath();
-        if (!dir) {
-            const message = '未设置书库目录：请先在「存储位置」里选择书库目录。';
-            void vscode.window.showInformationMessage(message);
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+        } catch {
+            const message = '自动书库目录不可用：' + dir;
+            void vscode.window.showWarningMessage(message);
             return { ok: false, message };
         }
         if (!fs.existsSync(dir)) {
-            const message = '书库目录不存在：' + dir;
+            const message = '自动书库目录不存在：' + dir;
             void vscode.window.showWarningMessage(message);
             return { ok: false, message };
         }
@@ -2309,58 +2607,50 @@ function openEmptyReader(tab?: DrawerTab): void {
             await ReaderPanel.offline?.clearAll();
         }),
 
-        // 选择书库目录(导入时复制到这里)
-        vscode.commands.registerCommand('novelReader.pickLibraryPath', async () => {
-            const current = getLibraryPath();
+        // 设置主设置项「缓存路径」（书库自动为 <缓存路径>/novel-books、缓存也在其下）
+        vscode.commands.registerCommand('novelReader.pickCachePath', async () => {
+            const current = cachePaths;
             const picked = await vscode.window.showOpenDialog({
                 canSelectFiles: false,
                 canSelectFolders: true,
                 canSelectMany: false,
-                openLabel: '选为书库目录',
-                title: '选择书库目录（之后导入的小说会复制到这里）',
-                defaultUri: current && fs.existsSync(current) ? vscode.Uri.file(current) : undefined,
+                openLabel: '选为缓存路径',
+                title: '选择缓存路径（自动书库 novel-books 与离线/在线缓存都放这里）',
+                defaultUri: fs.existsSync(current.cacheRoot) ? vscode.Uri.file(current.cacheRoot) : undefined,
             });
             if (!picked || !picked[0]) {
                 return;
             }
             const dir = picked[0].fsPath;
-            try {
-                await store.setLibraryPath(dir);
-            } catch (err) {
-                vscode.window.showErrorMessage(
-                    `保存书库目录失败：${err instanceof Error ? err.message : String(err)}`
-                );
+            const check = validateCacheRootChange(storageDir, current, dir);
+            if (!check.ok || !check.next) {
+                if (check.code === 'same') {
+                    void vscode.window.showInformationMessage(check.message || '缓存路径未变化');
+                } else {
+                    void vscode.window.showWarningMessage(check.message || '缓存路径不可用');
+                }
                 return;
             }
-            syncLibraryToView();
-            if (ReaderPanel.current) { ReaderPanel.openDrawer('storage'); }
-            vscode.window.showInformationMessage(`书库目录已设置为 ${dir}，之后导入的小说会复制到这里。`);
+            await switchCachePath(check.next);
         }),
 
-        // 取消书库目录(恢复读取原路径)
-        vscode.commands.registerCommand('novelReader.clearLibraryPath', async () => {
-            try {
-                await store.setLibraryPath('');
-            } catch (err) {
-                vscode.window.showErrorMessage(
-                    `保存设置失败：${err instanceof Error ? err.message : String(err)}`
-                );
+        // 在系统文件管理器中打开缓存路径
+        vscode.commands.registerCommand('novelReader.openCacheFolder', async () => {
+            const dir = getCacheRoot();
+            try { fs.mkdirSync(dir, { recursive: true }); } catch { /* 打开失败由下面提示 */ }
+            if (!fs.existsSync(dir)) {
+                void vscode.window.showWarningMessage('缓存路径不存在：' + dir);
                 return;
             }
-            syncLibraryToView();
-            if (ReaderPanel.current) { ReaderPanel.openDrawer('storage'); }
-            vscode.window.setStatusBarMessage('已取消书库目录：导入的小说将直接读取原路径', 4000);
+            await vscode.env.openExternal(vscode.Uri.file(dir));
         }),
 
-        // 在系统文件管理器中打开书库目录
+        // 在系统文件管理器中打开自动书库目录（<缓存路径>/novel-books）
         vscode.commands.registerCommand('novelReader.openLibraryFolder', async () => {
             const dir = getLibraryPath();
-            if (!dir) {
-                vscode.window.showInformationMessage('尚未设置书库目录。');
-                return;
-            }
+            try { fs.mkdirSync(dir, { recursive: true }); } catch { /* ignore */ }
             if (!fs.existsSync(dir)) {
-                vscode.window.showWarningMessage(`书库目录不存在：${dir}`);
+                void vscode.window.showWarningMessage('自动书库目录不存在：' + dir);
                 return;
             }
             await vscode.env.openExternal(vscode.Uri.file(dir));
@@ -2522,9 +2812,6 @@ function openEmptyReader(tab?: DrawerTab): void {
 
     context.subscriptions.push(
         vscode.workspace.onDidChangeConfiguration(async (e) => {
-            if (e.affectsConfiguration('novelReader.libraryPath')) {
-                syncLibraryToView();
-            }
             if (!e.affectsConfiguration('novelReader')) {
                 return;
             }
@@ -2540,6 +2827,8 @@ function openEmptyReader(tab?: DrawerTab): void {
     syncLibraryToView();
     void (async () => {
         await shelf.migrateLegacySession();
+        // 旧版浏览器上传目录 <数据根>/books → 自动书库 novel-books（一次性，引用同步重定位）
+        await migrateLegacyBooksDirIfNeeded();
         // 先建离线索引, 书架行才能一次带出「离线 N」标签(不做二次刷新)
         await refreshOfflineIndex();
         refreshShelfView();

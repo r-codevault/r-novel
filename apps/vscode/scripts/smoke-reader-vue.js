@@ -257,6 +257,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       { filePath: 'D:/b.txt', title: '另一本书', author: '', chapterIndex: -1, totalChapters: 8, current: false },
     ],
     libraryPath: 'D:/我的书库',
+    cachePath: 'C:/ProgramData/r-novel',
   });
   await sleep(50);
 
@@ -1224,7 +1225,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // 存储弹窗
   menuItem('storage').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(30);
-  assert(document.querySelector('#storagePopup .popup-val').textContent.includes('D:/我的书库'), '存储弹窗应显示书库目录');
+  // 主设置项: 缓存路径；自动书库展示在独立行(data-sp-book-dir)
+  assert(document.querySelector('#storagePopup [data-sp-cache-path]').textContent.includes('C:/ProgramData/r-novel'),
+    '存储弹窗应显示缓存路径');
+  assert(document.querySelector('#storagePopup [data-sp-book-dir]').textContent.includes('D:/我的书库'),
+    '存储弹窗应显示自动书库目录(由缓存路径派生)');
   // 导出已改为「只保存文件」, 说明文案不能再提「加入书架」
   // (存储面板有两段说明: 第一段讲书库目录, 第二段才是离线/导出)
   const stTips = Array.from(document.querySelectorAll('#storagePopup .popup-tip')).map((el) => el.textContent);
@@ -1233,14 +1238,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(stTip.includes('只保存一个 txt 文件'), '存储弹窗应说明导出只保存文件, 实际: ' + JSON.stringify(stTip));
   posted.length = 0;
   const spBtns = Array.from(document.querySelectorAll('#storagePopup .popup-btn'));
-  spBtns.find((b) => b.textContent.includes('选择书库目录')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-  spBtns.find((b) => b.textContent.includes('打开')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-  spBtns.find((b) => b.textContent.includes('原路径')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  spBtns.find((b) => b.textContent.includes('选择缓存路径')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  spBtns.find((b) => b.textContent.includes('在文件管理器中打开')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  spBtns.find((b) => b.textContent.includes('打开书库目录')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(30);
-  assert(posted.some((m) => m.type === 'pickLibrary'), '应发 pickLibrary');
+  assert(posted.some((m) => m.type === 'pickCachePath'), '应发 pickCachePath');
+  assert(posted.some((m) => m.type === 'openCacheFolder'), '应发 openCacheFolder');
   assert(posted.some((m) => m.type === 'openLibraryFolder'), '应发 openLibraryFolder');
-  assert(posted.some((m) => m.type === 'clearLibrary'), '应发 clearLibrary');
-  console.log('存储弹窗(目录展示/按钮): 通过');
+  assert(!spBtns.some((b) => b.textContent.includes('使用原路径')), '已移除「使用原路径（不拷贝）」按钮');
+  console.log('存储弹窗(缓存路径/自动书库展示与按钮): 通过');
 
   // 底部章节导航(跟随页面滚动的正文尾部按钮)
   const chNavs = Array.from(document.querySelectorAll('#reader .ch-nav-btn'));
@@ -1299,9 +1305,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // shelf / library 消息实时刷新
   sendMsg({ type: 'shelf', items: [{ filePath: 'D:/c.txt', title: 'C书', author: '', chapterIndex: 0, totalChapters: 3, current: true }] });
   sendMsg({ type: 'library', path: '' });
+  sendMsg({ type: 'cachePath', path: 'E:/my-cache' });
   await sleep(30);
   assert(document.querySelectorAll('#shelfPopup .bk').length === 1, 'shelf 消息应刷新书架');
-  assert(document.querySelector('#storagePopup .popup-val').textContent.includes('未设置'), 'library 空值应显示未设置');
+  assert(document.querySelector('#storagePopup [data-sp-cache-path]').textContent.includes('E:/my-cache'),
+    'cachePath 消息应刷新缓存路径显示');
+  assert(document.querySelector('#storagePopup [data-sp-book-dir]').textContent.includes('加载中'),
+    'library 空值应显示加载中占位');
   const refreshHidden = document.querySelector('#shelfPopup .popup-secondary');
   assert(
     !refreshHidden || refreshHidden.style.display === 'none',
@@ -1315,8 +1325,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const sendFromWebview = (msg) => { void panelMsgHandler(msg); };
   sendFromWebview({ type: 'openBook', filePath: 'D:/x.txt' });
   sendFromWebview({ type: 'removeBook', filePath: 'D:/x.txt' });
-  sendFromWebview({ type: 'pickLibrary' });
-  sendFromWebview({ type: 'clearLibrary' });
+  sendFromWebview({ type: 'pickCachePath' });
+  sendFromWebview({ type: 'openCacheFolder' });
   sendFromWebview({ type: 'openLibraryFolder' });
   sendFromWebview({ type: 'refreshLibrary' });
   sendFromWebview({ type: 'openFile' });
@@ -1326,8 +1336,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 移除类命令改为对象参数(skipConfirm + opId): webview 用自己的确认框确认过后
     // 宿主要跳过 showWarningMessage(架构文档 §4.c.3 / D5)。旧数组形态仍兼容。
     ['novelReader.removeFromShelf', 'D:/x.txt', 'obj'],
-    ['novelReader.pickLibraryPath', undefined],
-    ['novelReader.clearLibraryPath', undefined],
+    ['novelReader.pickCachePath', undefined],
+    ['novelReader.openCacheFolder', undefined],
     ['novelReader.openLibraryFolder', undefined],
     ['novelReader.refreshShelfFromLibrary', undefined],
     ['novelReader.openFile', undefined],

@@ -32,6 +32,7 @@ import { normalizeSource } from '@r-novel/core/bookSource';
 
 export interface SharedDirs {
     root: string;
+    /** 自动书库目录：<默认缓存路径>/novel-books（配置了自定义缓存路径时以 CachePaths.bookDir 为准） */
     books: string;
     exports: string;
     imports: string;
@@ -39,6 +40,56 @@ export interface SharedDirs {
     onlineCache: string;
     stateFile: string;
     sourcesFile: string;
+}
+
+/** 状态里保存的自定义缓存路径(空 = 使用共享数据根目录) */
+export const CACHE_PATH_STATE_KEY = 'novelReader.cachePath';
+
+export interface CachePaths {
+    /** 缓存根目录(实际绝对路径)；默认等于共享数据根目录 */
+    cacheRoot: string;
+    /** 自动书库目录: <cacheRoot>/novel-books */
+    bookDir: string;
+    offlineCacheDir: string;
+    onlineCacheDir: string;
+}
+
+/** 按「缓存路径」设置解析内容目录(空/未设置 = 数据根目录；旧版本沿用根目录下的同名子目录) */
+export function resolveCachePaths(dataRoot: string, configuredCachePath?: string | null): CachePaths {
+    const raw = typeof configuredCachePath === 'string' ? configuredCachePath.trim() : '';
+    const cacheRoot = raw ? path.resolve(raw) : path.resolve(dataRoot);
+    return {
+        cacheRoot,
+        bookDir: path.join(cacheRoot, 'novel-books'),
+        offlineCacheDir: path.join(cacheRoot, 'offline-cache'),
+        onlineCacheDir: path.join(cacheRoot, 'online-cache'),
+    };
+}
+
+/** 直接读 state.json 里的缓存路径(浏览器服务上传/无 Memento 场景用) */
+export function readCachePathSetting(dataRoot: string): string {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(path.join(dataRoot, 'state.json'), 'utf8')) as unknown;
+        if (isObj(parsed) && typeof parsed[CACHE_PATH_STATE_KEY] === 'string') {
+            return (parsed[CACHE_PATH_STATE_KEY] as string).trim();
+        }
+    } catch { /* 文件不存在/损坏按默认 */ }
+    return '';
+}
+
+export function resolveCachePathsFromState(dataRoot: string): CachePaths {
+    return resolveCachePaths(dataRoot, readCachePathSetting(dataRoot));
+}
+
+export function ensureCacheDirs(cache: CachePaths): CachePaths {
+    for (const d of [cache.cacheRoot, cache.bookDir, cache.offlineCacheDir, cache.onlineCacheDir]) {
+        fs.mkdirSync(d, { recursive: true });
+    }
+    return cache;
+}
+
+export function ensureCacheDirsFromState(dataRoot: string): CachePaths {
+    return ensureCacheDirs(resolveCachePathsFromState(dataRoot));
 }
 
 export const PUBLIC_DATA_DIR_NAME = 'r-novel';
@@ -74,7 +125,8 @@ export function resolveSharedDataRoot(): string {
 export function layoutDirsFor(root: string): SharedDirs {
     return {
         root,
-        books: path.join(root, 'books'),
+        // 书库目录不再单独配置: 自动使用缓存路径下的 novel-books
+        books: path.join(root, 'novel-books'),
         exports: path.join(root, 'exports'),
         imports: path.join(root, 'imports'),
         offlineCache: path.join(root, 'offline-cache'),
@@ -138,6 +190,8 @@ export function ensureSharedDirs(): SharedDirs {
             console.error('[r-novel] 旧共享数据目录迁移失败:', err instanceof Error ? err.message : err);
         }
     }
+    // 若 state.json 里已配置自定义缓存路径，顺带把它的 novel-books / 缓存子目录建好
+    try { ensureCacheDirsFromState(chosen.root); } catch { /* 自定义路径暂不可用时不阻断启动 */ }
     return chosen;
 }
 
@@ -222,6 +276,8 @@ export function migrateLegacySharedRoots(current: SharedDirs, legacyRoots: strin
             }
 
             // 3) 数据目录: 增量复制(保留目标更新文件)
+            // 旧布局的书库/上传目录是 <root>/books；新布局是 <root>/novel-books
+            filesCopied += copyDirNewer(path.join(root, 'books'), current.books);
             filesCopied += copyDirNewer(legacy.books, current.books);
             filesCopied += copyDirNewer(legacy.exports, current.exports);
             filesCopied += copyDirNewer(legacy.imports, current.imports);

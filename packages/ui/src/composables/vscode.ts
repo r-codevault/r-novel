@@ -256,6 +256,8 @@ export const state = reactive({
   chapters: [] as { index: number; title: string }[],
   shelf: [] as ShelfItemView[],
   libraryPath: '',
+  /** 缓存路径(主设置项；书库自动为 <缓存路径>/novel-books) */
+  cachePath: '',
   /** 全部笔记(按书分组在 webview 完成) */
   notes: [] as NoteItem[],
   catReverse: false,

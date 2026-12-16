@@ -79,6 +79,11 @@ export function isInsideDir(filePath: string, dir: string): boolean {
     if (!d) {
         return false;
     }
-    const rel = path.relative(path.resolve(d), path.resolve(filePath));
+    // Windows 下路径大小写不敏感: 统一小写后再算相对路径，避免 d://Lib 与 D://lib//a.txt 误判
+    const norm = (p: string): string => {
+        const abs = path.resolve(p);
+        return process.platform === 'win32' ? abs.toLowerCase() : abs;
+    };
+    const rel = path.relative(norm(d), norm(filePath));
     return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
 }

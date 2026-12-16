@@ -8,7 +8,7 @@
 | --- | --- |
 | 插件 ID | `local.r-novel-reader` |
 | 显示名称 | 小说阅读器 |
-| 当前版本 | 1.48.33 |
+| 当前版本 | 1.48.34 |
 | 要求 | VS Code 1.85.0+（实测 1.128.0），Node.js 18+（仅打包时需要） |
 | 开源协议 | MIT |
 | 代码仓库 | [Gitee](https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel)（主仓） · [GitHub](https://github.com/r-codevault/r-novel)（同步镜像）· 本插件在 `apps/vscode` |
@@ -182,10 +182,10 @@ npm run build
 
 # 3. 打包成 vsix
 npm run package -w r-novel-reader
-# 生成 apps/vscode/r-novel-reader-1.48.33.vsix
+# 生成 apps/vscode/r-novel-reader-1.48.34.vsix
 
 # 4. 安装到 VS Code
-code --install-extension apps/vscode/r-novel-reader-1.48.33.vsix
+code --install-extension apps/vscode/r-novel-reader-1.48.34.vsix
 ```
 
 安装后**重启 VS Code**（或 `Ctrl+Shift+P` → `Developer: Reload Window`）。
@@ -408,6 +408,7 @@ A：暂不支持，目前仅处理纯文本 `.txt`。
 - 1.48.4 顶部入口文案由「批量」改为「管理」
 - 1.48.5 笔记加上「管理」：多选删除笔记（管理模式下自动展开全部分组、隐藏行内操作按钮），与书架/历史保持一致
 - 1.48.6 笔记管理模式下，书与章的标题行也可勾选（整本 / 整章一键选中，部分选中显示半选）
+- 1.48.34 **存储改为「缓存路径」主设置项，书库目录不再单独配置**：缓存路径默认 = 共享数据目录 `C:/ProgramData/r-novel`，在其下自动创建并使用 `novel-books/` 存放本地 txt（导入时一律复制进自动书库，不再有「使用原路径不拷贝」），`offline-cache/` 与 `online-cache/` 同步归入缓存路径；`state.json` / `book-sources.json` 固定在共享数据目录不随缓存路径移动。切换缓存路径会弹确认：可选「迁移并切换」（复制现有书籍 + 离线/在线缓存到新目录并更新书架/笔记/历史路径，任何失败自动回滚且不改进制，旧文件保留）或「仅切换不迁移」（旧书仍按原路径可读）；对空路径/同路径/目标是文件/新旧目录互相包含均做了校验。升级后首次打开阅读面板会提示把旧书库目录（legacy `libraryPath`，例如 `D:/.../novel-books`）的书迁入新的自动书库，也可选暂不迁移继续按原路径阅读。数据包导出不再带走缓存路径设置（属本机路径）
 - 1.48.33 **默认共享目录改到 Windows 公共目录 `C://ProgramData//r-novel`**：所有 Windows 用户/两端自动落到同一路径，公共目录不可写时自动回退 `%APPDATA%\r-novel`；首次启动自动识别旧共享目录 `%APPDATA%\r-novel` 并按条目/字段时间戳合并迁入（一次性标记 `legacy-shared-migrated.json`，旧目录原样保留，不复活已删条目），与旧 `globalState` 迁移叠加兼容——用户先装哪一端、先用了哪一端都会自动对齐
 - 1.48.32 **与浏览器版本地共享数据目录（自动双向同步）**：插件不再把数据存在 VS Code 私有的 `state.vscdb`，而是与浏览器版读写同一份 `%APPDATA%/r-novel`（`state.json` / `book-sources.json` / 离线与在线缓存），在浏览器里看到第几章、改的笔记、加的书源、换的主题/字号，VS Code 这边打开即见，反之亦然；任一端写入另一端自动刷新已打开的界面。并发写采用文件锁 + 按条目 / 字段的三方合并（书架进度取 `updatedAt` 较新、笔记/历史同、设置逐字段、书源按 id / 字段），两端各改不同书不会互相覆盖。首次启动自动把旧 `globalState` / `globalStorage` 数据按时间戳合并迁入并备份到 `backup-vscode-migration-<时间戳>/`，旧数据保留不删
 - 1.48.31 新增**阅读数据导出 / 导入（跨端同步）**：左侧「存储位置」→「数据同步」多出「导出数据包 / 导入数据包」，命令面板也可用 `小说阅读器: 导出阅读数据（同步用）` / `导入阅读数据（同步用）`。数据包是单个 JSON，含书架（含阅读进度）、书源、笔记、历史记录、阅读设置与离线 / 在线缓存；导入按书 / 笔记 / 书源 / 历史去重**合并**，不覆盖本端独有数据、重复导入幂等，可直接与浏览器版互导。另修复关闭 / 重载阅读面板时 dispose 重入导致重复保存进度的问题

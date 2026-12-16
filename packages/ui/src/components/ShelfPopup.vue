@@ -89,7 +89,7 @@ function removeSelected(): void {
     title: '移除 ' + names.length + ' 本书',
     lines: [
       '将移除：' + names.slice(0, 5).join('、') + (names.length > 5 ? ' 等 ' + names.length + ' 本' : ''),
-      '只移除书架记录；文件是否移入回收站取决于书库目录设置',
+      '只移除书架记录；位于自动书库（novel-books）内的文件会移入回收站',
       '已下载的离线内容默认保留',
     ],
     confirmText: '移除',
@@ -104,7 +104,7 @@ function removeOne(b: ShelfItemView): void {
     title: '从书架移除「' + b.title + '」',
     lines: [
       '书籍：' + b.title + (b.author ? ' · ' + b.author : ''),
-      '只移除书架记录；文件是否移入回收站取决于书库目录设置',
+      '只移除书架记录；位于自动书库（novel-books）内的文件会移入回收站',
       '已下载的离线内容默认保留',
     ],
     confirmText: '移除',
@@ -205,7 +205,7 @@ function openTaskList(): void {
     </div>
     <div v-if="!selecting" class="popup-foot">
       <button class="popup-primary" title="添加本地 txt 小说" @click="addBook">＋ 添加书籍</button>
-      <button class="popup-secondary" v-show="state.libraryPath" title="按书库目录重新扫描书籍"
+      <button class="popup-secondary" v-show="state.libraryPath" title="按自动书库（novel-books）重新扫描书籍"
         @click="refreshFromLibrary">↻ 刷新书架</button>
     </div>
     <div v-else class="popup-foot">

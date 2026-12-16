@@ -59,8 +59,10 @@ interface InitPayload {
     openSettings?: boolean;
     /** 书架列表(抽屉「书架」页) */
     shelf: ShelfItemView[];
-    /** 书库目录(抽屉「存储」页) */
+    /** 自动书库目录(抽屉「存储」页；= <缓存路径>/novel-books) */
     libraryPath: string;
+    /** 缓存路径(主设置项；默认 = 共享数据根目录) */
+    cachePath: string;
     /** 全部阅读笔记(按书分组在 webview 完成, 一次带全避免打开浮层再请求) */
     notes: NoteItem[];
     /** 书源列表(精简视图) */
@@ -95,6 +97,8 @@ type WebviewMessage =
     | { type: 'removeBooks'; filePaths: string[]; opId?: string }
     | { type: 'removeHistory'; filePaths: string[]; opId?: string }
     | { type: 'clearHistory'; kind: 'local' | 'online'; opId?: string }
+    | { type: 'pickCachePath' }
+    | { type: 'openCacheFolder' }
     | { type: 'pickLibrary' }
     | { type: 'exportData' }
     | { type: 'importData' }
@@ -335,8 +339,12 @@ public static onProgress?: (filePath: string, chapterIndex: number, scrollRatio:
     public static onChapterShown?: (filePath: string, chapterIndex: number) => void;
     /** 书架数据提供者(插件入口注入): init 时随载荷下发 */
     public static getShelf?: () => ShelfItemView[];
-    /** 书库目录提供者(插件入口注入) */
+    /** 书库目录提供者(插件入口注入；返回自动书库 <缓存路径>/novel-books) */
     public static getLibrary?: () => string;
+    /** 缓存路径提供者(插件入口注入；返回生效的缓存根目录) */
+    public static getCachePath?: () => string;
+    /** 面板首次就绪(webview ready)回调: 宿主用来做一次性提示(如旧书库迁移) */
+    public static onReady?: (panel: ReaderPanel) => void;
     /** 阅读历史提供者(插件入口注入) */
     public static historyProvider?: () => HistoryPayload;
     /** 章节位置记忆查询(书架 chapterRatios): 返回 undefined = 该章没有记忆, 从顶部读 */
@@ -635,9 +643,21 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
         void ReaderPanel.current?._panel.webview.postMessage({ type: 'shelf', items });
     }
 
-    /** 推送书库目录(抽屉「存储」页) */
+    /** 推送自动书库目录(抽屉「存储」页) */
     static setLibrary(path: string): void {
         void ReaderPanel.current?._panel.webview.postMessage({ type: 'library', path });
+    }
+
+    /** 推送缓存路径(抽屉「存储」页) */
+    static setCachePath(path: string): void {
+        void ReaderPanel.current?._panel.webview.postMessage({ type: 'cachePath', path });
+    }
+
+    /** 本地书文件迁移到新书库后: 更新面板内当前书的路径(避免退出时把进度写回旧路径) */
+    relinkPath(oldPath: string, newPath: string): void {
+        if (oldPath && newPath && this._novel.filePath === oldPath) {
+            this._novel.filePath = newPath;
+        }
     }
 
     /** 摸鱼会话当前状态: 扩展侧注入的实时查询(优先), 兜底用最近一次推送值 */
@@ -803,6 +823,7 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
                     this._pendingPreviewError = null;
                     this.postPreviewError(err.message, err.bookUrl);
                 }
+                try { ReaderPanel.onReady?.(this); } catch { /* 提示失败不影响阅读 */ }
                 break;
             case 'getChapter': {
                 const max = Math.max(0, this._novel.chapters.length - 1);
@@ -1064,8 +1085,15 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
                     })
                 );
                 break;
+            case 'pickCachePath':
+                void vscode.commands.executeCommand('novelReader.pickCachePath');
+                break;
+            case 'openCacheFolder':
+                void vscode.commands.executeCommand('novelReader.openCacheFolder');
+                break;
+            // 旧缓存页/旧测试兼容: 选择书库目录语义已改为选择缓存路径
             case 'pickLibrary':
-                void vscode.commands.executeCommand('novelReader.pickLibraryPath');
+                void vscode.commands.executeCommand('novelReader.pickCachePath');
                 break;
             case 'exportData':
                 void vscode.commands.executeCommand('novelReader.exportData');
@@ -1074,7 +1102,7 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
                 void vscode.commands.executeCommand('novelReader.importData');
                 break;
             case 'clearLibrary':
-                void vscode.commands.executeCommand('novelReader.clearLibraryPath');
+                // 已废弃: 书库目录不再单独配置(自动为 <缓存路径>/novel-books)
                 break;
             case 'openLibraryFolder':
                 void vscode.commands.executeCommand('novelReader.openLibraryFolder');
@@ -1637,6 +1665,7 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
             openSettings: this._openSettingsOnLoad,
             shelf: ReaderPanel.getShelf ? ReaderPanel.getShelf() : [],
             libraryPath: ReaderPanel.getLibrary ? ReaderPanel.getLibrary() : '',
+            cachePath: ReaderPanel.getCachePath ? ReaderPanel.getCachePath() : '',
             notes: ReaderPanel.notes ? ReaderPanel.notes.list() : [],
             sources: ReaderPanel.bookSources ? ReaderPanel.bookSources.list() : [],
             online: this._novel.online

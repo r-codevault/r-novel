@@ -59,12 +59,13 @@ npm run shortcut -w r-novel-browser        # Windows: 在桌面创建「小说�
 
 ## 数据共享（VS Code 插件 ⇄ 浏览器版）
 
-同一台电脑上两端默认读写**同一份本地数据目录** `C://ProgramData//r-novel`（Windows 公共目录，所有 Windows 用户都能识别到同一位置；不可写时自动回退 `%APPDATA%\r-novel`，`R_NOVEL_DATA_DIR` 可覆盖）：书架与阅读进度、书源、笔记、历史、设置、离线 / 在线缓存全部共用；任一端写入后另一端经文件监听自动刷新（已打开的界面也会收到推送），不需要手动同步。
+同一台电脑上两端默认读写**同一份本地数据目录** `C:/ProgramData/r-novel`（Windows 公共目录，所有 Windows 用户都能识别到同一位置；不可写时自动回退 `%APPDATA%\r-novel`，`R_NOVEL_DATA_DIR` 可覆盖）：书架与阅读进度、书源、笔记、历史、设置、离线 / 在线缓存全部共用；任一端写入后另一端经文件监听自动刷新（已打开的界面也会收到推送），不需要手动同步。
 
 - **自动识别旧位置**：之前用 1.48.32 / 浏览器首版存在 `%APPDATA%\r-novel` 的数据，两端首次启动会自动按时间戳合并迁入公共目录（一次性标记 `legacy-shared-migrated.json`，旧目录原样保留）；旧 VS Code `globalState`/`globalStorage`（≤1.48.31）由插件 1.48.32+ 合并迁入并备份到 `backup-vscode-migration-<时间戳>/`
 
 - 并发写用文件锁 + 三方合并（书架 / 笔记 / 历史按条目取较新、设置按字段合并、书源按 id / 字段合并），两端各改不同书或不同字段不会互相覆盖
 - VS Code 插件首次启动（1.48.32+）会把旧 `globalState` / `globalStorage` 数据合并迁入共享目录：迁移前自动备份到 `backup-vscode-migration-<时间戳>/`，旧 `globalState` 保留不删
+- **缓存路径（主设置项，1.48.34+）**：书库目录不再单独配置。缓存路径默认 = 共享数据目录 `C:/ProgramData/r-novel`（可在「存储位置」里修改）：其下自动使用 `novel-books/` 作为自动书库（导入的本地 txt 都复制到这里），`offline-cache/`、`online-cache/` 也在其下；`state.json`、`book-sources.json` 固定在共享数据目录。切换缓存路径会询问是否把现有书籍与缓存复制迁移（失败回滚、旧文件保留；取消/仅切换/新旧路径互相包含等边界均有处理）；旧独立书库目录（legacy `libraryPath`）首次打开阅读面板时提示是否迁入自动书库
 - 数据包「导出 / 导入」（「存储位置」→「数据同步」）仍保留：用于备份、换机器或跨设备迁移；旧版 `sync-vscode` 脚本仅用于旧版插件（≤1.48.31）
 
 ## 仓库与同步

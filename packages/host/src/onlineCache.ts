@@ -24,7 +24,12 @@ export interface CachedToc {
 }
 
 export class OnlineCache {
-    constructor(private readonly root: string) {}
+    constructor(private root: string) {}
+
+    /** 缓存路径切换后更新根目录 */
+    setRoot(root: string): void {
+        this.root = root;
+    }
 
     private dirFor(key: string): string | null {
         const ref = parseOnlinePath(key);

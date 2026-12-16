@@ -8,14 +8,15 @@
  * 首次启动会自动把旧 %APPDATA%\r-novel 的数据合并迁入（见 host/sharedStore.ts）。
  *
  * 目录结构(两端共用):
- *   state.json            —— 书架 / 进度 / 笔记 / 历史 / 设置 / 书库路径
- *   book-sources.json     —— 书源
- *   books/                —— 网页上传/导入的 txt(默认书库目录)
- *   exports/              —— 导出的 txt / 书源 / 数据包(写完后自动触发浏览器下载)
- *   imports/              —— 网页选择的临时上传(数据包导入等，不入书库)
- *   offline-cache/        —— 离线下载缓存(两端共用)
- *   online-cache/         —— 在线阅读临时缓存(两端共用)
+ *   state.json            —— 书架 / 进度 / 笔记 / 历史 / 设置（固定留在共享数据目录）
+ *   book-sources.json     —— 书源（固定留在共享数据目录）
+ *   exports/ imports/     —— 导出/临时上传（固定留在共享数据目录）
  *   server.json           —— 运行中服务的端口/token(单实例检测用，仅浏览器版)
+ *
+ * 缓存路径（主设置项，默认 = 共享数据目录；state 键 novelReader.cachePath 可改）:
+ *   <缓存路径>/novel-books/   自动书库（网页上传/本地导入的 txt 都放这里）
+ *   <缓存路径>/offline-cache/ 离线下载缓存(两端共用)
+ *   <缓存路径>/online-cache/  在线阅读临时缓存(两端共用)
  */
 import * as path from 'path';
 import {

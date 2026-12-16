@@ -360,6 +360,7 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
       if (p.openSettings) { closeAllPopups(); state.settingsOpen = true; }
       state.shelf = (p.shelf as ShelfItemView[]) || [];
       state.libraryPath = (p.libraryPath as string) || '';
+      state.cachePath = (p.cachePath as string) || '';
       state.notes = (p.notes as NoteItem[]) || [];
       state.sources = (p.sources as typeof state.sources) || [];
       // 离线下载状态: 随 init 首帧一次带下来, 避免目录面板再请求一次
@@ -507,6 +508,9 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
     }
     case 'library':
       state.libraryPath = ((msg as { path?: string }).path) || '';
+      break;
+    case 'cachePath':
+      state.cachePath = ((msg as { path?: string }).path) || '';
       break;
     case 'slackerActive':
       state.slackerActive = !!(msg as { payload?: boolean }).payload;

@@ -324,8 +324,10 @@ export const DEFAULT_SETTINGS: ReadingSettings = {
 };
 
 const STORAGE_KEY = "novelReader.settings";
-/** 书库目录(界面设置, 与 settings.json 的 novelReader.libraryPath 分离) */
+// 旧书库目录(legacy: 仅用于首次升级提示迁移旧书, 不再作为生效配置)
 const LIBRARY_KEY = "novelReader.libraryPath";
+// 缓存路径(主设置项; 空 = 使用共享数据根目录)。自动书库 = <缓存路径>/novel-books
+const CACHE_PATH_KEY = "novelReader.cachePath";
 const SETTING_KEYS: (keyof ReadingSettings)[] = [
   "fontSize",
   "fontFamily",
@@ -533,9 +535,20 @@ export class SettingsStore {
     return (typeof fromConfig === "string" ? fromConfig : "").trim();
   }
 
-  /** 保存书库目录(传空字符串表示恢复"读取原路径") */
+  /** 保存旧书库目录(仅兼容旧迁移/测试代码；新逻辑不再写入) */
   async setLibraryPath(dir: string): Promise<void> {
     await this.state.update(LIBRARY_KEY, (dir || "").trim());
+  }
+
+  /** 读取自定义缓存路径(空字符串表示使用共享数据根目录) */
+  getCachePath(): string {
+    const stored = this.state.get<string | undefined>(CACHE_PATH_KEY);
+    return typeof stored === "string" ? stored.trim() : "";
+  }
+
+  /** 保存缓存路径(传空字符串恢复默认 = 共享数据根目录) */
+  async setCachePath(dir: string): Promise<void> {
+    await this.state.update(CACHE_PATH_KEY, (dir || "").trim());
   }
 }
 

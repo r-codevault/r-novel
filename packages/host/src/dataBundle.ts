@@ -34,6 +34,9 @@ export const STATE_KEYS = [
     'novelReader.bookSources',
 ] as const;
 
+/** 机器相关/仅本机运行态的键: 不进数据包, 导入时也忽略(缓存路径指向本机目录, 跨机同步会失效) */
+export const LOCAL_ONLY_STATE_KEYS = ['novelReader.cachePath', 'novelReader.legacyLibraryPrompted'] as const;
+
 export const CACHE_DIRS = {
     offline: 'offline-cache',
     online: 'online-cache',
@@ -97,6 +100,7 @@ export function collectState(state: {
     }
     const out: Record<string, unknown> = {};
     for (const k of keys) {
+        if ((LOCAL_ONLY_STATE_KEYS as readonly string[]).indexOf(k) >= 0) { continue; }
         const v = state.get(k, undefined);
         if (v !== undefined) { out[k] = v; }
     }
@@ -147,8 +151,12 @@ export function writeDirFiles(dir: string, files: BundleFile[]): number {
 export interface BuildBundleInput {
     state: Record<string, unknown>;
     sourcesText?: string;
-    /** 含 offline-cache / online-cache 的数据目录(globalStorage 根) */
+    /** 含 offline-cache / online-cache 的数据目录(默认布局; 未显式传缓存目录时使用) */
     storageDir: string;
+    /** 当前缓存路径下的离线缓存目录(自定义缓存路径时传) */
+    offlineCacheDir?: string;
+    /** 当前缓存路径下的在线阅读缓存目录 */
+    onlineCacheDir?: string;
     source?: string;
     /** 默认两类缓存都带; 传 false 可排除 */
     includeCaches?: { offline?: boolean; online?: boolean };
@@ -161,10 +169,10 @@ export function buildBundle(input: BuildBundleInput): DataBundle {
         data.sourcesText = input.sourcesText;
     }
     if (inc.offline !== false) {
-        data.offlineCache = readDirFiles(path.join(input.storageDir, CACHE_DIRS.offline));
+        data.offlineCache = readDirFiles(input.offlineCacheDir || path.join(input.storageDir, CACHE_DIRS.offline));
     }
     if (inc.online !== false) {
-        data.onlineCache = readDirFiles(path.join(input.storageDir, CACHE_DIRS.online));
+        data.onlineCache = readDirFiles(input.onlineCacheDir || path.join(input.storageDir, CACHE_DIRS.online));
     }
     return {
         app: 'r-novel',
@@ -339,9 +347,10 @@ export function mergeState(current: Record<string, unknown>, incoming: Record<st
         out['novelReader.libraryPath'] = inc['novelReader.libraryPath'];
     }
 
-    // 其它 novelReader.* 键: 导入端覆盖
+    // 其它 novelReader.* 键: 导入端覆盖(缓存路径/一次性提示标记只属本机, 不导入)
     for (const k of Object.keys(inc)) {
         if (k.startsWith('novelReader.') && !HANDLED_KEYS.has(k)) {
+            if ((LOCAL_ONLY_STATE_KEYS as readonly string[]).indexOf(k) >= 0) { continue; }
             out[k] = inc[k];
         }
     }

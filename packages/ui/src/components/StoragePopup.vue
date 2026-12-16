@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * StoragePopup.vue — 存储位置弹窗(书库目录 + 离线缓存)
+ * StoragePopup.vue — 存储位置弹窗(缓存路径(含自动书库 novel-books) + 离线缓存)
  * 弹窗互斥由 App 统一保证
  *
  * 无障碍与终态约定：
@@ -17,7 +17,7 @@ import { askConfirm } from '../composables/ops';
 const rootRef = ref<HTMLElement | null>(null);
 defineExpose({ el: rootRef, handleEscape: () => false });
 
-const libSet = computed(function () { return !!state.libraryPath; });
+const cacheSet = computed(function () { return !!state.cachePath; });
 
 watch(function () { return state.storageOpen; }, function (open) {
   // 打开时拉一次最新快照(下载可能是在别的书/别的窗口里完成的)
@@ -108,15 +108,21 @@ function taskState(t: { running: boolean; paused: boolean }): string {
     </div>
     <div class="popup-body popup-body-pad">
       <div class="sp-row-line">
-        <span class="popup-label">书库目录</span>
-        <span class="popup-val" :class="{ empty: !libSet }" :title="state.libraryPath">{{ state.libraryPath || '未设置 · 读取文件原路径' }}</span>
+        <span class="popup-label">缓存路径</span>
+        <span class="popup-val" :class="{ empty: !cacheSet }" data-sp-cache-path :title="state.cachePath">{{ state.cachePath || '默认（共享数据目录）' }}</span>
       </div>
       <div class="popup-actions">
-        <button class="popup-btn" @click="send({ type: 'pickLibrary' })">选择书库目录…</button>
-        <button class="popup-btn" v-show="libSet" @click="send({ type: 'openLibraryFolder' })">在文件管理器中打开</button>
-        <button class="popup-btn" v-show="libSet" @click="send({ type: 'clearLibrary' })">使用原路径（不拷贝）</button>
+        <button class="popup-btn" data-sp-pick-cache @click="send({ type: 'pickCachePath' })">选择缓存路径…</button>
+        <button class="popup-btn" v-show="cacheSet" data-sp-open-cache @click="send({ type: 'openCacheFolder' })">在文件管理器中打开</button>
       </div>
-      <p class="popup-tip">默认不设置：直接读取你选择的文件原路径。设置书库目录后，<b>导入时会把小说复制到该目录</b>并从副本读取，原文件之后可以自行移动或删除；同名文件会自动改名，不会覆盖。</p>
+      <p class="popup-tip">缓存路径统一存放<b>离线下载 / 在线阅读缓存</b>，并在其下自动创建 <code>novel-books</code> 作为书库目录（不再单独配置）：导入本地 txt 时会先复制进书库，同名文件自动改名不覆盖；切换缓存路径时会询问是否将现有书籍与缓存迁移到新目录。</p>
+      <div class="sp-row-line">
+        <span class="popup-label">自动书库</span>
+        <span class="popup-val" data-sp-book-dir :title="state.libraryPath">{{ state.libraryPath || '加载中…' }}</span>
+      </div>
+      <div class="popup-actions">
+        <button class="popup-btn" data-sp-open-library @click="send({ type: 'openLibraryFolder' })">打开书库目录</button>
+      </div>
 
       <div class="sp-row-line sp-row-gap">
         <span class="popup-label">离线下载</span>
@@ -163,7 +169,7 @@ function taskState(t: { running: boolean; paused: boolean }): string {
         </div>
       </div>
 
-      <p class="popup-tip">离线内容存放在扩展缓存目录（与书库目录无关）。从书架移除在线书时会询问<b>保留还是删除</b>离线内容；「导出为本地 txt」<b>只保存一个 txt 文件</b>（不自动打开、也不加入书架），需要时再用「＋ 添加书籍」导入。</p>
+      <p class="popup-tip">离线内容存放在缓存路径下的 <code>offline-cache</code>（书库为同级 <code>novel-books</code>）。从书架移除在线书时会询问<b>保留还是删除</b>离线内容；「导出为本地 txt」<b>只保存一个 txt 文件到书库</b>（不自动打开、也不加入书架），需要时再用「＋ 添加书籍」导入。</p>
     </div>
   </section>
 </template>

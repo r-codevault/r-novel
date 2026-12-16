@@ -131,7 +131,7 @@ function pickFolderNative(): Promise<string | undefined> {
         const script = [
             'Add-Type -AssemblyName System.Windows.Forms',
             '$d = New-Object System.Windows.Forms.FolderBrowserDialog',
-            "$d.Description = '选择书库目录'",
+            "$d.Description = '选择缓存路径'",
             '$d.ShowNewFolderButton = $true',
             'if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {',
             '  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8',

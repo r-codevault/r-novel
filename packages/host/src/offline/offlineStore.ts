@@ -80,7 +80,12 @@ export class OfflineStore {
     /** manifest.json 的串行写队列: 同一个 .tmp 路径被并发写会互相抢 */
     private readonly jsonQueues = new Map<string, Promise<unknown>>();
 
-    constructor(private readonly root: string) {}
+    constructor(private root: string) {}
+
+    /** 缓存路径切换后更新根目录(无残留内存状态, 读盘均按新根路径) */
+    setRoot(root: string): void {
+        this.root = root;
+    }
 
     /** 串行追加一行; 前一次失败不影响后一次 */
     private appendSerial(file: string, line: string): Promise<void> {

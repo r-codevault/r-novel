@@ -262,6 +262,22 @@ export class HistoryStore {
         return n;
     }
 
+    /** 本地书文件路径变化(迁移到新书库)时同步更新历史里的 filePath */
+    async relink(oldPath: string, newPath: string): Promise<number> {
+        if (!oldPath || !newPath || oldPath === newPath) { return 0; }
+        let moved = 0;
+        for (const arr of [this.local, this.online]) {
+            for (const e of arr) {
+                if (e.filePath === oldPath) { e.filePath = newPath; moved++; }
+            }
+        }
+        if (moved > 0) {
+            this.dirty = true;
+            await this.flush();
+        }
+        return moved;
+    }
+
     /**
      * 立即落盘(退出/测试用)。
      * 若磁盘上的历史已被另一端(共享目录/其它窗口)改写, 先按条目合并再写回, 不覆盖对端新增/更新。

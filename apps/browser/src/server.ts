@@ -23,6 +23,7 @@ import { DEFAULT_SETTINGS, themeById, fontStackById, type ReadingSettings } from
 import { uiFontVars } from '@r-novel/core/uiFont';
 import { FileMemento } from '@r-novel/host/sharedStore';
 import type { DataDirs } from './dataDir';
+import { resolveCachePathsFromState } from '@r-novel/host/sharedStore';
 import type { DialogRequest, HostBridge } from './types';
 
 export interface ServerOptions {
@@ -353,8 +354,10 @@ export function startServer(options: ServerOptions): Promise<ServerHandle> {
         // ---------------------------------------------------------------- 文件上传
         if (req.method === 'POST' && pathname === '/api/upload') {
             const rawName = path.basename(String(url.searchParams.get('name') || 'book.txt')).replace(/[\\/:*?"<>|]/g, '_');
-            // dir=imports: 数据包导入等临时上传, 不进书库(默认 books)
-            const targetDir = url.searchParams.get('dir') === 'imports' ? dirs.imports : dirs.books;
+            // dir=imports: 数据包导入等临时上传, 不进书库；默认进入 <缓存路径>/novel-books 自动书库
+            const targetDir = url.searchParams.get('dir') === 'imports'
+                ? dirs.imports
+                : resolveCachePathsFromState(dirs.root).bookDir;
             readBody(req, 300 * 1024 * 1024).then((buf) => {
                 let name = rawName || 'book.txt';
                 let target = path.join(targetDir, name);

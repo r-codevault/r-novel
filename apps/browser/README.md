@@ -33,14 +33,16 @@ node dist/cli.js --port 17890 --no-open # 可选参数
 
 ## 数据共享（与 VS Code 插件自动同步）
 
-同一台电脑上，VS Code 插件（1.48.32+）与浏览器版**共用同一个本地数据目录**（默认 Windows 公共目录 `C://ProgramData//r-novel`；不可写自动回退 `%APPDATA%\r-novel`，`R_NOVEL_DATA_DIR` 可覆盖）：
+同一台电脑上，VS Code 插件（1.48.32+）与浏览器版**共用同一个本地数据目录**（默认 Windows 公共目录 `C:/ProgramData/r-novel`；不可写自动回退 `%APPDATA%\r-novel`，`R_NOVEL_DATA_DIR` 可覆盖）：
 
 - 书架 / 阅读进度、书源、笔记、历史记录、阅读设置、离线与在线缓存全部共用**同一份文件**
 - 任一端（浏览器或 VS Code 窗口）写入后，另一端经文件监听自动重读并刷新界面（书架 / 设置 / 笔记 / 历史 / 书源 / 离线标签），不用点任何「同步」按钮
 - 两端同时写：文件锁 + 三方合并（书架 / 笔记 / 历史按条目取较新、设置按字段、书源按 id / 字段），各改不同书或不同字段互不覆盖；同一本书两端同时翻到不同章时以最后写入为准
 - VS Code 插件首次切到共享目录时，会把旧 `globalState` / `globalStorage` 里的数据合并迁入（按时间戳取新），迁移前备份到 `backup-vscode-migration-<时间戳>/`
-- **自动识别旧路径**：之前存在 `%APPDATA%\r-novel` 的数据，首次启动自动按条目/字段时间戳合并迁入 `C://ProgramData//r-novel`（一次性标记 `legacy-shared-migrated.json`，旧目录原样保留作兜底）；两端各自启动都会做同一套识别 + 迁移，谁先启动都一样
+- **自动识别旧路径**：之前存在 `%APPDATA%\r-novel` 的数据，首次启动自动按条目/字段时间戳合并迁入 `C:/ProgramData/r-novel`（一次性标记 `legacy-shared-migrated.json`，旧目录原样保留作兜底）；两端各自启动都会做同一套识别 + 迁移，谁先启动都一样
 - 浏览器版单独使用（VS Code 没开）也完全正常：直接读写这份共享目录
+- **缓存路径（主设置项）**：书库目录不再单独配置。默认缓存路径 = 共享数据目录 `C:/ProgramData/r-novel`，也可在「存储位置」→「缓存路径」修改；其下自动创建/使用 `novel-books/`（自动书库，网页上传与本地导入的 txt 都进这里）、`offline-cache/`、`online-cache/`；`state.json`/`book-sources.json` 固定在共享数据目录。切换缓存路径时会弹窗询问：**迁移并切换**（复制现有书籍+离线/在线缓存到新目录并更新书架/笔记/历史路径，旧文件保留，任何失败自动回滚且不改设置）或**仅切换不迁移**（旧书仍按原绝对路径可读，旧缓存留在旧目录）；取消不做修改
+- 旧版独立「书库目录」（`novelReader.libraryPath`）已废弃：首次打开阅读页若检测到旧书库里有书架中的书，会提示是否迁入自动书库（暂不迁移则旧书仍按原路径可读）
 
 仍保留的辅助同步方式：
 
@@ -52,21 +54,26 @@ node dist/cli.js --port 17890 --no-open # 可选参数
 
 默认位置（可用环境变量 `R_NOVEL_DATA_DIR` 覆盖）：
 
-- Windows: `C://ProgramData//r-novel`（公共目录；不可写时自动回退 `%APPDATA%\r-novel`）
+- Windows: `C:/ProgramData/r-novel`（公共目录；不可写时自动回退 `%APPDATA%\r-novel`）
 - macOS / Linux: `~/.r-novel`
 
+共享数据目录（默认 `C:/ProgramData/r-novel`，固定存放配置与交换文件）:
 ```
-state.json           设置 / 书架 / 进度 / 历史 / 笔记 / 书库路径（VS Code 插件与浏览器版共用）
+state.json           设置 / 书架 / 进度 / 历史 / 笔记（含 novelReader.cachePath 缓存路径设置）
 book-sources.json    书源（两端共用）
-books/               网页上传的本地 txt（默认书库目录）
-exports/             导出的 txt / 书源（写完后自动下载）
-offline-cache/       离线下载缓存（两端共用）
-online-cache/        在线阅读临时缓存（两端共用）
+exports/             导出的 txt / 书源 / 数据包（写完后自动下载）
 imports/             网页选择的临时上传（数据包导入用，不入书库）
 backup-<时间戳>/      导入 / 同步前的 state.json 与 book-sources.json 备份
 backup-vscode-migration-<时间戳>/  插件旧数据首次迁入前的备份（仅首次迁移生成）
 legacy-shared-migrated.json         旧 %APPDATA%\r-novel 已迁入公共目录的标记（只迁一次）
+legacy-books-migrated.json          旧浏览器上传目录 books/ 已迁入 novel-books 的标记
 server.json          运行中服务的端口与 token（单实例检测用，仅浏览器版）
+```
+缓存路径（默认 = 共享数据目录；可在存储面板改成其他目录，两端共享同一设置）:
+```
+<cachePath>/novel-books/     自动书库（所有本地 txt 导入/上传都复制到这里；不再单独配置书库目录）
+<cachePath>/offline-cache/   离线下载缓存（两端共用）
+<cachePath>/online-cache/    在线阅读临时缓存（两端共用）
 ```
 
 ## 启动器（Windows）
@@ -100,6 +107,6 @@ node scripts/smoke.js    # 不需要浏览器：HTTP 模拟页面侧走完 ready
 
 ## 已知差异 / 局限
 
-- 文件选择是**网页上传**（文件会复制进数据目录 `books/`）；没有「使用原路径（不拷贝）」语义
-- 「选择书库目录」调用 Windows 原生文件夹选择框（PowerShell `FolderBrowserDialog`），非 Windows 平台回退为不弹框
+- 文件选择是**网页上传**（文件会复制进 `<缓存路径>/novel-books/` 自动书库）；已取消「使用原路径（不拷贝）」语义
+- 「选择缓存路径」调用 Windows 原生文件夹选择框（PowerShell `FolderBrowserDialog`），非 Windows 平台回退为不弹框
 - 无摸鱼模式（VS Code 专属）
