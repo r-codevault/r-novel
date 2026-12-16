@@ -168,14 +168,14 @@
   #s-reader-menu .reader-bg .rd-head{visibility:hidden}
   #s-reader-menu .reader-bg .statusbar{position:relative;z-index:8}
   #s-reader-menu{background:var(--paper)}
-  .menu-top{position:absolute;top:0;left:0;right:0;z-index:6;height:72px;padding:38px 14px 0;
-            background:linear-gradient(180deg,#F0E4CC 0%,#F0E4CC 86%,rgba(240,228,204,0) 100%);
-            display:flex;align-items:center;gap:8px;color:#3A2E1D}
-  .menu-top .iconbtn{color:#3A2E1D;width:34px;height:34px}
-  .menu-top .mi{min-width:0;flex:1;padding-left:2px}
-  .menu-top .mi b{display:block;font-size:16px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#33281A}
-  .menu-top .mi span{display:block;font-size:11px;color:#7A6B52;margin-top:3px}
-  .menu-top .pill{height:29px;padding:0 11px;border-radius:15px;background:rgba(255,255,255,.5);
+  .menu-top{position:absolute;top:0;left:0;right:0;z-index:6;height:74px;padding:38px 14px 0;
+            background:linear-gradient(180deg,#F6EFE0 0%,#F6EFE0 84%,rgba(246,239,224,0) 100%);
+            display:flex;align-items:center;gap:6px;color:#3A2E1D}
+  .menu-top .iconbtn{color:#3A2E1D;width:32px;height:32px}
+  .menu-top .mi{min-width:0;flex:1;padding-left:4px}
+  .menu-top .mi b{display:block;font-size:15.5px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#33281A}
+  .menu-top .mi span{display:block;font-size:10.5px;line-height:1.15;color:#7A6B52;margin-top:3px}
+  .menu-top .pill{height:28px;padding:0 10px;border-radius:14px;background:rgba(255,255,255,.62);
                   display:flex;align-items:center;gap:4px;font-size:11.5px;color:#3A2E1D;box-shadow:0 1px 3px rgba(90,60,20,.10)}
   .menu-top .pill svg{width:14px;height:14px}
   .menu-bottom{position:absolute;left:0;right:0;bottom:0;z-index:6;background:linear-gradient(180deg,#F0E4CC 0%,#E7D7B8 100%);
@@ -191,7 +191,7 @@
   .seek .trk b{position:absolute;top:50%;left:58%;width:22px;height:22px;border-radius:50%;background:#FBF6EC;
                transform:translate(-50%,-50%);box-shadow:0 2px 5px rgba(70,40,10,.3)}
   .menu-tools{display:flex;justify-content:space-between;margin-top:14px;padding:0 2px}
-  .menu-tools button{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11px;color:#5A4A30;width:52px}
+  .menu-tools button{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11px;color:#5A4A30;width:48px}
   .menu-tools .ci{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.46);display:flex;align-items:center;justify-content:center;color:#4A3B24;
                   box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 1px 3px rgba(90,60,20,.10)}
   .menu-tools .ci svg{width:22px;height:22px}
@@ -728,6 +728,7 @@
             <button data-go="notes"><span class="ci"><svg class="ic"><use href="#i-note"/></svg></span>笔记</button>
             <button data-go="download"><span class="ci"><svg class="ic"><use href="#i-download"/></svg></span>缓存</button>
             <button data-toast="已切换为下一书源（演示）"><span class="ci"><svg class="ic"><use href="#i-refresh"/></svg></span>换源</button>
+            <button data-night><span class="ci"><svg class="ic"><use class="nicon" href="#i-moon"/></svg></span><span class="nl">夜间</span></button>
           </div>
         </div>
       </section>
@@ -1378,6 +1379,17 @@
       var grp = pick.closest('[data-pick-group]');
       Array.prototype.forEach.call(grp.querySelectorAll('[data-pick]'), function (x) { x.classList.remove('on'); });
       pick.classList.add('on');
+      return;
+    }
+    var nightBtn = t.closest('[data-night]');
+    if (nightBtn) {
+      e.stopPropagation();
+      var on = nightBtn.classList.toggle('is-night');
+      var use = nightBtn.querySelector('.nicon');
+      if (use) use.setAttribute('href', on ? '#i-sun' : '#i-moon');
+      var lab = nightBtn.querySelector('.nl');
+      if (lab) lab.textContent = on ? '日间' : '夜间';
+      showToast(on ? '已切换为夜间模式（演示）' : '已切换为日间模式（演示）');
       return;
     }
     var toastBtn = t.closest('[data-toast]');
