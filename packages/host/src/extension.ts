@@ -43,6 +43,16 @@ import { exportOfflineTxt, safeFileName, uniquePath } from './offline/exportTxt'
 import { SingleFlight } from '@r-novel/core/util/async';
 import type { DownloadTaskView, ShelfRefreshPlan, ShelfRefreshResult } from '@r-novel/core/protocol';
 import { planShelfRefresh, applyShelfRefresh, type FsProbe, type PlanInput, type ProbeCode } from './shelfRefresh';
+import {
+    buildBundle,
+    collectState,
+    mergeState,
+    parseBundle,
+    serializeBundle,
+    bundleSummary,
+    writeDirFiles,
+    CACHE_DIRS,
+} from './dataBundle';
 
 interface LoadOptions {
     chapterIndex?: number;
@@ -1203,6 +1213,124 @@ function openEmptyReader(tab?: DrawerTab): void {
         }
     }
 
+    // ---------------------------------------------------------------- 数据导出 / 导入(跨端同步: VS Code 插件 ⇄ 浏览器版)
+
+    /** 导出文件名里的时间戳(本地时间, 精确到分钟) */
+    function exportStamp(): string {
+        const d = new Date();
+        const p = (n: number): string => (n < 10 ? '0' + n : String(n));
+        return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+    }
+
+    /** 导出数据包: 书架 / 书源 / 笔记 / 历史 / 设置 / 离线与在线缓存 → 单个 JSON 文件 */
+    async function exportDataBundle(): Promise<void> {
+        const picked = await vscode.window.showSaveDialog({
+            title: '导出阅读数据（书架 / 书源 / 笔记 / 历史 / 缓存）',
+            defaultUri: vscode.Uri.file(path.join(os.homedir(), 'r-novel-data-' + exportStamp() + '.json')),
+            filters: { 'r-novel 数据包 (*.json)': ['json'] },
+            saveLabel: '导出',
+        });
+        if (!picked) { return; }
+        try {
+            const storageDir = context.globalStorageUri.fsPath;
+            const bundle = buildBundle({
+                state: collectState(context.globalState as unknown as { keys?: () => readonly string[]; get: (k: string, d?: unknown) => unknown }),
+                sourcesText: bookSources.exportText(),
+                storageDir,
+                source: hostPlatform.name,
+            });
+            fs.mkdirSync(path.dirname(picked.fsPath), { recursive: true });
+            fs.writeFileSync(picked.fsPath, serializeBundle(bundle), 'utf8');
+            const sum = bundleSummary(bundle);
+            void vscode.window.showInformationMessage(
+                `已导出数据包 ${path.basename(picked.fsPath)}：书架 ${sum.books} 本 · 书源 ${sum.sources} 个 · 笔记 ${sum.notes} 条 · 历史 ${sum.history} 条 · 缓存 ${sum.offlineFiles + sum.onlineFiles} 个文件`
+            );
+        } catch (err) {
+            void vscode.window.showErrorMessage('导出数据失败: ' + (err instanceof Error ? err.message : String(err)));
+        }
+    }
+
+    /** 导入数据包: 按书 / 笔记 / 书源去重合并, 不覆盖本端独有数据 */
+    async function importDataBundle(): Promise<void> {
+        const openOpts: Record<string, unknown> = {
+            canSelectFiles: true,
+            canSelectMany: false,
+            title: '导入阅读数据包（与导出端去重合并）',
+            filters: { 'r-novel 数据包 (*.json)': ['json'] },
+        };
+        // 浏览器版: 网页选择的文件上传到数据目录 imports/（VS Code 忽略未知字段）
+        if (hostPlatform.name === 'browser') { openOpts.uploadDir = 'imports'; }
+        const picked = await vscode.window.showOpenDialog(openOpts as never);
+        if (!picked || !picked[0]) { return; }
+        try {
+            const text = fs.readFileSync(picked[0].fsPath, 'utf8');
+            const bundle = parseBundle(text);
+            const storageDir = context.globalStorageUri.fsPath;
+
+            // 浏览器版: 改动前先把 state.json / book-sources.json 备份到 backup-<时间戳>/
+            // (VS Code 的 globalState 在 state.vscdb 里, 合并本身不删本端数据, 不单独备份)
+            if (hostPlatform.name === 'browser') {
+                try {
+                    const d = new Date();
+                    const p2 = (n: number): string => (n < 10 ? '0' + n : String(n));
+                    const stamp = d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+                    const backupDir = path.join(storageDir, 'backup-' + stamp);
+                    for (const name of ['state.json', 'book-sources.json']) {
+                        const src = path.join(storageDir, name);
+                        if (fs.existsSync(src)) {
+                            fs.mkdirSync(backupDir, { recursive: true });
+                            fs.copyFileSync(src, path.join(backupDir, name));
+                        }
+                    }
+                } catch { /* 备份失败不阻断导入 */ }
+            }
+
+            // 1) 状态合并(设置/书架/笔记/历史/书库路径) → 逐键写回 globalState
+            const gs = context.globalState as unknown as { keys?: () => readonly string[]; get: (k: string, d?: unknown) => unknown; update: (k: string, v: unknown) => Thenable<void> };
+            const current = collectState(gs);
+            const merged = mergeState(current, bundle.data.state || {});
+            let stateChanged = 0;
+            for (const key of Object.keys(merged)) {
+                if (JSON.stringify(merged[key]) !== JSON.stringify(current[key])) {
+                    await gs.update(key, merged[key]);
+                    stateChanged++;
+                }
+            }
+
+            // 2) 书源合并(BookSourceStore.importText: 按 id 去重, 保留本端启用/检查状态)
+            let sourcesAdded = 0;
+            let sourcesUpdated = 0;
+            if (bundle.data.sourcesText) {
+                const res = await bookSources.importText(bundle.data.sourcesText);
+                sourcesAdded = res.added;
+                sourcesUpdated = res.updated;
+            }
+
+            // 3) 缓存落盘(离线下载 / 在线阅读缓存; 按相对路径覆盖写入)
+            const offlineFiles = writeDirFiles(path.join(storageDir, CACHE_DIRS.offline), bundle.data.offlineCache || []);
+            const onlineFiles = writeDirFiles(path.join(storageDir, CACHE_DIRS.online), bundle.data.onlineCache || []);
+
+            // 4) 刷新内存缓存与界面
+            history.load();
+            await refreshOfflineIndex();
+            refreshShelfView();
+            syncLibraryToView();
+            if (stateChanged > 0) {
+                ReaderPanel.updateSettings(store.get());
+            }
+            ReaderPanel.current?.postSources();
+            ReaderPanel.current?.postHistory();
+            ReaderPanel.current?.postNotes();
+            pushOfflineStatus();
+
+            void vscode.window.showInformationMessage(
+                `导入完成：数据包含书架 ${bundleSummary(bundle).books} 本（本端现有 ${shelfItems().length} 本）· 书源 新增 ${sourcesAdded} / 更新 ${sourcesUpdated} · 笔记 ${bundleSummary(bundle).notes} 条 · 历史 ${bundleSummary(bundle).history} 条 · 缓存写入 ${offlineFiles + onlineFiles} 个文件`
+            );
+        } catch (err) {
+            void vscode.window.showErrorMessage('导入数据失败: ' + (err instanceof Error ? err.message : String(err)));
+        }
+    }
+
     type CheckScope = 'active' | 'dead' | 'all';
     /** 正在跑的批量检查: 按 scope 分开(书源 Tab / 失效 Tab 互不影响) */
     const activeChecks = new Map<string, { control: SearchControl; runId?: number }>();
@@ -1789,6 +1917,8 @@ function openEmptyReader(tab?: DrawerTab): void {
                 void vscode.window.showErrorMessage('导出失败: ' + (err instanceof Error ? err.message : String(err)));
             }
         }),
+        vscode.commands.registerCommand('novelReader.exportData', () => exportDataBundle()),
+        vscode.commands.registerCommand('novelReader.importData', () => importDataBundle()),
 
         // 书架: 打开某本书(自动延续该书上次的阅读进度)
         vscode.commands.registerCommand('novelReader.openBook', async (filePath: string) => {

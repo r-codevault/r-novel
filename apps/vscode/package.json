@@ -71,6 +71,16 @@
                 "title": "书源: 导出"
             },
             {
+                "command": "novelReader.exportData",
+                "title": "导出阅读数据（同步用）",
+                "icon": "$(export)"
+            },
+            {
+                "command": "novelReader.importData",
+                "title": "导入阅读数据（同步用）",
+                "icon": "$(cloud-download)"
+            },
+            {
                 "command": "novelReader.pickLibraryPath",
                 "title": "选择书库目录"
             },
@@ -246,6 +256,14 @@
                 {
                     "command": "novelReader.exportSources",
                     "title": "小说阅读器: 导出书源"
+                },
+                {
+                    "command": "novelReader.exportData",
+                    "title": "小说阅读器: 导出阅读数据（同步用）"
+                },
+                {
+                    "command": "novelReader.importData",
+                    "title": "小说阅读器: 导入阅读数据（同步用）"
                 },
                 {
                     "command": "novelReader.openBook",
@@ -501,7 +519,7 @@
         "copy:webview": "node scripts/copy-webview.js",
         "watch": "tsc -watch -p ./ --noEmit",
         "package": "vsce package --no-dependencies --baseContentUrl https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel/blob/master --baseImagesUrl https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel/raw/master",
-        "test": "node scripts/test-shelf.js && node scripts/test-history.js && node scripts/test-library.js && node scripts/test-shelf-maintenance.js && node scripts/test-title.js && node scripts/test-theme-presets.js && node scripts/test-province-theme.js && node scripts/test-term-theme.js && node scripts/test-notes.js && node scripts/test-festival-theme.js && node scripts/test-parser.js && node scripts/test-encoding.js && node scripts/test-core-hash.js && node scripts/test-slacker.js && node scripts/test-rules-html.js && node scripts/test-rules-css.js && node scripts/test-rules-jsonpath.js && node scripts/test-rules-eval.js && node scripts/test-js-sandbox.js && node scripts/test-http.js && node scripts/test-source-store.js && node scripts/test-source-search.js && node scripts/test-online-book.js && node scripts/test-offline-store.js && node scripts/test-download-service.js && node scripts/test-export-txt.js && node scripts/test-panel-msg.js && node scripts/test-ownership.js && node scripts/test-shelf-refresh.js && node scripts/test-source-view.js && node scripts/test-ui-ux-qa.js && node scripts/test-ui-font.js && node scripts/test-geometry-tokens.js && node scripts/smoke-reader-vue.js",
+        "test": "node scripts/test-shelf.js && node scripts/test-history.js && node scripts/test-library.js && node scripts/test-shelf-maintenance.js && node scripts/test-title.js && node scripts/test-theme-presets.js && node scripts/test-province-theme.js && node scripts/test-term-theme.js && node scripts/test-notes.js && node scripts/test-festival-theme.js && node scripts/test-parser.js && node scripts/test-encoding.js && node scripts/test-core-hash.js && node scripts/test-data-bundle.js && node scripts/test-slacker.js && node scripts/test-rules-html.js && node scripts/test-rules-css.js && node scripts/test-rules-jsonpath.js && node scripts/test-rules-eval.js && node scripts/test-js-sandbox.js && node scripts/test-http.js && node scripts/test-source-store.js && node scripts/test-source-search.js && node scripts/test-online-book.js && node scripts/test-offline-store.js && node scripts/test-download-service.js && node scripts/test-export-txt.js && node scripts/test-panel-msg.js && node scripts/test-ownership.js && node scripts/test-shelf-refresh.js && node scripts/test-source-view.js && node scripts/test-ui-ux-qa.js && node scripts/test-ui-font.js && node scripts/test-geometry-tokens.js && node scripts/smoke-reader-vue.js",
         "pretest": "npm run build",
         "dev": "npm run dev -w @r-novel/ui"
     },

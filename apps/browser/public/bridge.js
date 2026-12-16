@@ -237,7 +237,7 @@
           input.accept = msg.exts.map(function (e) { return '.' + e; }).join(',');
         }
         body.appendChild(input);
-        var hint = el('div', 'rn-hint', msg.canSelectMany ? '可一次选择多个文件，选中的文件会保存到本机书库目录。' : '选中的文件会保存到本机书库目录。');
+        var hint = el('div', 'rn-hint', msg.dir === 'imports' ? '选中的文件仅用于本次导入，不会进入书库。' : (msg.canSelectMany ? '可一次选择多个文件，选中的文件会保存到本机书库目录。' : '选中的文件会保存到本机书库目录。'));
         body.appendChild(hint);
         card.appendChild(body);
         var busy = false;
@@ -251,7 +251,7 @@
           var chain = Promise.resolve();
           files.forEach(function (file) {
             chain = chain.then(function () {
-              return fetch('/api/upload?name=' + encodeURIComponent(file.name), {
+              return fetch('/api/upload?name=' + encodeURIComponent(file.name) + (msg.dir ? '&dir=' + encodeURIComponent(msg.dir) : ''), {
                 method: 'POST',
                 headers: { 'x-r-novel-token': TOKEN, 'content-type': 'application/octet-stream' },
                 body: file,

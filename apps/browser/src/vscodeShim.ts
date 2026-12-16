@@ -246,6 +246,8 @@ export function createVscodeShim(bridge: HostBridge, opts: ShimOptions): VscodeA
             title: options.title ? String(options.title) : '',
             canSelectMany: !!options.canSelectMany,
             exts,
+            // 宿主自定义: 上传目标目录(如 'imports' 用于数据包导入; 缺省进书库 books/)
+            dir: typeof options.uploadDir === 'string' ? options.uploadDir : '',
         });
         if (!Array.isArray(res) || res.length === 0) { return undefined; }
         return (res as unknown[]).filter((p): p is string => typeof p === 'string').map((p) => Uri.file(p));

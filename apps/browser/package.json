@@ -8,7 +8,9 @@
     "build": "tsc -p ./ && node scripts/copy-webview.js",
     "start": "node dist/cli.js",
     "shortcut": "node scripts/install-shortcut.js",
-    "smoke": "node scripts/smoke.js"
+    "smoke": "node scripts/smoke.js",
+    "sync-vscode": "node --no-warnings scripts/sync-vscode.js",
+    "import-bundle": "node --no-warnings scripts/sync-vscode.js --bundle"
   },
   "dependencies": {
     "@r-novel/core": "*",

@@ -28,7 +28,33 @@ node dist/cli.js --port 17890 --no-open # 可选参数
 - **阅读**：正文排版、主题（预设 / 地域色彩 / 廿四节气 / 传统节日）、字体字号行距、章内进度记忆、快捷键 `Alt+←/→` 翻章
 - **书源**：书源管理（导入 URL / 剪贴板 / 本地文件、启用停用、检查可用性、失效恢复）、多源并发搜索、在线书预览 / 加入书架 / 在线阅读、离线下载整本、导出 txt
 - **笔记 / 历史记录 / 状态栏 / 存储位置** 等侧栏面板与插件相同
-- 导出文件（txt / 书源 JSON）写入数据目录 `exports/` 后会自动触发浏览器下载
+- 导出文件（txt / 书源 JSON / 数据包）写入数据目录 `exports/` 后会自动触发浏览器下载
+- **数据同步**：左侧「存储位置」→「数据同步」可「导出数据包 / 导入数据包」，与 VS Code 插件互通（见下）
+
+## 数据同步（VS Code 插件 ⇄ 浏览器版）
+
+三种方式，任选：
+
+1. **本机直接同步（推荐，一步到位）**：读取本机 VS Code 的 `state.vscdb`（插件 globalState）与 `globalStorage/local.r-novel-reader/`（书源、离线/在线缓存），合并写入浏览器版数据目录
+
+   ```bash
+   npm run build -w @r-novel/ui && npm run build -w r-novel-browser   # 首次需先构建
+   npm run sync-vscode -w r-novel-browser -- --dry-run   # 先演练：只打印数量，不写盘
+   npm run sync-vscode -w r-novel-browser                # 正式同步
+   ```
+
+   可选参数：`--vscode-data <VS Code 用户目录或 globalStorage>`、`--data-dir <数据目录>`、`--no-cache`（不带缓存）、`--no-online`（不带在线阅读缓存）
+
+2. **数据包文件（跨机器 / 界面操作）**：
+   - **导出**：VS Code 插件或浏览器版 → 左侧「存储位置」→「数据同步」→「导出数据包」（VS Code 也可用命令面板 `小说阅读器: 导出阅读数据（同步用）`）→ 生成单个 JSON（书架 / 书源 / 笔记 / 历史 / 设置 / 离线与在线缓存）
+   - **导入**：另一端 →「存储位置」→「导入数据包」选择该 JSON；或命令行 `npm run import-bundle -w r-novel-browser -- <数据包.json>`
+   - 浏览器版导入时文件先上传到数据目录 `imports/` 再合并（不进入书库）
+
+3. **合并规则**（导入是合并不是覆盖，重复导入幂等）：
+   - 书架按 `filePath`、笔记按 `id`、历史按 `filePath`、书源按书源 id 去重，同键以导入端为准；**本端独有的条目保留**
+   - 设置逐字段覆盖；书库路径仅导入端非空时覆盖；缓存文件按相对路径覆盖写入
+   - 改动前自动备份到 `<数据目录>/backup-<时间戳>/`（浏览器版导入 / 同步脚本都会备份）
+   - 本地 txt 小说文件本体不打包：同一台机器两边都读原始绝对路径；跨机器导入后若书路径不存在，重新导入对应 txt 即可（进度与笔记保留）
 
 ## 数据目录
 
@@ -44,6 +70,8 @@ books/               网页上传的本地 txt（默认书库目录）
 exports/             导出的 txt / 书源（写完后自动下载）
 offline-cache/       离线下载缓存
 online-cache/        在线阅读临时缓存
+imports/             网页选择的临时上传（数据包导入用，不入书库）
+backup-<时间戳>/      导入 / 同步前的 state.json 与 book-sources.json 备份
 server.json          运行中服务的端口与 token（单实例检测用）
 ```
 

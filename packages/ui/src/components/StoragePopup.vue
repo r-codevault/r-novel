@@ -137,6 +137,18 @@ function taskState(t: { running: boolean; paused: boolean }): string {
       <p class="popup-tip" id="storageHintClear" data-sp-hint>这本书还没有离线内容。</p>
       <p class="popup-tip" id="storageHintAll" data-sp-hint>暂无离线内容。</p>
 
+      <div class="sp-row-line sp-row-gap">
+        <span class="popup-label">数据同步</span>
+        <span class="popup-val">数据包：书架 · 书源 · 笔记 · 历史 · 设置 · 缓存</span>
+      </div>
+      <div class="popup-actions">
+        <button class="popup-btn" data-sp-export-bundle title="导出为单个 JSON 数据包（可在另一端导入）"
+          @click="send({ type: 'exportData' })">导出数据包</button>
+        <button class="popup-btn" data-sp-import-bundle title="导入另一端导出的数据包（按书 / 笔记 / 书源去重合并）"
+          @click="send({ type: 'importData' })">导入数据包</button>
+      </div>
+      <p class="popup-tip">导出为单个 JSON 文件（VS Code 插件与浏览器版互通）；导入按书 / 笔记 / 书源去重合并，不覆盖本端独有的数据。本地 txt 小说文件本体不打包。</p>
+
       <!-- 任务表: 列出所有下载任务, 与"当前打开哪本书"无关(R9-06) -->
       <div v-if="taskList.length" class="dl-tasks" data-sp-tasks>
         <div class="dl-tasks-head">

@@ -353,16 +353,19 @@ export function startServer(options: ServerOptions): Promise<ServerHandle> {
         // ---------------------------------------------------------------- 文件上传
         if (req.method === 'POST' && pathname === '/api/upload') {
             const rawName = path.basename(String(url.searchParams.get('name') || 'book.txt')).replace(/[\\/:*?"<>|]/g, '_');
+            // dir=imports: 数据包导入等临时上传, 不进书库(默认 books)
+            const targetDir = url.searchParams.get('dir') === 'imports' ? dirs.imports : dirs.books;
             readBody(req, 300 * 1024 * 1024).then((buf) => {
                 let name = rawName || 'book.txt';
-                let target = path.join(dirs.books, name);
+                let target = path.join(targetDir, name);
                 let n = 1;
                 while (fs.existsSync(target)) {
                     const ext = path.extname(name);
                     const base = name.slice(0, name.length - ext.length);
-                    target = path.join(dirs.books, base + ' (' + n + ')' + ext);
+                    target = path.join(targetDir, base + ' (' + n + ')' + ext);
                     n += 1;
                 }
+                fs.mkdirSync(targetDir, { recursive: true });
                 fs.writeFileSync(target, buf);
                 sendJson(res, 200, { ok: true, path: target });
             }).catch(() => sendJson(res, 400, { ok: false }));

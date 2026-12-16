@@ -96,6 +96,8 @@ type WebviewMessage =
     | { type: 'removeHistory'; filePaths: string[]; opId?: string }
     | { type: 'clearHistory'; kind: 'local' | 'online'; opId?: string }
     | { type: 'pickLibrary' }
+    | { type: 'exportData' }
+    | { type: 'importData' }
     | { type: 'clearLibrary' }
     | { type: 'openLibraryFolder' }
     | { type: 'refreshLibrary'; opId?: string }
@@ -619,6 +621,10 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
     }
 
     static updateSettings(settings: ReadingSettings): void {
+        // 同步更新面板内存里的设置: 否则下一次 _postInit(如切书)会用旧 _settings 盖掉界面
+        if (ReaderPanel.current) {
+            ReaderPanel.current._settings = settings;
+        }
         ReaderPanel.current?._panel.webview.postMessage({ type: 'settings', payload: settings });
     }
 
@@ -1054,6 +1060,12 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
                 break;
             case 'pickLibrary':
                 void vscode.commands.executeCommand('novelReader.pickLibraryPath');
+                break;
+            case 'exportData':
+                void vscode.commands.executeCommand('novelReader.exportData');
+                break;
+            case 'importData':
+                void vscode.commands.executeCommand('novelReader.importData');
                 break;
             case 'clearLibrary':
                 void vscode.commands.executeCommand('novelReader.clearLibraryPath');
