@@ -7,7 +7,7 @@
  * 参数/环境变量:
  *   --port <n>        / R_NOVEL_PORT       端口(默认 17890, 被占则顺延)
  *   --no-open         / R_NOVEL_NO_OPEN=1  不自动打开浏览器(测试用)
- *   R_NOVEL_DATA_DIR                       数据目录(默认 %APPDATA%/r-novel 或 ~/.r-novel)
+ *   R_NOVEL_DATA_DIR                       数据目录(默认 C://ProgramData//r-novel，不可写回退 %APPDATA%\r-novel)
  */
 import * as fs from 'fs';
 import * as http from 'http';

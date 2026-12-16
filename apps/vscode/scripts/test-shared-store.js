@@ -17,10 +17,15 @@ const {
   FileMemento,
   createSharedSourceStorage,
   migrateLegacyVscodeData,
+  migrateLegacySharedRoots,
   mergeLegacyStateIntoShared,
   resolveSharedDataRoot,
   ensureSharedDirs,
+  sharedDataRootCandidates,
+  legacySharedDataRoots,
+  layoutDirsFor,
   SHARED_MIGRATION_FLAG,
+  LEGACY_SHARED_MIGRATION_MARKER,
 } = require('@r-novel/host/sharedStore');
 const { BookSourceStore } = require('@r-novel/core/bookSource');
 
@@ -48,11 +53,33 @@ function shelfBook(filePath, chapterIndex, updatedAt, extra = {}) {
     // ---------------------------------------------------------------- 1) 目录解析
     {
       const prev = process.env.R_NOVEL_DATA_DIR;
+      const prevPd = process.env.ProgramData;
+      delete process.env.R_NOVEL_DATA_DIR;
+      if (process.platform === 'win32') {
+        process.env.ProgramData = 'C:////ProgramData';
+        const cands = sharedDataRootCandidates();
+        assert.strictEqual(cands[0], path.join('C:////ProgramData', 'r-novel'), 'Windows 首选公共目录 C:////ProgramData////r-novel');
+        assert.strictEqual(cands[1], path.join(process.env.APPDATA || '', 'r-novel'), '回退候选应为 %APPDATA%\\r-novel');
+        const legacyOfPrimary = legacySharedDataRoots(cands[0]);
+        assert(legacyOfPrimary.indexOf(cands[1]) >= 0, '选公共目录时旧 %APPDATA%\\r-novel 应作为迁移来源');
+        assert.deepStrictEqual(legacySharedDataRoots(cands[1]), [], '已回退到旧目录时不再自我迁移');
+        assert.deepStrictEqual(legacySharedDataRoots('C:////Other'), legacyOfPrimary.filter((p) => p.toLowerCase() !== 'c:////other'));
+        // 带 ProgramData 环境变量时首选项跟随
+        process.env.ProgramData = 'D:////ProgramData';
+        assert.strictEqual(sharedDataRootCandidates()[0], path.join('D:////ProgramData', 'r-novel'));
+      } else {
+        assert.strictEqual(sharedDataRootCandidates()[0], path.join(os.homedir(), '.r-novel'));
+      }
+      if (prevPd === undefined) { delete process.env.ProgramData; } else { process.env.ProgramData = prevPd; }
+
       process.env.R_NOVEL_DATA_DIR = path.join(root, 'env-dir');
       assert.strictEqual(resolveSharedDataRoot(), path.join(root, 'env-dir'), 'R_NOVEL_DATA_DIR 应覆盖共享目录');
+      assert.deepStrictEqual(sharedDataRootCandidates(), [path.join(root, 'env-dir')], '环境变量覆盖时不走公共目录/回退候选');
+      assert.deepStrictEqual(legacySharedDataRoots(path.join(root, 'env-dir')), [], '环境变量覆盖时不自动迁移旧目录');
       const dirs = ensureSharedDirs();
-      assert(fs.existsSync(dirs.stateFile.replace(/state\.json$/, '')) || fs.existsSync(dirs.root), '共享根目录应创建');
+      assert.strictEqual(dirs.root, path.join(root, 'env-dir'));
       assert(fs.existsSync(dirs.offlineCache) && fs.existsSync(dirs.onlineCache), '缓存目录应创建');
+      assert.strictEqual(fs.existsSync(path.join(dirs.root, LEGACY_SHARED_MIGRATION_MARKER)), false, 'env 目录不写旧目录迁移标记');
       if (prev === undefined) { delete process.env.R_NOVEL_DATA_DIR; } else { process.env.R_NOVEL_DATA_DIR = prev; }
     }
 
@@ -351,7 +378,130 @@ function shelfBook(filePath, chapterIndex, updatedAt, extra = {}) {
       assert.strictEqual(merged['novelReader.session'], undefined, '旧 session 不搬进共享状态');
     }
 
-    console.log('共享存储(FileMemento/书源/迁移/监听)测试通过 ✔');
+    // ---------------------------------------------------------------- 11) 旧共享目录(%APPDATA%/r-novel) → 公共目录迁移
+    {
+      const legacyRoot = path.join(root, 'legacy-roaming');
+      const newRoot = path.join(root, 'new-programdata');
+      const L = layoutDirsFor(legacyRoot);
+      const C = layoutDirsFor(newRoot);
+      for (const d of [L.root, L.books, L.exports, L.imports, L.offlineCache, L.onlineCache,
+        C.root, C.books, C.exports, C.imports, C.offlineCache, C.onlineCache]) {
+        fs.mkdirSync(d, { recursive: true });
+      }
+
+      // 旧目录数据(含多余的 server.json / backup-* 不应复制)
+      fs.writeFileSync(L.stateFile, JSON.stringify({
+        'novelReader.settings': { fontSize: 17, theme: 'dark', fontFamily: 'kaiti' },
+        'novelReader.shelf': [
+          shelfBook('D:/books/same.txt', 3, 1000),          // 比共享目录旧
+          shelfBook('D:/books/legacy-newer.txt', 6, 1500),  // 比共享目录新
+          shelfBook('D:/books/legacy-only.txt', 1, 300),
+        ],
+        'novelReader.notes': { v: 1, items: [
+          { id: 'n-shared', text: '旧笔记', updatedAt: 800 },
+          { id: 'n-legacy-only', text: '仅旧盘', updatedAt: 900 },
+        ] },
+        'novelReader.history': { v: 1, local: [
+          { kind: 'local', filePath: 'D:/books/legacy-newer.txt', title: 'L', author: '', chapterIndex: 6, totalChapters: 9, lastReadAt: 9000 },
+        ], online: [] },
+        'novelReader.libraryPath': 'D:/legacy-library',
+        'novelReader.session': { filePath: 'x' },
+      }), 'utf8');
+      fs.writeFileSync(L.sourcesFile, JSON.stringify({
+        v: 1, items: [
+          { id: 'wrong-old-id', bookSourceName: '旧名字', bookSourceUrl: 'https://shared.example', enabled: true },
+          { id: 'wrong-old-id-2', bookSourceName: '仅旧盘源', bookSourceUrl: 'https://legacy.example', enabled: true },
+        ],
+      }), 'utf8');
+      fs.writeFileSync(path.join(L.offlineCache, 'old-new-file.txt'), 'from-legacy', 'utf8');
+      fs.mkdirSync(path.join(L.offlineCache, 'b1'), { recursive: true });
+      fs.writeFileSync(path.join(L.offlineCache, 'b1', 'ch-1.txt'), 'legacy older', 'utf8');
+      fs.writeFileSync(path.join(L.books, '旧书.txt'), 'legacy book', 'utf8');
+      fs.writeFileSync(path.join(L.exports, 'old-bundle.json'), '{}', 'utf8');
+      fs.writeFileSync(path.join(L.root, 'server.json'), '{"port":17890}', 'utf8');
+      fs.mkdirSync(path.join(L.root, 'backup-20260101-000000'), { recursive: true });
+      fs.writeFileSync(path.join(L.root, 'backup-20260101-000000', 'state.json'), '{}', 'utf8');
+
+      // 目标公共目录已有数据(比旧目录新/独有的应保留)
+      fs.writeFileSync(C.stateFile, JSON.stringify({
+        'novelReader.settings': { fontSize: 21, theme: 'sepia' },
+        'novelReader.shelf': [
+          shelfBook('D:/books/same.txt', 8, 2000),
+          shelfBook('D:/books/legacy-newer.txt', 1, 500),
+          shelfBook('D:/books/new-only.txt', 2, 2500),
+        ],
+        'novelReader.notes': { v: 1, items: [
+          { id: 'n-shared', text: '新笔记', updatedAt: 1900 },
+          { id: 'n-new-only', text: '仅新盘', updatedAt: 2000 },
+        ] },
+        'novelReader.history': { v: 1, local: [
+          { kind: 'local', filePath: 'D:/books/same.txt', title: 'S', author: '', chapterIndex: 8, totalChapters: 9, lastReadAt: 5000 },
+        ], online: [] },
+        'novelReader.libraryPath': 'D:/new-library',
+      }), 'utf8');
+      fs.writeFileSync(C.sourcesFile, JSON.stringify({
+        v: 1, items: [
+          { id: 'whatever', bookSourceName: '新名字', bookSourceUrl: 'https://shared.example', enabled: false },
+        ],
+      }), 'utf8');
+      fs.mkdirSync(path.join(C.offlineCache, 'b1'), { recursive: true });
+      fs.writeFileSync(path.join(C.offlineCache, 'b1', 'ch-1.txt'), 'shared newer', 'utf8');
+      const future = Date.now() + 60000;
+      fs.utimesSync(path.join(C.offlineCache, 'b1', 'ch-1.txt'), future / 1000, future / 1000);
+
+      const res = migrateLegacySharedRoots(C, [legacyRoot]);
+      assert.strictEqual(res.migrated, true, '首次应执行旧共享目录迁移');
+      assert(fs.existsSync(path.join(C.root, LEGACY_SHARED_MIGRATION_MARKER)), '迁移后应写 marker');
+      assert(fs.existsSync(L.stateFile), '旧目录应原样保留');
+
+      const state = JSON.parse(fs.readFileSync(C.stateFile, 'utf8'));
+      assert.deepStrictEqual(state['novelReader.settings'], { fontSize: 21, theme: 'sepia', fontFamily: 'kaiti' }, '设置: 目标已有字段优先, 旧目录补缺失');
+      const shelf = new Map(state['novelReader.shelf'].map((b) => [b.filePath, b]));
+      assert.strictEqual(shelf.get('D:/books/same.txt').chapterIndex, 8, '同一本取较新');
+      assert.strictEqual(shelf.get('D:/books/legacy-newer.txt').chapterIndex, 6, '旧目录更新的进度应迁入');
+      assert(shelf.has('D:/books/legacy-only.txt') && shelf.has('D:/books/new-only.txt'), '两端独有书保留');
+      const notes = state['novelReader.notes'].items;
+      assert.strictEqual(notes.find((n) => n.id === 'n-shared').text, '新笔记', '同一笔记取较新');
+      assert(notes.some((n) => n.id === 'n-legacy-only') && notes.some((n) => n.id === 'n-new-only'), '两端独有笔记保留');
+      assert.deepStrictEqual(state['novelReader.history'].local.map((e) => e.filePath).sort(), ['D:/books/legacy-newer.txt', 'D:/books/same.txt'], '历史合并');
+      assert.strictEqual(state['novelReader.libraryPath'], 'D:/new-library', '目标已有书库路径优先');
+      assert.strictEqual(state['novelReader.session'], undefined, '旧 session 不迁入');
+
+      const srcs = JSON.parse(fs.readFileSync(C.sourcesFile, 'utf8')).items;
+      assert.strictEqual(srcs.length, 2, '书源: 同 URL 不覆盖 + 仅旧盘 1 条迁入');
+      assert.strictEqual(srcs.find((s) => s.bookSourceUrl === 'https://shared.example').bookSourceName, '新名字', '同 URL 书源保留目标端');
+      assert.strictEqual(srcs.find((s) => s.bookSourceUrl === 'https://shared.example').enabled, false, '目标端启用状态保留');
+      assert(srcs.some((s) => s.bookSourceUrl === 'https://legacy.example'), '仅旧盘书源规范化迁入');
+
+      assert.strictEqual(fs.readFileSync(path.join(C.offlineCache, 'old-new-file.txt'), 'utf8'), 'from-legacy', '旧目录缺失缓存迁入');
+      assert.strictEqual(fs.readFileSync(path.join(C.offlineCache, 'b1', 'ch-1.txt'), 'utf8'), 'shared newer', '目标更新缓存不被旧缓存覆盖');
+      assert.strictEqual(fs.readFileSync(path.join(C.books, '旧书.txt'), 'utf8'), 'legacy book', 'books 目录迁入');
+      assert(fs.existsSync(path.join(C.exports, 'old-bundle.json')), 'exports 目录迁入');
+      assert(!fs.existsSync(path.join(C.root, 'server.json')), 'server.json 不复制');
+      assert(!fs.existsSync(path.join(C.root, 'backup-20260101-000000')), '旧 backup-* 不复制');
+
+      // 幂等: 标记存在后不再迁移; 即使目标删了书也不能被旧目录复活
+      const st2 = JSON.parse(fs.readFileSync(C.stateFile, 'utf8'));
+      st2['novelReader.shelf'] = st2['novelReader.shelf'].filter((b) => b.filePath !== 'D:/books/legacy-only.txt');
+      fs.writeFileSync(C.stateFile, JSON.stringify(st2), 'utf8');
+      const res2 = migrateLegacySharedRoots(C, [legacyRoot]);
+      assert.strictEqual(res2.migrated, false, 'marker 后不再重复迁移');
+      const st3 = JSON.parse(fs.readFileSync(C.stateFile, 'utf8'));
+      assert(!st3['novelReader.shelf'].some((b) => b.filePath === 'D:/books/legacy-only.txt'), '已删除条目不应被旧目录复活');
+
+      // 目标为空(无 state/无 sources)时原样复制
+      const emptyRoot = path.join(root, 'new-empty');
+      const E = layoutDirsFor(emptyRoot);
+      for (const d of [E.root, E.books, E.exports, E.imports, E.offlineCache, E.onlineCache]) { fs.mkdirSync(d, { recursive: true }); }
+      const res3 = migrateLegacySharedRoots(E, [legacyRoot]);
+      assert.strictEqual(res3.migrated, true);
+      const eState = JSON.parse(fs.readFileSync(E.stateFile, 'utf8'));
+      assert.strictEqual(eState['novelReader.shelf'].length, 3, '目标为空时旧书架全部迁入');
+      assert.strictEqual(JSON.parse(fs.readFileSync(E.sourcesFile, 'utf8')).items.length, 2, '目标为空时旧书源原样复制');
+      assert.strictEqual(eState['novelReader.libraryPath'], 'D:/legacy-library');
+    }
+
+    console.log('共享存储(FileMemento/书源/迁移/监听/公共目录)测试通过 ✔');
   } finally {
     for (const m of openMementos) { try { m.close(); } catch { /* ignore */ } }
     for (const s of openSources) { try { s.close(); } catch { /* ignore */ } }

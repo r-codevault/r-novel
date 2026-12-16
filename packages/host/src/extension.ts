@@ -78,7 +78,7 @@ let downloadQueue: DownloadService | undefined;
 
 export function activate(context: VSCode.ExtensionContext): void {
     // ---------------------------------------------------------------- 共享数据目录
-    // 两端读写同一份本地数据目录(默认 %APPDATA%/r-novel, R_NOVEL_DATA_DIR 可覆盖):
+    // 两端读写同一份本地数据目录(默认 C://ProgramData//r-novel, 不可写回退 %APPDATA%\r-novel; R_NOVEL_DATA_DIR 可覆盖):
     //  - 浏览器版 cli 传入的 globalState 本身就是该目录上的 FileMemento
     //  - VS Code 端首次启动把旧 globalState/globalStorage 合并迁入共享目录(先备份, 旧数据保留不删)
     let state: Memento;

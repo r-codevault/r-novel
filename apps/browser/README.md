@@ -33,12 +33,13 @@ node dist/cli.js --port 17890 --no-open # 可选参数
 
 ## 数据共享（与 VS Code 插件自动同步）
 
-同一台电脑上，VS Code 插件（1.48.32+）与浏览器版**共用同一个本地数据目录**（默认 `%APPDATA%\r-novel`，`R_NOVEL_DATA_DIR` 可覆盖）：
+同一台电脑上，VS Code 插件（1.48.32+）与浏览器版**共用同一个本地数据目录**（默认 Windows 公共目录 `C://ProgramData//r-novel`；不可写自动回退 `%APPDATA%\r-novel`，`R_NOVEL_DATA_DIR` 可覆盖）：
 
 - 书架 / 阅读进度、书源、笔记、历史记录、阅读设置、离线与在线缓存全部共用**同一份文件**
 - 任一端（浏览器或 VS Code 窗口）写入后，另一端经文件监听自动重读并刷新界面（书架 / 设置 / 笔记 / 历史 / 书源 / 离线标签），不用点任何「同步」按钮
 - 两端同时写：文件锁 + 三方合并（书架 / 笔记 / 历史按条目取较新、设置按字段、书源按 id / 字段），各改不同书或不同字段互不覆盖；同一本书两端同时翻到不同章时以最后写入为准
 - VS Code 插件首次切到共享目录时，会把旧 `globalState` / `globalStorage` 里的数据合并迁入（按时间戳取新），迁移前备份到 `backup-vscode-migration-<时间戳>/`
+- **自动识别旧路径**：之前存在 `%APPDATA%\r-novel` 的数据，首次启动自动按条目/字段时间戳合并迁入 `C://ProgramData//r-novel`（一次性标记 `legacy-shared-migrated.json`，旧目录原样保留作兜底）；两端各自启动都会做同一套识别 + 迁移，谁先启动都一样
 - 浏览器版单独使用（VS Code 没开）也完全正常：直接读写这份共享目录
 
 仍保留的辅助同步方式：
@@ -51,7 +52,7 @@ node dist/cli.js --port 17890 --no-open # 可选参数
 
 默认位置（可用环境变量 `R_NOVEL_DATA_DIR` 覆盖）：
 
-- Windows: `%APPDATA%\r-novel`
+- Windows: `C://ProgramData//r-novel`（公共目录；不可写时自动回退 `%APPDATA%\r-novel`）
 - macOS / Linux: `~/.r-novel`
 
 ```
@@ -64,7 +65,8 @@ online-cache/        在线阅读临时缓存（两端共用）
 imports/             网页选择的临时上传（数据包导入用，不入书库）
 backup-<时间戳>/      导入 / 同步前的 state.json 与 book-sources.json 备份
 backup-vscode-migration-<时间戳>/  插件旧数据首次迁入前的备份（仅首次迁移生成）
-server.json          运行中服务的端口与 token（单实例检测用）
+legacy-shared-migrated.json         旧 %APPDATA%\r-novel 已迁入公共目录的标记（只迁一次）
+server.json          运行中服务的端口与 token（单实例检测用，仅浏览器版）
 ```
 
 ## 启动器（Windows）

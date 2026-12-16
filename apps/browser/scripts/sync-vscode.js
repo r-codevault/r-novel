@@ -6,7 +6,7 @@
  *      + globalStorage/local.r-novel-reader/{book-sources.json,offline-cache,online-cache}
  *   2) 数据包文件: --bundle <导出文件.json>(VS Code 插件或浏览器版「导出数据包」生成的文件)
  *
- * 写入浏览器版数据目录(默认 %APPDATA%/r-novel 或 ~/.r-novel; --data-dir 覆盖):
+ * 写入共享数据目录(默认 C://ProgramData//r-novel，不可写回退 %APPDATA%\r-novel；--data-dir 覆盖):
  *   state.json / book-sources.json / offline-cache/ / online-cache/
  * 合并语义: 书架按 filePath、笔记按 id、历史按 filePath、书源按 id 去重(导入端为准), 不丢本端独有数据;
  *          改动前自动备份到 <dataDir>/backup-<时间戳>/

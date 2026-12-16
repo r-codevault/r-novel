@@ -1,7 +1,10 @@
 /**
  * sharedStore.ts — 本地共享数据目录 + 跨进程安全的文件型存储（VS Code 插件 ⇄ 浏览器版共用）
  *
- * 两端读写同一份目录（默认 %APPDATA%/r-novel，R_NOVEL_DATA_DIR 可覆盖）:
+ * 两端读写同一份目录（默认 Windows 公共目录 C://ProgramData//r-novel；R_NOVEL_DATA_DIR 可覆盖）:
+ *  - 公共目录不可写时自动回退到旧的用户目录 %APPDATA%/r-novel
+ *  - 旧共享目录(%APPDATA%/r-novel) 里的数据在首次启动时自动合并迁入公共目录(一次性标记 + 锁)
+ *    旧 VS Code globalState/globalStorage 数据仍由 migrateLegacyVscodeData 迁入当前共享目录
  *   state.json          —— 书架 / 阅读进度 / 笔记 / 历史 / 设置 / 书库路径
  *   book-sources.json   —— 书源（含启用状态 / 检查结果）
  *   offline-cache/      —— 离线下载章节
@@ -38,20 +41,37 @@ export interface SharedDirs {
     sourcesFile: string;
 }
 
-/** 默认位置: Windows %APPDATA%/r-novel；其它 ~/.r-novel；R_NOVEL_DATA_DIR 覆盖 */
-export function resolveSharedDataRoot(): string {
+export const PUBLIC_DATA_DIR_NAME = 'r-novel';
+export const LEGACY_SHARED_MIGRATION_MARKER = 'legacy-shared-migrated.json';
+
+/**
+ * 共享目录候选(按优先级):
+ *   Windows: C://ProgramData//r-novel(公共目录，跨 Windows 用户/两端口令一致) → %APPDATA%\r-novel(旧默认，兜底)
+ *   其它   : ~/.r-novel
+ * R_NOVEL_DATA_DIR 覆盖时只用该目录(不参与旧目录自动迁移，测试/临时目录用)
+ */
+export function sharedDataRootCandidates(): string[] {
     if (process.env.R_NOVEL_DATA_DIR) {
-        return path.resolve(process.env.R_NOVEL_DATA_DIR);
+        return [path.resolve(process.env.R_NOVEL_DATA_DIR)];
     }
     const home = os.homedir();
     if (process.platform === 'win32') {
-        return path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'r-novel');
+        const out: string[] = [];
+        const programData = process.env.ProgramData || path.join(process.env.SystemDrive || 'C:', 'ProgramData');
+        out.push(path.join(programData, PUBLIC_DATA_DIR_NAME));
+        const legacy = path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), PUBLIC_DATA_DIR_NAME);
+        if (legacy.toLowerCase() !== out[0].toLowerCase()) { out.push(legacy); }
+        return out;
     }
-    return path.join(home, '.r-novel');
+    return [path.join(home, '.r-novel')];
 }
 
-export function sharedDataDirs(): SharedDirs {
-    const root = resolveSharedDataRoot();
+/** 默认位置(首选候选)：Windows C://ProgramData//r-novel；其它 ~/.r-novel；R_NOVEL_DATA_DIR 覆盖 */
+export function resolveSharedDataRoot(): string {
+    return sharedDataRootCandidates()[0];
+}
+
+export function layoutDirsFor(root: string): SharedDirs {
     return {
         root,
         books: path.join(root, 'books'),
@@ -64,12 +84,162 @@ export function sharedDataDirs(): SharedDirs {
     };
 }
 
-export function ensureSharedDirs(): SharedDirs {
-    const dirs = sharedDataDirs();
-    for (const d of [dirs.root, dirs.books, dirs.exports, dirs.imports, dirs.offlineCache, dirs.onlineCache]) {
-        fs.mkdirSync(d, { recursive: true });
+export function sharedDataDirs(): SharedDirs {
+    return layoutDirsFor(resolveSharedDataRoot());
+}
+
+/** 旧版(1.48.32 / 浏览器首版)共享目录候选：%APPDATA%/r-novel */
+export function legacySharedDataRoots(chosenRoot: string): string[] {
+    if (process.env.R_NOVEL_DATA_DIR) { return []; }
+    if (process.platform !== 'win32') { return []; }
+    const home = os.homedir();
+    const legacy = path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), PUBLIC_DATA_DIR_NAME);
+    if (path.resolve(legacy).toLowerCase() === path.resolve(chosenRoot).toLowerCase()) { return []; }
+    return [legacy];
+}
+
+/** 尝试在指定根目录初始化共享布局并确认可写；失败(权限/磁盘等)返回 null 由调用方回退 */
+function tryInitSharedRoot(root: string): SharedDirs | null {
+    try {
+        const dirs = layoutDirsFor(root);
+        for (const d of [dirs.root, dirs.books, dirs.exports, dirs.imports, dirs.offlineCache, dirs.onlineCache]) {
+            fs.mkdirSync(d, { recursive: true });
+        }
+        // 真写一个探针文件确认可写(ProgramData 建目录后仍可能无写权限)
+        const probe = path.join(dirs.root, '.write-probe-' + process.pid + '-' + Math.random().toString(36).slice(2, 8));
+        fs.writeFileSync(probe, 'ok', 'utf8');
+        fs.unlinkSync(probe);
+        return dirs;
+    } catch {
+        return null;
     }
-    return dirs;
+}
+
+/**
+ * 确保共享目录可用:
+ *  - 按候选顺序选择第一个可创建且可写的目录(公共目录不可写 → 自动回退 %APPDATA%/r-novel)
+ *  - 首次运行自动把旧共享目录(%APPDATA%/r-novel)的数据合并迁入当前目录(带锁 + 一次性标记)
+ */
+export function ensureSharedDirs(): SharedDirs {
+    const candidates = sharedDataRootCandidates();
+    let chosen: SharedDirs | null = null;
+    for (const root of candidates) {
+        chosen = tryInitSharedRoot(root);
+        if (chosen) { break; }
+    }
+    if (!chosen) {
+        throw new Error('无法创建共享数据目录(均不可写): ' + candidates.join(' | '));
+    }
+    if (!process.env.R_NOVEL_DATA_DIR) {
+        try {
+            migrateLegacySharedRoots(chosen, legacySharedDataRoots(chosen.root));
+        } catch (err) {
+            // 迁移失败不阻断启动: 旧目录原样保留, 下次启动重试
+            console.error('[r-novel] 旧共享数据目录迁移失败:', err instanceof Error ? err.message : err);
+        }
+    }
+    return chosen;
+}
+
+export interface LegacySharedMigrationResult {
+    migrated: boolean;
+    from: string[];
+    stateChanged: boolean;
+    sourcesAdded: number;
+    filesCopied: number;
+}
+
+/**
+ * 旧共享目录(%APPDATA%/r-novel) → 当前公共共享目录 的一次性合并迁移:
+ *  - state: 按条目/字段时间戳合并(当前目录已有数据优先, 旧目录更新的条目迁入)
+ *  - 书源: 当前没有则原样复制; 已有则按规范化 URL/id 只补缺失, 不覆盖
+ *  - 缓存/书库/导出/上传目录: 增量复制(目标已有且更新的文件不覆盖); 旧 backup-* 不复制
+ *  - 成功后写 marker(legacy-shared-migrated.json), 以后不再执行(防止旧快照复活已删数据)
+ *  - 旧目录原样保留作兜底
+ */
+export function migrateLegacySharedRoots(current: SharedDirs, legacyRoots: string[]): LegacySharedMigrationResult {
+    const empty: LegacySharedMigrationResult = { migrated: false, from: [], stateChanged: false, sourcesAdded: 0, filesCopied: 0 };
+    const markerFile = path.join(current.root, LEGACY_SHARED_MIGRATION_MARKER);
+    if (fs.existsSync(markerFile)) { return empty; }
+    const roots = (legacyRoots || []).filter((r) => {
+        if (!r) { return false; }
+        if (path.resolve(r).toLowerCase() === path.resolve(current.root).toLowerCase()) { return false; }
+        return fs.existsSync(r);
+    });
+    const hasAnyData = roots.some((r) => {
+        const d = layoutDirsFor(r);
+        return [d.stateFile, d.sourcesFile, d.books, d.exports, d.imports, d.offlineCache, d.onlineCache]
+            .some((p) => fs.existsSync(p));
+    });
+    if (!hasAnyData) { return empty; }
+
+    const release = acquireLockSync(path.join(current.root, 'legacy-shared-migration'));
+    try {
+        if (fs.existsSync(markerFile)) { return empty; }
+        const from: string[] = [];
+        let stateChanged = false;
+        let sourcesAdded = 0;
+        let filesCopied = 0;
+
+        for (const root of roots) {
+            const legacy = layoutDirsFor(root);
+
+            // 1) 状态: 逐条/逐字段合并(当前目录优先, 旧目录较新条目迁入)
+            let legacyState: Record<string, unknown> | null = null;
+            try {
+                const raw = fs.readFileSync(legacy.stateFile, 'utf8');
+                const parsed = JSON.parse(raw) as unknown;
+                if (isObj(parsed)) { legacyState = parsed; }
+            } catch { legacyState = null; }
+            if (legacyState) {
+                let currentState: Record<string, unknown> = {};
+                try {
+                    const parsed = JSON.parse(fs.readFileSync(current.stateFile, 'utf8')) as unknown;
+                    if (isObj(parsed)) { currentState = parsed; }
+                } catch { currentState = {}; }
+                const merged = mergeLegacyStateIntoShared(currentState, legacyState);
+                if (!deepEqualJson(merged, currentState) || !fs.existsSync(current.stateFile)) {
+                    atomicWriteSync(current.stateFile, JSON.stringify(merged));
+                    stateChanged = true;
+                }
+            }
+
+            // 2) 书源: 当前为空/缺失则原样复制; 已有则只补缺失(规范化后按 URL/id)
+            if (fs.existsSync(legacy.sourcesFile)) {
+                try {
+                    if (!fs.existsSync(current.sourcesFile)) {
+                        const raw = fs.readFileSync(legacy.sourcesFile, 'utf8');
+                        const parsed = parseSourceDoc(raw);
+                        if (parsed) {
+                            atomicWriteSync(current.sourcesFile, JSON.stringify({ v: 1, items: parsed.items }));
+                            sourcesAdded += parsed.items.length;
+                        }
+                    } else {
+                        const raw = fs.readFileSync(legacy.sourcesFile, 'utf8');
+                        sourcesAdded += mergeSourcesAddMissing(current.sourcesFile, raw);
+                    }
+                } catch { /* 单类失败不影响其它数据迁移 */ }
+            }
+
+            // 3) 数据目录: 增量复制(保留目标更新文件)
+            filesCopied += copyDirNewer(legacy.books, current.books);
+            filesCopied += copyDirNewer(legacy.exports, current.exports);
+            filesCopied += copyDirNewer(legacy.imports, current.imports);
+            filesCopied += copyDirNewer(legacy.offlineCache, current.offlineCache);
+            filesCopied += copyDirNewer(legacy.onlineCache, current.onlineCache);
+            from.push(root);
+        }
+
+        atomicWriteSync(markerFile, JSON.stringify({
+            v: 2,
+            migratedAt: Date.now(),
+            from,
+            note: '旧共享目录已合并进公共目录；旧目录原样保留作兜底',
+        }, null, 2));
+        return { migrated: true, from, stateChanged, sourcesAdded, filesCopied };
+    } finally {
+        release();
+    }
 }
 
 // ---------------------------------------------------------------- 基础工具(锁 / 原子写 / 深比较)

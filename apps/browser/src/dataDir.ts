@@ -2,9 +2,10 @@
  * dataDir.ts — 浏览器版数据目录（与 VS Code 插件共用同一份本地共享目录）
  *
  * 默认位置（与 @r-novel/host/sharedStore 同源）:
- *   Windows: %APPDATA%/r-novel
+ *   Windows: C://ProgramData//r-novel（公共目录；不可写时自动回退 %APPDATA%\r-novel）
  *   macOS/Linux: ~/.r-novel
  * 可用环境变量 R_NOVEL_DATA_DIR 覆盖。
+ * 首次启动会自动把旧 %APPDATA%\r-novel 的数据合并迁入（见 host/sharedStore.ts）。
  *
  * 目录结构(两端共用):
  *   state.json            —— 书架 / 进度 / 笔记 / 历史 / 设置 / 书库路径
@@ -18,7 +19,6 @@
  */
 import * as path from 'path';
 import {
-    resolveSharedDataRoot,
     ensureSharedDirs,
     type SharedDirs,
 } from '@r-novel/host/sharedStore';
@@ -28,7 +28,8 @@ export interface DataDirs extends SharedDirs {
 }
 
 export function resolveDataRoot(): string {
-    return resolveSharedDataRoot();
+    // 实际生效的共享目录(含公共目录不可写时的回退与旧目录迁移)
+    return ensureSharedDirs().root;
 }
 
 export function ensureDataDirs(): DataDirs {
