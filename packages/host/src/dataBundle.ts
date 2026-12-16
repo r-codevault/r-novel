@@ -19,6 +19,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { BookSourceStore } from '@r-novel/core/bookSource';
+import { resolveCachePaths } from './sharedStore';
 
 export const BUNDLE_APP = 'r-novel';
 export const BUNDLE_KIND = 'data-bundle';
@@ -382,12 +383,13 @@ function timestamp(): string {
 
 /**
  * 把一个数据包合并进「文件型数据目录」(浏览器版数据目录布局):
- *   <dataDir>/state.json  <dataDir>/book-sources.json  <dataDir>/offline-cache/  <dataDir>/online-cache/
+ *   <dataDir>/state.json  <dataDir>/book-sources.json
+ *   缓存写到当前缓存路径下(<cachePath>/offline-cache、<cachePath>/online-cache；默认 = dataDir)
  */
 export async function applyBundleToDir(
     bundle: DataBundle,
     dataDir: string,
-    opts: { dryRun?: boolean } = {},
+    opts: { dryRun?: boolean; offlineCacheDir?: string; onlineCacheDir?: string } = {},
 ): Promise<ApplyBundleResult> {
     const stateFile = path.join(dataDir, 'state.json');
     const sourcesFile = path.join(dataDir, 'book-sources.json');
@@ -399,6 +401,13 @@ export async function applyBundleToDir(
     } catch { current = {}; }
 
     const merged = mergeState(current, bundle.data.state || {});
+    // 缓存写入目标: 显式传入优先, 否则跟随 state 里的缓存路径(两端共享的 novelReader.cachePath)
+    const cfgCachePath = typeof merged['novelReader.cachePath'] === 'string'
+        ? String(merged['novelReader.cachePath']).trim()
+        : '';
+    const cachePaths = resolveCachePaths(dataDir, cfgCachePath);
+    const offlineCacheDir = opts.offlineCacheDir || cachePaths.offlineCacheDir;
+    const onlineCacheDir = opts.onlineCacheDir || cachePaths.onlineCacheDir;
     let stateChanged = 0;
     for (const k of Object.keys(merged)) {
         if (JSON.stringify(merged[k]) !== JSON.stringify(current[k])) { stateChanged++; }
@@ -447,8 +456,8 @@ export async function applyBundleToDir(
         if (mergedSourcesText) {
             fs.writeFileSync(sourcesFile, mergedSourcesText, 'utf8');
         }
-        offlineWritten = writeDirFiles(path.join(dataDir, CACHE_DIRS.offline), bundle.data.offlineCache || []);
-        onlineWritten = writeDirFiles(path.join(dataDir, CACHE_DIRS.online), bundle.data.onlineCache || []);
+        offlineWritten = writeDirFiles(offlineCacheDir, bundle.data.offlineCache || []);
+        onlineWritten = writeDirFiles(onlineCacheDir, bundle.data.onlineCache || []);
     }
 
     return {

@@ -29,6 +29,43 @@ interface ServerInfo {
     token: string;
     url: string;
     pid: number;
+    /** 启动该服务的构建标识(dist/cli.js 修改时间); 变化时下次启动自动重启为新构建 */
+    buildStamp?: string;
+}
+
+function buildStamp(): string {
+    try {
+        return String(Math.round(fs.statSync(path.join(__dirname, 'cli.js')).mtimeMs));
+    } catch {
+        return '';
+    }
+}
+
+function sleepMs(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function requestExit(port: number, token: string): Promise<void> {
+    return new Promise((resolve) => {
+        try {
+            const req = http.request({
+                host: '127.0.0.1',
+                port,
+                path: '/api/exit',
+                method: 'POST',
+                headers: { 'x-r-novel-token': token || '' },
+                timeout: 1500,
+            }, (res) => {
+                res.resume();
+                res.on('end', () => resolve());
+            });
+            req.on('error', () => resolve());
+            req.on('timeout', () => { req.destroy(); resolve(); });
+            req.end();
+        } catch {
+            resolve();
+        }
+    });
 }
 
 function argValue(args: string[], name: string): string | undefined {
@@ -96,13 +133,31 @@ async function main(): Promise<void> {
     const noOpen = args.indexOf('--no-open') >= 0 || process.env.R_NOVEL_NO_OPEN === '1';
 
     // 1) 已有实例在跑: 直接打开浏览器(单实例)
+    //    若正在运行的是旧构建(重新 npm run build 之后还没重启), 先请求它退出再用新构建启动,
+    //    避免用户双击桌面图标后仍看到旧版本页面/旧代码
+    const stamp = buildStamp();
     const existing = readServerInfo(dirs.serverFile);
     if (existing && existing.pid !== process.pid) {
         const p = await ping(existing.port);
         if (p && p.app === APP_ID) {
-            if (!noOpen) { openBrowser(existing.url); }
-            console.log('[r-novel] 服务已在运行, 已打开浏览器:', existing.url);
-            return;
+            if (existing.buildStamp === stamp || !existing.token) {
+                if (!noOpen) { openBrowser(existing.url); }
+                console.log('[r-novel] 服务已在运行, 已打开浏览器:', existing.url);
+                return;
+            }
+            await requestExit(existing.port, existing.token);
+            let alive = true;
+            for (let i = 0; i < 30; i++) {
+                const again = await ping(existing.port);
+                if (!again || again.app !== APP_ID) { alive = false; break; }
+                await sleepMs(100);
+            }
+            if (alive) {
+                if (!noOpen) { openBrowser(existing.url); }
+                console.log('[r-novel] 旧服务未能退出, 继续使用已有实例:', existing.url);
+                return;
+            }
+            console.log('[r-novel] 检测到服务为旧构建, 已重启并加载最新版本');
         }
     }
 
@@ -148,14 +203,13 @@ async function main(): Promise<void> {
         throw new Error('本地端口均被占用: ' + (lastErr instanceof Error ? lastErr.message : String(lastErr)));
     }
 
-    const info: ServerInfo = { port: handle.port, token: handle.token, url: handle.url, pid: process.pid };
+    const info: ServerInfo = { port: handle.port, token: handle.token, url: handle.url, pid: process.pid, buildStamp: stamp };
     fs.writeFileSync(dirs.serverFile, JSON.stringify(info), 'utf8');
 
     // 3) 注入 vscode 适配器, 激活宿主(与 VS Code 扩展同一份宿主代码)
     const memento = new FileMemento(dirs.stateFile);
     const shim = createVscodeShim(handle.bridge, {
         dataDir: dirs.root,
-        booksDir: dirs.books,
         exportsDir: dirs.exports,
     });
     hostPlatform.name = 'browser';

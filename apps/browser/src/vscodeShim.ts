@@ -19,7 +19,6 @@ import type { HostBridge } from './types';
 
 export interface ShimOptions {
     dataDir: string;
-    booksDir: string;
     exportsDir: string;
 }
 

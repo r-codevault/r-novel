@@ -242,6 +242,38 @@ const KEY = {
     console.log('applyBundleToDir: 通过');
   }
 
+  // ---------------------------------------------------------------- 6) applyBundleToDir 跟随本机缓存路径
+  {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'r-bundle6-'));
+    const dataDir = path.join(tmp, 'data');
+    const customCache = path.join(tmp, 'my-cache');
+    const srcDir = path.join(tmp, 'src');
+    fs.mkdirSync(path.join(srcDir, 'offline-cache', 's1', 'h'), { recursive: true });
+    fs.mkdirSync(path.join(srcDir, 'online-cache', 's2'), { recursive: true });
+    fs.writeFileSync(path.join(srcDir, 'offline-cache', 's1', 'h', 'manifest.json'), '{"offline":true}', 'utf8');
+    fs.writeFileSync(path.join(srcDir, 'online-cache', 's2', 'toc.json'), '{"online":true}', 'utf8');
+    const bundle = buildBundle({
+      state: { [KEY.settings]: { fontSize: 18 }, [KEY.shelf]: [] },
+      sourcesText: JSON.stringify([]),
+      storageDir: srcDir,
+      source: 'test',
+    });
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify({
+      'novelReader.cachePath': customCache,
+      [KEY.shelf]: [],
+    }), 'utf8');
+    const res = await applyBundleToDir(bundle, dataDir);
+    assert(res.offlineFiles === 1 && res.onlineFiles === 1, '缓存应写入');
+    assert.strictEqual(fs.readFileSync(path.join(customCache, 'offline-cache', 's1', 'h', 'manifest.json'), 'utf8'), '{"offline":true}', '离线缓存应写入自定义缓存路径');
+    assert.strictEqual(fs.readFileSync(path.join(customCache, 'online-cache', 's2', 'toc.json'), 'utf8'), '{"online":true}', '在线缓存应写入自定义缓存路径');
+    assert(!fs.existsSync(path.join(dataDir, 'offline-cache')), '不应写到数据根目录下的旧缓存目录');
+    const st = JSON.parse(fs.readFileSync(path.join(dataDir, 'state.json'), 'utf8'));
+    assert.strictEqual(st['novelReader.cachePath'], customCache, '本机缓存路径设置不被数据包覆盖');
+    fs.rmSync(tmp, { recursive: true, force: true });
+    console.log('applyBundleToDir(自定义缓存路径): 通过');
+  }
+
   console.log('数据包(导出/导入/合并)测试全部通过 ✔');
 })().catch((err) => {
   console.error(err);

@@ -106,8 +106,9 @@ function reportShelfFiles(dataDir) {
     let state;
     try { state = JSON.parse(fs.readFileSync(path.join(dataDir, 'state.json'), 'utf8')); } catch { return; }
     const shelf = Array.isArray(state['novelReader.shelf']) ? state['novelReader.shelf'] : [];
-    const lib = typeof state['novelReader.libraryPath'] === 'string' ? state['novelReader.libraryPath'] : '';
-    if (lib) { console.log('  书库目录: ' + lib); }
+    const cacheCfg = typeof state['novelReader.cachePath'] === 'string' ? state['novelReader.cachePath'].trim() : '';
+    const cacheRoot = cacheCfg || dataDir;
+    console.log('  缓存路径: ' + cacheRoot + (cacheCfg ? '' : ' (默认)') + ' · 自动书库: ' + path.join(cacheRoot, 'novel-books'));
     const missing = shelf.filter((b) => b && typeof b.filePath === 'string' && !b.filePath.startsWith('online://') && !fs.existsSync(b.filePath));
     if (missing.length === 0) {
         console.log('  书架里的本地文件均在磁盘上 ✓');

@@ -206,6 +206,38 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
             }
         }
 
+        // 10.6) 缓存路径跟随: 另一端改 cachePath → 浏览器端自动切换缓存目录, 上传落到新 <cachePath>/novel-books
+        {
+            const { FileMemento: SharedMemento } = require('@r-novel/host/sharedStore');
+            const customCache = path.join(DATA_DIR, 'custom-cache');
+            const external = new SharedMemento(path.join(DATA_DIR, 'state.json'), { watch: false });
+            try {
+                await external.update('novelReader.cachePath', customCache);
+                const targetDir = path.join(customCache, 'novel-books');
+                let ready = false;
+                for (let i = 0; i < 40; i++) {
+                    if (fs.existsSync(targetDir)) { ready = true; break; }
+                    await sleep(150);
+                }
+                assert(ready, '另一端改缓存路径后应自动创建新的自动书库目录: ' + targetDir);
+                const probe = await req('POST', '/api/upload?name=' + encodeURIComponent('缓存路径测试.txt'), {
+                    headers: { 'x-r-novel-token': token, 'content-type': 'application/octet-stream' },
+                    body: Buffer.from('第1章 测试\n正文内容', 'utf8'),
+                });
+                const probeJson = JSON.parse(probe.body.toString());
+                assert(probeJson.ok && probeJson.path, '上传应成功: ' + probe.body.toString());
+                assert.strictEqual(
+                    path.resolve(probeJson.path).toLowerCase(),
+                    path.resolve(targetDir, '缓存路径测试.txt').toLowerCase(),
+                    '上传应落到新缓存路径的 novel-books: ' + probeJson.path,
+                );
+                try { fs.unlinkSync(probeJson.path); } catch { /* ignore */ }
+                await external.update('novelReader.cachePath', '');
+            } finally {
+                external.close();
+            }
+        }
+
         // 11) 单实例: 再启动一次 --no-open 应识别到已有实例并直接退出(不会占新端口)
         const second = spawn(process.execPath, [path.join(APP, 'dist', 'cli.js'), '--no-open', '--port', String(PORT)], {
             env: { ...process.env, R_NOVEL_DATA_DIR: DATA_DIR, R_NOVEL_NO_OPEN: '1' },
