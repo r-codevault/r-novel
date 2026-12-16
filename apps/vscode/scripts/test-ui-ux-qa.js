@@ -350,6 +350,33 @@ check('目录卷卡片整行单列，展开只动高度，章名不带外框', f
     assert.strictEqual(curBg.length, 0, '当前章不应铺底色: ' + JSON.stringify(curBg));
 });
 
+// A10c. 目录已读/未读视觉层级（当前章保留强调色；未读=正文色；已读=弱化色+对勾）
+check('目录已读/未读状态层级与交互反馈', function () {
+    assert(/var\(--fg\)/.test(baseValue('.cat-item .cat-name', 'color') || ''),
+        '未读章名应使用正文色 var(--fg), 实际 ' + baseValue('.cat-item .cat-name', 'color'));
+    assert(/var\(--cat-dim\)/.test(baseValue('.cat-item.read:not(.cur) .cat-name', 'color') || ''),
+        '已读章名应弱化为 var(--cat-dim), 实际 ' + baseValue('.cat-item.read:not(.cur) .cat-name', 'color'));
+    assert(/var\(--accent\)/.test(baseValue('.cat-item.cur .cat-name', 'color') || ''),
+        '当前章应保留强调色 var(--accent), 实际 ' + baseValue('.cat-item.cur .cat-name', 'color'));
+    const focusRing = rules.some(function (r) {
+        return r.selectors.some(function (s) { return s === '.cat-item:focus-visible'; })
+            && r.decls.some(function (d) {
+                return d.prop === 'outline' && /var\(--(sp-)?accent\)/.test(d.value);
+            });
+    });
+    assert(focusRing, '目录条目应有键盘焦点环(var(--accent)/var(--sp-accent))');
+    assert(lastValue('.cat-item', 'transition') !== null, '目录条目应声明状态切换过渡');
+    assert(lastValue('.cat-item .cat-check', 'transition') !== null, '已读对勾应有显隐过渡');
+    const curAnim = rules.filter(function (r) {
+        return r.selectors.some(function (s) { return /\.cat-item\.cur \.cat-name$/.test(s); });
+    }).some(function (r) {
+        return r.decls.some(function (d) { return d.prop === 'animation' && /catCurIn/.test(d.value); });
+    });
+    assert(curAnim, '当前章切换应有轻微淡入动效(catCurIn)');
+    assert(/prefers-reduced-motion/.test(stripComments(fs.readFileSync(CSS_SRC, 'utf8'))),
+        '动效应尊重 prefers-reduced-motion');
+});
+
 // A11. 书源子菜单必须脱离文档流，不能挤压工具条
 check('书源下拉菜单为锚定浮层且不被面板裁剪', function () {
     assert.strictEqual(lastValue('.src-tools', 'position'), 'relative',

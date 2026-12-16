@@ -1593,10 +1593,14 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
         });
     }
 
-    /** 异步取一次每章标记并推给 webview(本地书跳过) */
+    /**
+     * 异步取一次每章标记并推给 webview。
+     * 本地书也有「已读」状态(来自书架的 readChapters / chapterRatios), 只是没有在线缓存标记,
+     * 所以不能按 !online 跳过 —— 否则本地 txt 的目录永远分不出已读/未读。
+     */
     private _postChapterMarks(): void {
         const provider = ReaderPanel.chapterMarks;
-        if (!provider || !this._novel.online) { return; }
+        if (!provider) { return; }
         const novel = this._novel;
         void provider(novel)
             .then((marks) => {
@@ -1605,6 +1609,11 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
                 this.postChapterMarks(marks, novel.filePath);
             })
             .catch(() => { /* 读盘失败不影响阅读 */ });
+    }
+
+    /** 切章后已读集合变化: 重新取一次标记推给界面(目录的已读/进度实时更新) */
+    public refreshChapterMarks(): void {
+        this._postChapterMarks();
     }
 
     /** 某章的恢复位置: 优先本会话记忆, 其次书架 chapterRatios(跨会话), 都没有则回顶部 */
@@ -1683,6 +1692,11 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
         };
         this._openSettingsOnLoad = false;
         this._panel.webview.postMessage({ type: 'init', payload });
+        // 首屏 init 已经送出当前章正文: 同样记为「已读」(否则刚打开一本书时当前章不算已读,
+        // 目录里已读进度/对勾要等切章后才补上)。正文尚未取到的在线书由 _postChapter 负责记。
+        if (this._novel.chapters[this._chapterIndex]?.content) {
+            ReaderPanel.onChapterShown?.(this._novel.filePath, this._chapterIndex);
+        }
         // 目录的「已缓存 / 已读」标记要读盘, 异步补一帧(不阻塞首屏)
         this._postChapterMarks();
         // 在线书首章若尚未取到正文(预取失败), 打开后立刻走一次懒加载/错误提示

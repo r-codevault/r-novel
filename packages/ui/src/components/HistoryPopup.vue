@@ -143,8 +143,19 @@ function tabCount(kind: 'local' | 'online'): number {
   return state.history[kind] ? state.history[kind].length : 0;
 }
 
+type ReadState = 'unread' | 'reading' | 'done';
+
+function progressState(e: HistoryItemView): ReadState {
+  if (e.chapterIndex < 0) { return 'unread'; }
+  if (e.totalChapters > 0 && e.chapterIndex >= e.totalChapters - 1) { return 'done'; }
+  return 'reading';
+}
+
 function progress(e: HistoryItemView): string {
   if (e.chapterIndex < 0) { return '未开始'; }
+  if (e.totalChapters > 0 && e.chapterIndex >= e.totalChapters - 1) {
+    return '已读完 · 共 ' + e.totalChapters + ' 章';
+  }
   return '读至 第 ' + (e.chapterIndex + 1) + ' 章'
     + (e.totalChapters ? ' / 共 ' + e.totalChapters + ' 章' : '');
 }
@@ -217,7 +228,7 @@ function openBook(e: HistoryItemView): void {
         <span class="bk-tag">{{ e.kind === 'online' ? '在线' : '本地' }}</span>
         <button type="button" class="hist-row-main" :title="e.title" @click="openBook(e)">
           <span class="hist-title">{{ e.title }}</span>
-          <span class="hist-meta">{{ progress(e) }}{{ e.author ? ' · ' + e.author : '' }}</span>
+          <span class="hist-meta"><span class="rd-status" :class="'is-' + progressState(e)" data-hist-progress>{{ progress(e) }}</span>{{ e.author ? ' · ' + e.author : '' }}</span>
         </button>
         <span class="hist-time">{{ timeText(e.lastReadAt) }}</span>
         <!-- 单条删除: 与书架行同款悬停描边小按钮; 管理模式走批量勾选, 故隐藏 -->

@@ -62,6 +62,25 @@ const noneCount = computed(function () {
   return Math.max(0, totalChapters.value - offlineCount.value - cacheOnlyCount.value);
 });
 
+// 阅读状态统计(只统计真正的章节, 不含卷/篇标题行)
+const chapterItems = computed(function () {
+  return state.chapters.filter(function (c) { return !isVolumeTitle(c.title); });
+});
+const chapterTotal = computed(function () { return chapterItems.value.length; });
+const readCount = computed(function () {
+  let n = 0;
+  for (const c of chapterItems.value) { if (readSet.value.has(c.index)) { n += 1; } }
+  return n;
+});
+const unreadCount = computed(function () { return Math.max(0, chapterTotal.value - readCount.value); });
+const readPercent = computed(function () {
+  return chapterTotal.value > 0 ? Math.round((readCount.value / chapterTotal.value) * 100) : 0;
+});
+/** 只看未读(当前章始终保留, 方便确认自己在哪) */
+const onlyUnread = ref(false);
+function toggleOnlyUnread(): void { onlyUnread.value = !onlyUnread.value; }
+watch(function () { return state.novel && state.novel.filePath; }, function () { onlyUnread.value = false; });
+
 const filterKey = computed(function () { return state.catFilter || 'all'; });
 
 /**
@@ -118,7 +137,13 @@ const groups = computed<DisplayGroup[]>(function () {
             read: isReadChapter(c.index),
           };
         })
-        .filter(function (it) { return inFilter(it.index); });
+        .filter(function (it) {
+          if (!inFilter(it.index)) { return false; }
+          if (!onlyUnread.value) { return true; }
+          // 只看未读: 当前章即使已读也保留, 避免目录里找不到"我在哪"
+          const cur = state.chapter && state.chapter.index === it.index;
+          return !it.read || cur;
+        });
       return {
         id: g.id,
         name: g.name,
@@ -140,9 +165,26 @@ const subText = computed(function () {
   if (f === 'offline') { return '已下载 ' + offlineCount.value + ' 章'; }
   if (f === 'cache') { return '仅缓存 ' + cacheOnlyCount.value + ' 章'; }
   if (f === 'none') { return '需联网 ' + noneCount.value + ' 章'; }
-  const n = state.chapters.filter(function (c) { return !isVolumeTitle(c.title); }).length;
+  if (onlyUnread.value) { return '未读 ' + unreadCount.value + ' 章'; }
+  const n = chapterTotal.value;
   return n > 0 ? '共 ' + n + ' 章' : '';
 });
+
+/** 章节状态: 当前阅读 > 未读 > 已读(视觉层级与主流阅读产品一致: 未读是待读内容, 已读退到背景) */
+function itemState(c: DisplayItem): 'current' | 'read' | 'unread' {
+  if (state.chapter && state.chapter.index === c.index) { return 'current'; }
+  return c.read ? 'read' : 'unread';
+}
+
+function itemTitle(c: DisplayItem): string {
+  const st = itemState(c) === 'current' ? '当前阅读' : itemState(c) === 'read' ? '已读' : '未读';
+  const mark = c.mark === 'offline' ? ' · 已下载（断网可读）' : c.mark === 'cache' ? ' · 已缓存（断网可读）' : '';
+  return c.title + ' · ' + st + mark;
+}
+
+function itemAria(c: DisplayItem): string {
+  return itemTitle(c);
+}
 
 const posText = computed(function () {
   if (!state.chapter || state.chapters.length === 0) { return ''; }
@@ -408,11 +450,17 @@ watch(function () { return state.catalogOpen; }, function (open) {
     <div class="cat-head">
       <h2 class="cat-title" id="catalogPanelTitle" tabindex="-1">目录</h2>
       <span class="cat-sub">{{ subText }}</span>
+      <span v-if="chapterTotal > 0" class="cat-progress" :title="'已读 ' + readCount + ' / ' + chapterTotal + ' 章'">
+        <span class="cat-progress-track" aria-hidden="true"><i :style="{ width: readPercent + '%' }"></i></span>
+        <span class="cat-progress-text" data-cat-read-count>已读 {{ readCount }} / {{ chapterTotal }}</span>
+      </span>
       <span class="spacer"></span>
       <button v-if="isOnline" class="cat-btn" data-cat-dl :class="{ on: state.dlRowOpen }"
         title="下载整本或指定区间，断网也能读" @click="toggleDlRow">下载</button>
       <!-- 宽屏常显的次级动作；窄屏(≤576px)由 CSS 隐藏，收进「更多」 -->
       <span class="cat-tools-secondary">
+        <button class="cat-btn" data-cat-only-unread :class="{ on: onlyUnread }" :aria-pressed="onlyUnread ? 'true' : 'false'"
+          title="只看未读章节（当前章始终显示）" @click="toggleOnlyUnread">只看未读</button>
         <button class="cat-btn" :class="{ on: state.catReverse }" @click="state.catReverse = !state.catReverse">
           {{ state.catReverse ? '正序' : '倒序' }}
         </button>
@@ -428,6 +476,8 @@ watch(function () { return state.catalogOpen; }, function (open) {
     </div>
     <!-- 窄屏「更多」展开的菜单: 渲染同一组按钮, 不复制逻辑 -->
     <div v-if="catMoreOpen" id="catMoreMenu" class="cat-more-menu">
+      <button class="cat-btn" data-cat-only-unread :class="{ on: onlyUnread }" :aria-pressed="onlyUnread ? 'true' : 'false'"
+        title="只看未读章节（当前章始终显示）" @click="toggleOnlyUnread">只看未读</button>
       <button class="cat-btn" :class="{ on: state.catReverse }" @click="state.catReverse = !state.catReverse">
         {{ state.catReverse ? '正序' : '倒序' }}
       </button>
@@ -487,14 +537,20 @@ watch(function () { return state.catalogOpen; }, function (open) {
               <!-- 卷/篇标题行不再作为目录条目(它是分组头, 不是一章);
                    其卷首引子内容仍保留在章节流里, 从组内第一章「上一章」可达 -->
               <button v-for="c in g.items" :key="c.index" type="button" class="cat-item" :data-i="c.index"
-                :class="{ cur: state.chapter && state.chapter.index === c.index, read: c.read }"
-                :aria-current="state.chapter && state.chapter.index === c.index ? 'true' : undefined"
-                :title="c.title + (c.mark === 'offline' ? ' · 已下载（断网可读）' : c.mark === 'cache' ? ' · 已缓存（断网可读）' : '')"
+                :data-state="itemState(c)" :data-read="c.read ? '1' : '0'"
+                :class="{ cur: itemState(c) === 'current', read: c.read, unread: !c.read }"
+                :aria-current="itemState(c) === 'current' ? 'true' : undefined"
+                :aria-label="itemAria(c)" :title="itemTitle(c)"
                 @click="onItemClick(c)">
                 <span v-if="c.no" class="cat-no">{{ c.no }}</span>
                 <span class="cat-name">{{ c.name }}</span>
-                <span v-if="c.mark" class="cat-dot" :class="'is-' + c.mark" :data-cat-mark="c.mark"
-                  :title="c.mark === 'offline' ? '已下载' : '已缓存（临时）'"></span>
+                <span class="cat-state">
+                  <svg v-if="c.read && itemState(c) !== 'current'" class="cat-check" viewBox="0 0 16 16" fill="none"
+                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                    aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7.1" /></svg>
+                  <span v-if="c.mark" class="cat-dot" :class="'is-' + c.mark" :data-cat-mark="c.mark"
+                    :title="c.mark === 'offline' ? '已下载' : '已缓存（临时）'"></span>
+                </span>
               </button>
             </div>
           </div>
@@ -502,7 +558,14 @@ watch(function () { return state.catalogOpen; }, function (open) {
       </template>
     </div>
     <div class="cat-foot">
-      <span>{{ posText }}</span>
+      <span class="cat-pos">{{ posText }}</span>
+      <div class="cat-legend" aria-label="章节状态图例">
+        <span class="cat-legend-item is-cur">当前</span>
+        <span class="cat-legend-item is-read"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3.2 8.4l3.1 3.1 6.5-7.1" /></svg>已读</span>
+        <span class="cat-legend-item is-unread">未读</span>
+      </div>
       <!-- 筛选项同时充当圆点图例: 实心=已下载(永久), 空心=仅缓存(临时) -->
       <div v-if="isOnline && chips.length > 1" class="cat-filter" data-cat-filter>
         <button v-for="c in chips" :key="c.key" class="cat-chip" :class="{ on: filterKey === c.key }"

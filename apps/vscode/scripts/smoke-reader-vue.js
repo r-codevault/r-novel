@@ -974,6 +974,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(tag && tag.textContent.includes('测试站'), '在线书应直接显示书源名(便于区分来源)');
   assert(tag.getAttribute('title') === '来源：测试站', '徽标 title 应带来源说明');
 
+  // 阅读状态统一: 未开始(空心点) / 阅读中(强调色点) / 已读完(成功色点)
+  sendMsg({ type: 'shelf', items: [
+    { filePath: 'A:/u.txt', title: '未读之书', author: '', chapterIndex: -1, totalChapters: 5, current: false },
+    { filePath: 'A:/r.txt', title: '在读之书', author: '', chapterIndex: 1, totalChapters: 5, current: false },
+    { filePath: 'A:/d.txt', title: '读完之书', author: '', chapterIndex: 4, totalChapters: 5, current: false },
+  ] });
+  await sleep(30);
+  const progressEls = Array.from(document.querySelectorAll('#shelfPopup [data-bk-progress]'));
+  assert(progressEls.length === 3, '书架 3 本书都应带阅读状态');
+  assert(progressEls[0].classList.contains('is-unread') && progressEls[0].textContent.includes('未开始'),
+    '未开始的书应标 is-unread');
+  assert(progressEls[1].classList.contains('is-reading') && progressEls[1].textContent.includes('读至 第 2 章'),
+    '在读的书应标 is-reading');
+  assert(progressEls[2].classList.contains('is-done') && progressEls[2].textContent.includes('已读完'),
+    '读到末章的书应标 is-done(已读完)');
+
   // 书架管理: 「管理」-> 点行勾选 -> 全选 -> 移除所选
   {
     sendMsg({ type: 'shelf', items: [
@@ -1065,6 +1081,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(posted.some((m) => m.type === 'requestHistory'), '打开历史弹窗应请求历史数据');
   assert(document.querySelectorAll('#historyPopup .hist-row').length === 2, '本地 Tab 应显示 2 条');
   assert(document.querySelector('#historyPopup .hist-row .bk-tag').textContent.includes('本地'), '本地记录应显示「本地」标签');
+  const histStatus = document.querySelector('#historyPopup .hist-row [data-hist-progress]');
+  assert(histStatus && histStatus.classList.contains('is-reading') && histStatus.textContent.includes('读至 第 3 章'),
+    '历史记录应复用统一阅读状态样式');
   document.querySelector('#historyPopup [data-hist-tab="online"]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(20);
   assert(document.querySelectorAll('#historyPopup .hist-row').length === 1, '在线 Tab 应显示 1 条');
@@ -3223,6 +3242,34 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       '跳读没经过的章不应标为已读(不能按"最大章号"推断)');
     assert(!document.querySelector('#catalogPanel .cat-item[data-i="3"]').classList.contains('read'),
       '未读章不应标为已读');
+
+    // 状态层级: 当前章(data-state=current) > 未读 > 已读; 已读带对勾, 不只靠颜色
+    assert.strictEqual(document.querySelector('#catalogPanel .cat-item[data-i="0"]').getAttribute('data-state'), 'current',
+      '当前章应标 data-state=current');
+    assert.strictEqual(document.querySelector('#catalogPanel .cat-item[data-i="3"]').getAttribute('data-state'), 'unread',
+      '没读过的章应标 data-state=unread');
+    assert.strictEqual(document.querySelector('#catalogPanel .cat-item[data-i="4"]').getAttribute('data-state'), 'read',
+      '有位置记忆的章应标 data-state=read');
+    assert(document.querySelector('#catalogPanel .cat-item[data-i="4"] .cat-check'), '已读章应显示对勾标记');
+    assert(!document.querySelector('#catalogPanel .cat-item[data-i="3"] .cat-check'), '未读章不应显示对勾');
+    assert(document.querySelector('#catalogPanel [data-cat-read-count]').textContent.includes('已读 1 / 5'),
+      '目录头部应显示已读进度, 实际 ' + document.querySelector('#catalogPanel [data-cat-read-count]').textContent);
+    assert(document.querySelector('#catalogPanel .cat-legend'), '目录底部应有状态图例');
+
+    // 只看未读: 隐藏已读章, 但保留当前章(避免找不到"我在哪")
+    const onlyUnreadBtn = document.querySelector('#catalogPanel [data-cat-only-unread]');
+    assert(onlyUnreadBtn, '应有「只看未读」开关');
+    onlyUnreadBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(30);
+    assert(document.querySelectorAll('#catalogPanel .cat-item').length === 4,
+      '只看未读时应显示 4 章(当前章+3 未读), 实际 ' + document.querySelectorAll('#catalogPanel .cat-item').length);
+    assert(!document.querySelector('#catalogPanel .cat-item[data-i="4"]'), '已读的第 5 章应被隐藏');
+    assert(document.querySelector('#catalogPanel .cat-item[data-i="0"]'), '当前章即使已读也应保留');
+    assert(document.querySelector('#catalogPanel .cat-sub').textContent.includes('未读 4 章'),
+      '只看未读时副标题应显示未读数量');
+    onlyUnreadBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(30);
+    assert(document.querySelectorAll('#catalogPanel .cat-item').length === 5, '再点一次应恢复显示全部章节');
 
     // 底部筛选/图例: 全部 5 / 已下载 2 / 仅缓存 2 / 需联网 1
     const chip = (k) => document.querySelector('#catalogPanel [data-cat-chip="' + k + '"]');

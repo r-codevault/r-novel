@@ -1,84 +1,378 @@
-# r-novel
+# r-novel · 小说阅读器
 
-小说阅读器 monorepo：**VS Code 插件** + **浏览器版（本地服务）** + 平台无关公共包。
+<p>
+  <img src="apps/browser/public/icon.png" width="84" align="right" alt="r-novel 图标" />
+  <strong>本地优先的跨端小说阅读器</strong>：一套核心逻辑、一套 Vue 界面，同时运行在 <strong>VS Code 插件</strong> 与 <strong>浏览器版本地服务</strong> 中。<br />
+  导入本地 <code>.txt</code> 自动解析分章，支持书源搜索 / 在线阅读 / 离线下载 / 笔记 / 历史记录 / 多主题，同一台电脑上两端自动共享同一份数据。
+</p>
 
-同一套界面（Vue 3）与宿主逻辑，跑在两个壳里：
+<br clear="right" />
 
-| 应用 | 说明 | 入口 |
+`VS Code 1.85+` · `Node.js 18+` · `Windows / macOS / Linux` · `MIT License`
+
+![阅读界面（米白主题）](docs/images/reader-light.png)
+
+---
+
+## 目录
+
+- [项目简介](#项目简介)
+- [应用展示](#应用展示)
+- [核心功能](#核心功能)
+- [使用场景](#使用场景)
+- [运行方式](#运行方式)
+- [页面与功能说明](#页面与功能说明)
+- [数据与同步](#数据与同步)
+- [项目结构](#项目结构)
+- [开发与测试](#开发与测试)
+- [常见问题](#常见问题)
+- [仓库与许可](#仓库与许可)
+
+---
+
+## 项目简介
+
+**r-novel** 是一个以“本地阅读”为核心的小说阅读器 monorepo：
+
+- **本地优先**：默认只读取你选择的本地 `.txt` 文件；书源搜索是可选能力（需自行导入书源），所有请求由本机直接发出，不经过任何中转服务器，不上传任何用户数据。
+- **一套代码，两个形态**：
+  - [`apps/vscode`](apps/vscode/README.md)：VS Code 扩展「小说阅读器」，额外提供 VS Code 专属的「摸鱼模式」；
+  - [`apps/browser`](apps/browser/README.md)：本地 Node 服务 + 默认浏览器阅读，桌面图标一键启动，去掉 VS Code 专属功能。
+- **同机数据自动共享**：VS Code 插件与浏览器版默认读写同一份本地数据目录，书架、进度、书源、笔记、历史、设置、缓存实时互通。
+- **可扩展到更多端**：平台无关逻辑集中在 `packages/core`，宿主能力以接口注入；未来接入桌面端、移动端或小程序时可复用同一套解析、规则引擎与协议。
+
+---
+
+## 应用展示
+
+| 米白主题 · 沉浸阅读 | 黑夜主题 · 沉浸阅读 |
+| --- | --- |
+| ![阅读界面（米白）](docs/images/reader-light.png) | ![阅读界面（黑夜）](docs/images/reader-dark.png) |
+
+| 目录：当前 / 已读 / 未读状态 | 书架：未开始 / 在读 / 已读完 |
+| --- | --- |
+| ![目录面板](docs/images/catalog.png) | ![书架面板](docs/images/shelf.png) |
+
+![阅读设置：预设主题 / 地域 / 节气 / 节日主题与排版参数](docs/images/settings.png)
+
+---
+
+## 核心功能
+
+### 阅读体验
+
+- 正文纸面居中排版，支持字号、字体（系统 / 黑体 / 宋体 / 楷体）、行距、段距、页面宽度与界面字号独立调节
+- 七套预设主题（纯净白 / 米白 / 宣纸 / 羊皮纸 / 护眼绿 / 浅蓝 / 黑夜），另含**地域色彩、廿四节气、传统节日**三类派生主题
+- 章节内阅读位置记忆：切章、切书、重开窗口后自动回到上次阅读位置
+- 侧边章节箭头（常驻 / 悬浮 / 隐藏）、底部章节导航与状态栏、快捷键 `Alt+←` / `Alt+→` 翻章，`Ctrl + 滚轮` 调字号
+
+### 本地 TXT 导入与解析
+
+- 导入方式：书架「＋ 添加书籍」、拖拽 / 文件选择、VS Code 资源管理器右键、命令面板
+- 自动识别编码：UTF-8（含 BOM）、UTF-16LE/BE、GB18030（兼容中文站点常见的 GBK 文本）
+- 章节识别：`第X章/节/回/卷/部/篇`、`序章 / 楔子 / 引子 / 尾声 / 终章 / 后记 / 番外`、`Chapter N / Vol.N`
+- 健壮清洗：剔除正文中重复的章节标题、作者告示、目录页块，兼容源站章节编号错位
+- 导入后自动复制到 `<缓存路径>/novel-books` 自动书库（同名文件自动改名，不覆盖）
+
+### 书架与阅读进度
+
+- 打开过的书自动登记进书架，按最近阅读排序，多本书随意切换
+- 记录最后阅读章节、章内滚动比例、已读章节集合；`历史记录` 本地 / 在线分栏各保留最近 1000 本
+- 书架与历史使用统一的阅读状态：**未开始**（空心点）、**在读**（强调色点）、**已读完**（成功色点）
+- 支持多选管理、批量移除、按自动书库重新扫描；文件被移动 / 改名后重新选择文件可保留原进度
+
+### 目录与阅读状态
+
+目录按卷 / 篇自动分组、双列排布，默认只展开当前阅读章所在卷，并自动滚动到当前章。章节目录采用三层视觉层级：
+
+| 状态 | 视觉表现 | 说明 |
 | --- | --- | --- |
-| [`apps/vscode`](apps/vscode/README.md) | VS Code 扩展「小说阅读器」（含摸鱼模式） | `npm run package -w r-novel-reader` |
-| [`apps/browser`](apps/browser/README.md) | 浏览器版本地服务：桌面图标启动 → 默认浏览器阅读（本地 txt + 书源搜索） | `npm run start -w r-novel-browser` |
+| **当前阅读** | 强调色文字 + 加粗 | 保留高亮效果；切换章节时轻微淡入，目录自动滚动定位 |
+| **未读** | 正文主色文字 | 目录默认态，待读内容保持最高可读性 |
+| **已读** | 弱化色文字 + 右侧 ✓ | 不只靠颜色区分；悬浮 / 键盘聚焦时提亮回正文色，对勾点亮 |
+| **已下载 / 仅缓存** | 右侧实心 / 空心圆点 | 仅在线书显示，与已读对勾并列不冲突 |
 
-## 仓库结构
+- 头部显示**已读进度条**与 `已读 N / 总数`，底部提供 `当前 · 已读 · 未读` 状态图例
+- **只看未读** 开关：隐藏已读章节，但始终保留当前章，方便在长篇中快速定位
+- 已读状态**实时更新**：切章或打开新章后，宿主立即把该章记为已读并补推目录标记，上一章从“当前”平滑过渡为“已读”
+- 支持正序 / 倒序、按卷折叠展开、在线书按“已下载 / 仅缓存 / 需联网”筛选
 
-```
-r-novel/
-├── packages/
-│   ├── core/      @r-novel/core   平台无关核心逻辑（零 Node / VS Code / DOM 依赖）
-│   │              txt 解析 · 书源规则引擎(html/css/jsonPath/evalRule) · 主题色板 · 数据模型 · 消息协议 · 纯 JS 摘要
-│   ├── host/      @r-novel/host   Node 宿主编排层（以 VS Code 扩展 API 子集为契约，由各端注入）
-│   │              阅读会话(readerPanel) · 业务编排(extension) · 离线下载 · 缓存 · vm 沙箱 · 书源/设置/书架存储
-│   └── ui/        @r-novel/ui     阅读界面（Vue 3 组件 + 样式 + 通信桥），构建产物 dist-webview/reader.js + reader.css
-├── apps/
-│   ├── vscode/     r-novel-reader  VS Code 扩展壳（注入真 vscode API；esbuild 打包单文件 extension.js）
-│   └── browser/    r-novel-browser 浏览器版本地服务（HTTP + SSE + vscode API 适配器 + 桌面启动器）
-└── package.json   npm workspaces 根
-```
+### 书源与在线搜索
 
-依赖方向：`apps/*` → `packages/ui` / `packages/host` → `packages/core`。
+- 书源管理：从 URL / 剪贴板 / 本地 JSON 文件导入，启用停用、分组、批量管理、可用性检查、失效恢复
+- 多源并发搜索，结果按书源聚合；支持在线预览、加入书架、在线阅读、章节缓存
+- 规则引擎：HTML / CSS / JSONPath / 正则 / `@js` 脚本，覆盖搜索、目录、正文、URL 拼接与编码处理
+- 在线书支持整本或指定区间离线下载、断点续传、失败重试、限速控制与导出为本地 txt
 
-- **core 不 import** `node:*`、`vscode`、`vue`，也不碰 DOM（仅用 TextDecoder / fetch 等标准 API）——未来做 App / 小程序可直接复用。
-- **ui** 只通过 `acquireVsCodeApi()` + `window` 的 `message` 事件与宿主通信（协议见 `packages/core/src/protocol.ts`），换一个通信桥即可跑在新壳里（浏览器版就是用 `bridge.js` 把 postMessage 接到 HTTP/SSE）。
-- **host** 里的 `import { vscode } from './vscodeRef'` 是注入点：VS Code 版注入真 API，浏览器版注入本地服务适配器（`apps/browser/src/vscodeShim.ts`）。
+### 笔记与历史
 
-## 快速开始
+- 正文选中文字即可建笔记卡片，记录书籍、章节、段落与原文引用
+- 笔记按书 / 章分组，支持编辑、内联定位、跨书跳转、批量删除
+- 历史记录本地 / 在线分栏，显示阅读进度与最近阅读时间，点击即打开并续读
+
+### 数据共享与备份
+
+- **同机自动共享**：VS Code 插件与浏览器版读写同一份数据目录，任一端写入后另一端经文件监听自动刷新界面
+- **并发安全**：文件锁 + 三方合并，两端各改不同书 / 不同字段互不覆盖
+- **数据包导出 / 导入**：把书架、书源、笔记、历史、设置、离线 / 在线缓存打包为单个 JSON，用于备份、换机或跨设备迁移；导入按书 / 笔记 / 书源 / 历史去重合并，重复导入幂等
+- **缓存路径**：统一管理自动书库与离线 / 在线缓存；切换路径时明确询问是否迁移，失败自动回滚，旧文件保留
+
+### 摸鱼模式（仅 VS Code 插件）
+
+把当前小说伪装成编辑器里的“代码注释”文档，支持老板键一键关闭、语言切换、章节目录与书架跳转，适合工作间隙阅读。
+
+---
+
+## 使用场景
+
+| 场景 | 推荐形态 | 说明 |
+| --- | --- | --- |
+| 桌面沉浸阅读 | 浏览器版 | 双击桌面图标即开即读，独立窗口、大屏排版、主题丰富 |
+| 工作间隙 / VS Code 内阅读 | VS Code 插件 | 与编辑器同窗口，配合摸鱼模式伪装成代码文档 |
+| 两种形态交替使用 | 两者同时 | 同机自动共享进度、书架、笔记与书源，无需手动同步 |
+| 离线阅读 | 两者 | 本地 txt 随时可读；在线书可提前下载整本到离线缓存 |
+| 书源党 / 多源搜书 | 两者 | 导入自定义书源，多源并发搜索、在线书缓存与导出 |
+| 换机 / 备份 / 多设备迁移 | 数据包 | 导出的单个 JSON 包含全部阅读数据与缓存，在另一端导入合并 |
+
+---
+
+## 运行方式
+
+### 环境要求
+
+- Node.js **18+**（开发与浏览器版运行需要；VS Code 插件打包后运行不依赖外部 Node）
+- npm（使用 npm workspaces，npm 7+ 即可）
+- VS Code **1.85.0+**（仅安装插件时需要）
+- Windows / macOS / Linux；浏览器版桌面快捷方式目前面向 Windows
+
+### 安装与构建
 
 ```bash
-npm install        # 根目录安装（workspaces）
-npm run build      # 构建 core → host → ui → apps/vscode → apps/browser
-npm test           # 全部测试（含界面冒烟 + 浏览器版冒烟）
+# 1. 克隆仓库（两个远程仓库内容一致，任选其一）
+git clone https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel.git
+# 或
+git clone https://github.com/r-codevault/r-novel.git
+cd r-novel
+
+# 2. 安装依赖并构建全部包与应用
+npm install
+npm run build
+
+# 3. 运行全部测试（纯逻辑单测 + 界面冒烟 + 浏览器版冒烟）
+npm test
 ```
-
-### VS Code 插件
-
-```bash
-npm run package -w r-novel-reader          # → apps/vscode/r-novel-reader-<版本>.vsix
-code --install-extension apps/vscode/r-novel-reader-*.vsix
-```
-
-详见 [apps/vscode/README.md](apps/vscode/README.md)。
 
 ### 浏览器版
 
 ```bash
-npm run start -w r-novel-browser           # 启动本地服务并打开默认浏览器（127.0.0.1:17890）
-npm run shortcut -w r-novel-browser        # Windows: 在桌面创建「小说阅读器」快捷方式
+# 启动本地服务并自动打开默认浏览器（默认 http://127.0.0.1:17890）
+npm run start -w r-novel-browser
+
+# 常用参数
+node apps/browser/dist/cli.js --port 17890 --no-open   # 指定端口 / 不自动开浏览器
+
+# Windows：在桌面创建「小说阅读器」快捷方式
+npm run shortcut -w r-novel-browser
 ```
 
-详见 [apps/browser/README.md](apps/browser/README.md)。
+桌面图标使用方式：
 
-## 数据共享（VS Code 插件 ⇄ 浏览器版）
+1. 双击「小说阅读器」→ 若服务未运行则后台启动本地服务并打开默认浏览器；若已在运行则直接打开页面（单实例）
+2. 页面右下角「退出服务」可停止后台进程；关闭页面 30 分钟后服务也会自动退出
+3. 重新执行 `npm run build` 后再次双击图标，启动器会检测到旧构建并自动重启为新版本
 
-同一台电脑上两端默认读写**同一份本地数据目录** `C:/ProgramData/r-novel`（Windows 公共目录，所有 Windows 用户都能识别到同一位置；不可写时自动回退 `%APPDATA%\r-novel`，`R_NOVEL_DATA_DIR` 可覆盖）：书架与阅读进度、书源、笔记、历史、设置、离线 / 在线缓存全部共用；任一端写入后另一端经文件监听自动刷新（已打开的界面也会收到推送），不需要手动同步。
+更多说明（端口、token、数据目录、启动器原理）见 [apps/browser/README.md](apps/browser/README.md)。
 
-- **自动识别旧位置**：之前用 1.48.32 / 浏览器首版存在 `%APPDATA%\r-novel` 的数据，两端首次启动会自动按时间戳合并迁入公共目录（一次性标记 `legacy-shared-migrated.json`，旧目录原样保留）；旧 VS Code `globalState`/`globalStorage`（≤1.48.31）由插件 1.48.32+ 合并迁入并备份到 `backup-vscode-migration-<时间戳>/`
+### VS Code 插件
 
-- 并发写用文件锁 + 三方合并（书架 / 笔记 / 历史按条目取较新、设置按字段合并、书源按 id / 字段合并），两端各改不同书或不同字段不会互相覆盖
-- VS Code 插件首次启动（1.48.32+）会把旧 `globalState` / `globalStorage` 数据合并迁入共享目录：迁移前自动备份到 `backup-vscode-migration-<时间戳>/`，旧 `globalState` 保留不删
-- **缓存路径（主设置项，1.48.34+）**：书库目录不再单独配置。缓存路径默认 = 共享数据目录 `C:/ProgramData/r-novel`（可在「存储位置」里修改）：其下自动使用 `novel-books/` 作为自动书库（导入的本地 txt 都复制到这里），`offline-cache/`、`online-cache/` 也在其下；`state.json`、`book-sources.json` 固定在共享数据目录。切换缓存路径会询问是否把现有书籍与缓存复制迁移（失败回滚、旧文件保留；取消/仅切换/新旧路径互相包含等边界均有处理）；旧独立书库目录（legacy `libraryPath`）首次打开阅读面板时提示是否迁入自动书库
-- 数据包「导出 / 导入」（「存储位置」→「数据同步」）仍保留：用于备份、换机器或跨设备迁移；旧版 `sync-vscode` 脚本仅用于旧版插件（≤1.48.31）
+```bash
+# 打包 vsix
+npm run package -w r-novel-reader
+# 产物：apps/vscode/r-novel-reader-<版本>.vsix
 
-## 仓库与同步
+# 安装到 VS Code
+code --install-extension apps/vscode/r-novel-reader-*.vsix
+```
 
-代码同时托管在两处，内容保持一致：
+开发调试：用 VS Code 打开 `apps/vscode` 目录 → 按 `F5` 启动「扩展开发宿主」→ 在新窗口中打开小说文件或命令面板执行 `小说阅读器: 打开小说文件`。插件详细功能与命令见 [apps/vscode/README.md](apps/vscode/README.md)。
+
+---
+
+## 页面与功能说明
+
+### 整体布局
+
+- **左侧竖排菜单**：书架 / 书源 / 目录 / 笔记 / 状态栏 / 历史记录 / 阅读设置 / 存储位置（VS Code 插件另有「摸鱼模式」）；点击打开对应浮层，同一时刻只开一个，点面板外或「关闭」收起
+- **中间正文区**：纸面风格排版，左右两侧可显示上 / 下一章箭头
+- **底部状态栏**：显示书名、作者、总章数、当前章节、本章字数与章节进度（可在「状态栏」开关显示）
+
+### 左侧菜单功能
+
+| 菜单 | 功能说明 |
+| --- | --- |
+| **书架** | 查看全部书籍、阅读状态与进度；打开 / 添加本地 txt / 移除 / 批量管理 / 按自动书库刷新 |
+| **书源** | 书源管理、多源搜索、在线书预览、加入书架与在线阅读 |
+| **目录** | 分卷章节目录、阅读状态与进度、只看未读、正倒序、卷折叠、离线下载与筛选 |
+| **笔记** | 按书 / 章分组的笔记列表，支持定位、编辑、跳转与批量删除 |
+| **状态栏** | 开关底部状态栏显示 |
+| **历史记录** | 本地 / 在线阅读历史，点击续读，支持批量删除与清空 |
+| **阅读设置** | 主题、字体、字号、行距、段距、页面宽度、章节切换方式、界面字号等 |
+| **存储位置** | 缓存路径（自动书库 novel-books + 离线 / 在线缓存）、离线内容管理、数据同步（导出 / 导入数据包） |
+| **摸鱼模式**（仅 VS Code） | 把小说伪装成编辑器里的代码文档阅读，支持老板键与快捷操作 |
+
+### 目录状态与交互
+
+- **当前章**：强调色 + 加粗，目录打开时自动滚动到当前章
+- **已读**：弱化文字 + 对勾，悬浮 / 键盘聚焦时提亮；切章后实时更新
+- **未读**：正文主色文字，与已读形成清晰层级
+- **离线标记**：实心圆点 = 已下载（永久离线）；空心圆点 = 仅临时缓存；无圆点 = 需联网
+- **只看未读**：隐藏已读章节（保留当前章），适合长篇快速定位未读内容
+- **筛选**：在线书底部可按「全部 / 已下载 / 仅缓存 / 需联网」筛选
+- **下载**：在线书可指定起止章节或整本下载，支持暂停 / 继续 / 取消、显示进度与预计剩余时间，下载完成后可导出为 txt
+
+### 阅读快捷键
+
+| 操作 | 快捷键 |
+| --- | --- |
+| 上一章 / 下一章 | `Alt + ←` / `Alt + →`（可在设置中自定义） |
+| 调整字号 | `Ctrl + 滚轮`（或设置面板中的 +/- 按钮） |
+| 关闭浮层 | `Esc` |
+
+---
+
+## 数据与同步
+
+### 数据目录
+
+同一台电脑上两端默认共用同一份数据目录：
+
+- **Windows**：`C:\ProgramData\r-novel`（公共目录；不可写时自动回退 `%APPDATA%\r-novel`）
+- **macOS / Linux**：`~/.r-novel`
+- 可用环境变量 `R_NOVEL_DATA_DIR` 覆盖（用于临时目录 / 测试隔离）
+
+```text
+C:\ProgramData\r-novel\
+├── state.json             设置 / 书架 / 阅读进度 / 笔记 / 历史（含 novelReader.cachePath）
+├── book-sources.json      书源（两端共用）
+├── exports/               导出的 txt / 书源 / 数据包（浏览器版写完后自动触发下载）
+├── imports/               网页选择的临时上传（数据包导入用，不入书库）
+├── backup-<时间戳>/        数据导入 / 同步前的备份
+└── server.json            运行中浏览器服务的端口与 token（仅浏览器版）
+
+<缓存路径>\                默认 = 数据目录；可在「存储位置」修改
+├── novel-books/           自动书库（本地 txt 导入 / 上传都复制到这里）
+├── offline-cache/         离线下载缓存（两端共用）
+└── online-cache/          在线阅读临时缓存（两端共用）
+```
+
+### 自动共享机制
+
+- 两端通过 `FileMemento` 读写同一份 `state.json` / `book-sources.json`，并监听文件变化
+- 写入使用**目录锁 + 写前重读 + 三方合并 + 原子替换**：书架 / 笔记 / 历史按条目取较新、设置逐字段合并、书源按 id / 字段合并
+- 任一端写入后，另一端自动重读并推送界面刷新（书架 / 设置 / 历史 / 笔记 / 书源 / 离线索引）
+- 首次从旧版本升级时自动迁移并备份：旧 `%APPDATA%\r-novel` → 公共目录（`legacy-shared-migrated.json` 标记）；旧 VS Code `globalState` / `globalStorage` → 共享目录（`backup-vscode-migration-<时间戳>/`）
+
+### 缓存路径与自动书库
+
+- 「存储位置」→「缓存路径」是内容存储的主设置项，书库目录不再单独配置
+- 自动书库固定为 `<缓存路径>/novel-books`，离线 / 在线缓存也在缓存路径下
+- 切换缓存路径时弹窗确认：
+  - **迁移并切换**：复制现有本地书籍与离线 / 在线缓存到新目录，更新书架 / 笔记 / 历史路径，旧文件保留；任一步失败自动回滚且不改设置
+  - **仅切换不迁移**：旧书仍按原路径可读，旧缓存留在原目录
+  - **取消**：不做任何修改
+- 会校验空路径、相同路径、目标是文件、新旧路径互相包含等边界；有离线下载任务时拒绝切换
+
+### 数据包导出 / 导入
+
+- 入口：两端「存储位置」→「数据同步」→「导出数据包 / 导入数据包」；VS Code 也可用命令面板 `小说阅读器: 导出阅读数据（同步用）` / `导入阅读数据（同步用）`
+- 数据包包含：书架（含进度）、书源、笔记、历史、设置、离线与在线缓存（不含本地 txt 文件本体与机器相关的缓存路径设置）
+- 导入采用去重**合并**，不覆盖本端独有数据；重复导入幂等；改动前自动备份
+- 命令行：`npm run import-bundle -w r-novel-browser -- <数据包.json>`
+
+---
+
+## 项目结构
+
+```text
+r-novel/
+├── packages/
+│   ├── core/      @r-novel/core    平台无关核心逻辑（零 Node / VS Code / DOM 依赖）
+│   │              txt 解析 · 书源规则引擎(html/css/jsonPath/evalRule) · 主题色板 · 数据模型 · 消息协议 · 纯 JS 摘要
+│   ├── host/      @r-novel/host    Node 宿主编排层（以 VS Code 扩展 API 子集为契约，由各端注入）
+│   │              阅读会话(readerPanel) · 业务编排(extension) · 离线下载 · 缓存 · vm 沙箱 · 数据包 · 共享存储
+│   └── ui/        @r-novel/ui      阅读界面（Vue 3 组件 + 样式 + 通信桥），构建产物 dist-webview/
+├── apps/
+│   ├── vscode/     r-novel-reader  VS Code 扩展壳（注入真实 vscode API；esbuild 打包单文件 extension.js）
+│   └── browser/    r-novel-browser 浏览器版本地服务（HTTP + SSE + vscode API 适配器 + 桌面启动器）
+├── docs/images/    应用展示截图
+└── package.json    npm workspaces 根
+```
+
+依赖方向：`apps/*` → `packages/ui` / `packages/host` → `packages/core`。
+
+- **core** 不 import `node:*`、`vscode`、`vue`，也不碰 DOM（仅使用 `TextDecoder` / `fetch` 等标准 API）
+- **ui** 只通过 `acquireVsCodeApi()` + `window` 的 `message` 事件与宿主通信（协议见 `packages/core/src/protocol.ts`）；浏览器版用 `apps/browser/public/bridge.js` 把消息接到 HTTP / SSE
+- **host** 通过 `vscodeRef` 注入平台 API：VS Code 版注入真实 API，浏览器版注入本地服务适配器（`apps/browser/src/vscodeShim.ts`）
+
+---
+
+## 开发与测试
+
+### 常用脚本
+
+| 命令 | 说明 |
+| --- | --- |
+| `npm run build` | 依次构建 core → host → ui → apps/vscode → apps/browser |
+| `npm run build:core` / `build:host` / `build:ui` | 单独构建某个包 |
+| `npm run build:browser` / `build:vscode` | 单独构建某个应用 |
+| `npm test` | 全量构建 + 全部测试（纯逻辑单测、界面冒烟、UI 契约测试、浏览器版冒烟） |
+| `npm run package -w r-novel-reader` | 打包 VS Code 插件 vsix |
+| `npm run shortcut -w r-novel-browser` | Windows：创建桌面快捷方式 |
+| `npm run sync-vscode -w r-novel-browser -- --dry-run` | 旧版 VS Code 插件（≤1.48.31）数据一次性迁移演练 |
+| `npm run import-bundle -w r-novel-browser -- <file>` | 命令行导入数据包 |
+
+### 测试覆盖
+
+- **纯逻辑单测**：书架 / 历史 / 笔记 / 解析 / 编码 / 书源存储 / 规则引擎（HTML、CSS、JSONPath、@js）/ HTTP 客户端 / 在线书 / 离线下载 / 导出 txt / 缓存路径 / 数据包 / 共享存储并发合并 / 主题色板等
+- **界面契约测试**：CSS 静态扫描、主题对比度复算、目录与面板 DOM 行为、几何令牌
+- **界面冒烟测试**：阅读面板 Vue 全链路（目录状态、离线下载、笔记、书源、设置、存储、无障碍）
+- **浏览器版冒烟测试**：HTTP 模拟页面走通 ready → init → 上传 → 打开 → 阅读 → 切章 → 设置落盘 → 跨端实时同步 → 缓存路径跟随 → 单实例 → 退出
+
+### 扩展更多端
+
+平台无关逻辑已收敛到 `packages/core`，宿主契约集中在 `packages/host` 与消息协议中。接入新端（桌面端 / App / 小程序）时，只需实现对应的 `Transport`（消息通道）、`Memento`（存储）、`FileSystemLike`（文件）、`HttpClientLike`（网络）与 `JsSandbox`（@js 规则执行）适配层，即可复用核心逻辑与界面。
+
+---
+
+## 常见问题
+
+**Q：我的数据存在哪里？会丢吗？**
+A：默认在 `C:\ProgramData\r-novel`（Windows）或 `~/.r-novel`（macOS/Linux）。升级 / 迁移前会自动生成 `backup-<时间戳>/` 备份；也可随时用「存储位置」→「数据同步」→「导出数据包」做完整备份。
+
+**Q：VS Code 插件和浏览器版怎么同步？**
+A：同一台电脑上默认已经共用同一份数据目录，不需要任何手动操作；任一端修改后另一端自动刷新。跨设备请用数据包导出 / 导入。
+
+**Q：浏览器版怎么退出后台服务？**
+A：页面右下角「退出服务」；或关闭页面 30 分钟后自动退出；也可在任务管理器结束对应的 `node` 进程。
+
+**Q：切换缓存路径后旧书还能读吗？**
+A：选择「迁移并切换」会把书籍与缓存复制到新目录并更新引用；选择「仅切换不迁移」则旧书继续按原绝对路径可读，新导入的书进入新书库。
+
+**Q：书源搜不到内容？**
+A：先确认书源已启用且可用（书源面板 → 检查可用性）；部分站点有访问频率限制或需要代理，可在书源面板查看失败原因并重试。
+
+**Q：导入的 txt 乱码怎么办？**
+A：解析器会自动识别 UTF-8 / UTF-16 / GB18030；若仍乱码，请确认文件不是加密格式或二进制文件。
+
+---
+
+## 仓库与许可
 
 | 仓库 | 地址 | 角色 |
 | --- | --- | --- |
-| Gitee | https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel | 主仓（`origin` 的拉取地址） |
+| Gitee | https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel | 主仓（`origin` 拉取地址） |
 | GitHub | https://github.com/r-codevault/r-novel | 同步镜像 |
 
-`origin` 配置了两个 pushurl，`git push origin master` 一次推送两边。
+本地 `origin` 配置了两个推送地址，`git push origin master` 可一次推送两边；`npm run package` 已固化 Gitee 相对链接所需的 `--baseContentUrl` / `--baseImagesUrl` 参数。
 
-## 许可
-
-MIT（见 [LICENSE](LICENSE)）
+本项目基于 [MIT License](LICENSE) 开源。

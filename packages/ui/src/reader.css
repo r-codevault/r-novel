@@ -166,7 +166,9 @@
   /* 窄屏: 章节退回单列 */
   @media (max-width: 720px) { .cat-items { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: reduce) {
-    .cat-group-head, .cat-group-toggle, .cat-group-toggle svg, .cat-group-body { transition: none; }
+    .cat-group-head, .cat-group-toggle, .cat-group-toggle svg, .cat-group-body,
+    .cat-item, .cat-item .cat-no, .cat-item .cat-name, .cat-item .cat-check, .cat-progress-track i { transition: none; }
+    .cat-item.cur .cat-no, .cat-item.cur .cat-name { animation: none; }
   }
   .cat-item {
     display: flex; align-items: center; gap: 7px;
@@ -177,25 +179,68 @@
     border: 1px solid transparent;
     appearance: none; -webkit-appearance: none;
     white-space: nowrap; overflow: hidden;
+    transition: background-color .16s ease;
   }
   /* 悬浮: 铺一层淡色底(--sp-hover 随主题走), 不描边 —— 描边只表示"当前章" */
   .cat-item:hover { background: var(--sp-hover); }
-  /* 条目字号跟随面板字号 --ui-font(界面字号 12–20 可调), 与 --font-size 无关 */
-  .cat-item .cat-no { font-size: var(--ui-font); color: var(--cat-dim); flex: none; }
-  .cat-item .cat-name { font-size: var(--ui-font); color: var(--cat-dim); overflow: hidden; text-overflow: ellipsis; }
-  /* 已读: 提亮回正文色, 扫一眼就知道自己读到哪(必须写在 .cur 之前, 否则会盖掉当前章的高亮) */
-  .cat-item.read .cat-no { color: var(--fg-muted); }
-  .cat-item.read .cat-name { color: var(--fg); }
-  /* 当前章: 只留强调色文字 + 加重字重, 不再描边(1.48.25 按要求去掉外框) */
+  /* 条目字号跟随面板字号 --ui-font(界面字号 12–20 可调), 与 --font-size 无关。
+     状态层级: 当前章(强调色+加粗) > 未读(正文色, 待读内容) > 已读(弱化色+对勾, 退到背景)。 */
+  .cat-item .cat-no { font-size: var(--ui-font); color: var(--fg-muted); flex: none; transition: color .18s ease; }
+  .cat-item .cat-name { font-size: var(--ui-font); color: var(--fg); overflow: hidden; text-overflow: ellipsis; min-width: 0; transition: color .18s ease; }
+  .cat-item .cat-state { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .cat-item .cat-check {
+    width: 13px; height: 13px; flex: none; color: var(--fg-muted);
+    opacity: 0; transform: scale(.82);
+    transition: opacity .18s ease, transform .18s ease, color .18s ease;
+  }
+  /* 已读: 文字退到次要色 + 右侧对勾(不只靠颜色区分状态) */
+  .cat-item.read:not(.cur) .cat-no { color: var(--cat-dim); }
+  .cat-item.read:not(.cur) .cat-name { color: var(--cat-dim); }
+  .cat-item.read:not(.cur) .cat-check { opacity: .72; transform: scale(1); }
+  /* 悬浮/键盘聚焦已读章: 提亮回正文色, 对勾点亮强调色, 给"可重读"的反馈 */
+  .cat-item.read:not(.cur):hover .cat-no,
+  .cat-item.read:not(.cur):focus-visible .cat-no { color: var(--fg-muted); }
+  .cat-item.read:not(.cur):hover .cat-name,
+  .cat-item.read:not(.cur):focus-visible .cat-name { color: var(--fg); }
+  .cat-item.read:not(.cur):hover .cat-check,
+  .cat-item.read:not(.cur):focus-visible .cat-check { opacity: 1; color: var(--accent); }
+  /* 当前章: 保留强调色 + 加重字重(不描边不铺底); 切换时轻微淡入, 视线跟得上 */
   .cat-item.cur .cat-no { color: var(--accent); opacity: 1; font-weight: 600; }
   .cat-item.cur .cat-name { color: var(--accent); font-weight: 600; }
+  .cat-item.cur .cat-no, .cat-item.cur .cat-name { animation: catCurIn .28s ease-out; }
+  @keyframes catCurIn { from { opacity: .5; } to { opacity: 1; } }
   .cat-foot {
     flex: none;
     display: flex; align-items: center; gap: 10px;
     padding: 9px 16px;
     border-top: 1px solid var(--chrome-border);
   }
-  .cat-foot .cat-pos { margin-left: auto; font-size: var(--ui-font-sub); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+  .cat-foot .cat-pos { font-size: var(--ui-font-sub); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+  /* 已读进度: 细进度条 + 数字, 让"读到哪 / 还剩多少"一眼可见 */
+  .cat-progress { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+  .cat-progress-track {
+    width: 72px; height: 4px; border-radius: 2px;
+    background: var(--input-border); overflow: hidden; flex: none;
+  }
+  .cat-progress-track i {
+    display: block; height: 100%; border-radius: inherit;
+    background: var(--accent); transition: width .2s ease;
+  }
+  .cat-progress-text {
+    font-size: var(--ui-font-sub); color: var(--fg-muted);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  /* 状态图例: 与目录条目的三态视觉一一对应 */
+  .cat-legend {
+    display: inline-flex; align-items: center; gap: 10px;
+    margin-left: 10px; font-size: var(--ui-font-xs);
+    color: var(--fg-muted); white-space: nowrap;
+  }
+  .cat-legend-item { display: inline-flex; align-items: center; gap: 3px; }
+  .cat-legend-item.is-cur { color: var(--accent); font-weight: 600; }
+  .cat-legend-item.is-read { color: var(--cat-dim); }
+  .cat-legend-item.is-unread { color: var(--fg); }
+  .cat-legend-item svg { width: 11px; height: 11px; flex: none; }
   .cat-foot .cat-btn { font-size: var(--ui-font-sub); }
   /* 底部筛选项: 既是图例也是筛选入口(实心已下载 / 空心仅缓存 / 需联网) */
   .cat-filter {
@@ -277,6 +322,7 @@
   }
   /* 圆点统一贴右缘: 几百章时纵向扫一眼就能看出哪些断网可读 */
   .cat-item .cat-dot { margin-left: auto; }
+  .cat-item .cat-state .cat-dot { margin-left: 0; }
 
   /* ---------- 设置面板(起点风格; 黑夜模式沿用深色面板) ---------- */
   #settingsPanel {
@@ -730,6 +776,18 @@
   .bk-title { font-size: var(--ui-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bk.cur .bk-title { font-weight: 600; }
   .bk-sub { font-size: var(--ui-font-sub); color: var(--fg-muted); white-space: nowrap; }
+  /* 阅读状态(书架 / 历史共用): 未读空心点 · 在读强调色点 · 已读完成功色点 */
+  .rd-status { display: inline-flex; align-items: center; gap: 5px; vertical-align: -1px; }
+  .rd-status::before {
+    content: ''; width: 5px; height: 5px; border-radius: 50%;
+    flex: none; box-sizing: border-box; background: var(--fg-muted);
+  }
+  .rd-status.is-unread { color: var(--fg-muted); }
+  .rd-status.is-unread::before { background: transparent; border: 1px solid var(--fg-muted); }
+  .rd-status.is-reading { color: var(--fg); }
+  .rd-status.is-reading::before { background: var(--accent); }
+  .rd-status.is-done { color: var(--fg-muted); }
+  .rd-status.is-done::before { background: var(--success); }
   .bk-tag {
     display: inline-block; margin-right: 4px; padding: 0 5px;
     font-size: var(--ui-font-xs); line-height: 1.5;
@@ -1807,6 +1865,8 @@
     /* 目录次级动作折叠进「更多」(R3-05) */
     .cat-tools-secondary { display: none; }
     .cat-more { display: inline-flex; }
+    .cat-legend { display: none; }
+    .cat-progress-text { display: none; }
     /* 极窄屏历史行: 行首「本地/在线」标签与上方 Tab 重复, 让位给书名与行尾删除按钮 */
     #historyPopup .hist-row > .bk-tag { display: none; }
   }

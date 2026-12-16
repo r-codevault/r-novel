@@ -1844,12 +1844,9 @@ function openEmptyReader(tab?: DrawerTab): void {
      * 与主动下载的 downloaded 一起, 让用户一眼看出「哪些章没网也能读」。
      */
     ReaderPanel.chapterMarks = async function (novel: Novel): Promise<ChapterMarksView | null> {
-        const ref = refForNovel(novel);
-        if (!ref) { return null; }
-        const key = onlineKey(ref.sourceId, ref.bookUrl);
-        const cached = await onlineCache.listChapters(key);
         const entry = shelf.get(novel.filePath);
         // 已读 = 翻开过的章(readChapters) ∪ 留过滚动位置的章(chapterRatios, 老数据)
+        // 本地 txt 与在线书都适用; 本地书没有在线缓存, cached 为空数组
         const readSet = new Set<number>(entry?.readChapters || []);
         const ratios = entry?.chapterRatios;
         if (ratios) {
@@ -1859,6 +1856,10 @@ function openEmptyReader(tab?: DrawerTab): void {
             }
         }
         const read = Array.from(readSet).sort(function (a, b) { return a - b; });
+        const ref = refForNovel(novel);
+        if (!ref) { return { cached: [], read }; }
+        const key = onlineKey(ref.sourceId, ref.bookUrl);
+        const cached = await onlineCache.listChapters(key);
         return {
             cached,
             read,
@@ -2760,7 +2761,10 @@ function openEmptyReader(tab?: DrawerTab): void {
     // 章送到即记「已读」(不等滚动上报): 靠「下一章」翻过去的章也要在目录里点亮
     ReaderPanel.onChapterShown = (filePath: string, chapterIndex: number) => {
         if (!filePath) { return; }
-        void shelf.markRead(filePath, chapterIndex);
+        void shelf.markRead(filePath, chapterIndex).then(() => {
+            // 已读集合变了: 立刻补推目录标记, 打开的目录里上一章由"当前"过渡为"已读"
+            ReaderPanel.current?.refreshChapterMarks();
+        });
     };
 
     ReaderPanel.onProgress = (filePath: string, chapterIndex: number, scrollRatio: number) => {

@@ -152,12 +152,24 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
         const init2 = await waitFor((m) => m.type === 'init' && m.payload && m.payload.filePath === book.filePath, 'init2');
         assert.strictEqual(init2.payload.chapters.length, 3);
         assert(init2.payload.paragraphs.length > 0, '应带第一章正文');
+        // 本地书也要推已读标记(目录据此区分已读/未读; 以前按 !online 跳过导致本地书全灰)
+        const marks1 = await waitFor(
+            (m) => m.type === 'chapterMarks' && m.payload && Array.isArray(m.payload.read) && m.payload.read.includes(0),
+            'chapterMarks(本地书)',
+        );
+        assert(Array.isArray(marks1.payload.cached), '本地书 chapterMarks 也应带 cached 数组(可为空)');
 
-        // 9) 切到第二章
+        // 9) 切到第二章 → 已读标记实时更新
         messages.length = 0;
         await post({ type: 'getChapter', index: 1, dir: 'next' });
         const chapter = await waitFor((m) => m.type === 'chapter' && m.payload && m.payload.index === 1, 'chapter');
         assert(chapter.payload.paragraphs.join('').includes('第二章'), '第二章正文应送达');
+        const marks2 = await waitFor(
+            (m) => m.type === 'chapterMarks' && m.payload && Array.isArray(m.payload.read)
+                && m.payload.read.includes(0) && m.payload.read.includes(1),
+            'chapterMarks(切章实时更新)',
+        );
+        assert(marks2, '切章后目录已读标记应实时补推');
 
         // 10) 改设置 → settings 回包 + state.json 落盘
         messages.length = 0;

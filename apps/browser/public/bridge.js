@@ -26,14 +26,24 @@
 
   // ---------------------------------------------------------------- acquireVsCodeApi
 
+  // SSE 连接建立前的上行消息先排队: 页面 onMounted 会立刻发 ready, 若此时 /api/events
+  // 还没握手完成, 宿主没有连接可回包, init 会直接丢失(表现为页面停在空态/旧主题)。
+  var pendingPosts = [];
+  var sse = null;
+
+  function postToHost(msg) {
+    api('/api/msg', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(msg),
+    }).catch(function (err) { console.error('[r-novel] postMessage 失败', err); });
+  }
+
   window.acquireVsCodeApi = function () {
     return {
       postMessage: function (msg) {
-        api('/api/msg', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(msg),
-        }).catch(function (err) { console.error('[r-novel] postMessage 失败', err); });
+        if (!sse || sse.readyState !== 1) { pendingPosts.push(msg); return; }
+        postToHost(msg);
       },
       getState: function () { return savedState; },
       setState: function (s) {
@@ -328,6 +338,13 @@
   // ---------------------------------------------------------------- SSE
 
   var es = new EventSource('/api/events?token=' + encodeURIComponent(TOKEN));
+  sse = es;
+  es.onopen = function () {
+    // 连接就绪后按序补发挂起的上行消息(如 ready)
+    var queued = pendingPosts;
+    pendingPosts = [];
+    for (var qi = 0; qi < queued.length; qi++) { postToHost(queued[qi]); }
+  };
   es.onmessage = function (ev) {
     var msg;
     try { msg = JSON.parse(ev.data); } catch (e) { return; }

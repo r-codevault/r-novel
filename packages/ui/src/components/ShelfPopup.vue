@@ -113,12 +113,23 @@ function removeOne(b: ShelfItemView): void {
   });
 }
 
+type ReadState = 'unread' | 'reading' | 'done';
+
+/** 阅读状态(与目录 / 历史统一): 未开始 / 阅读中 / 已读完(读到末章) */
+function progressState(b: ShelfItemView): ReadState {
+  if (b.chapterIndex < 0) { return 'unread'; }
+  if (b.totalChapters > 0 && b.chapterIndex >= b.totalChapters - 1) { return 'done'; }
+  return 'reading';
+}
+
 function progress(b: ShelfItemView): string {
-  return b.chapterIndex >= 0
-    ? '读至 第 ' + (b.chapterIndex + 1) + ' 章' + (b.totalChapters ? ' / 共 ' + b.totalChapters + ' 章' : '')
-    : b.totalChapters
-      ? '共 ' + b.totalChapters + ' 章 · 未开始'
-      : '未开始阅读';
+  if (b.chapterIndex < 0) {
+    return b.totalChapters ? '共 ' + b.totalChapters + ' 章 · 未开始' : '未开始阅读';
+  }
+  if (b.totalChapters > 0 && b.chapterIndex >= b.totalChapters - 1) {
+    return '已读完 · 共 ' + b.totalChapters + ' 章';
+  }
+  return '读至 第 ' + (b.chapterIndex + 1) + ' 章' + (b.totalChapters ? ' / 共 ' + b.totalChapters + ' 章' : '');
 }
 
 /** 主按钮动作: 打开这本书（真正的点击目标，不是整行） */
@@ -195,7 +206,7 @@ function openTaskList(): void {
             <span v-else class="bk-tag bk-tag-local" title="本地 txt 文件">本地</span>
             <span v-if="b.offline && b.offline.done > 0" class="bk-tag bk-tag-offline" data-bk-offline
               :title="'已离线下载 ' + b.offline.done + ' / ' + b.offline.total + ' 章'">离线 {{ b.offline.done }}</span>
-            {{ progress(b) }}{{ b.author ? ' · ' + b.author : '' }}
+            <span class="rd-status" :class="'is-' + progressState(b)" data-bk-progress>{{ progress(b) }}</span>{{ b.author ? ' · ' + b.author : '' }}
           </span>
         </button>
         <button v-if="!selecting" type="button" class="bp-del" data-bk-del
