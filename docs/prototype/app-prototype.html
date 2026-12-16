@@ -23,6 +23,7 @@
     --panel-ink:#2A2114; --panel-sub:#57462F; --ctrl-bg:#EFE3CC; --ctrl-ink:#2A2114;
     --accent-solid:#A43E20; --accent-deep:#8A3418; --on-accent:#FFFFFF;
     --track-bg:#C2AB82; --knob-bg:#FBF6EC; --switch-off:#B7A480; --switch-knob:#FFFFFF; --divider:#CDB88F;
+    --row-sel:#EBD6C5;
   }
   :root, body[data-theme="parchment"]{
     --paper:#EFE0C0; --reader-ink:#3A2C18; --reader-sub:#6E5A38; --reader-icon:#6E5A38; --reader-foot:#6E5A38;
@@ -31,6 +32,7 @@
     --panel-ink:#2A1E0E; --panel-sub:#574326; --ctrl-bg:#E4D1AB; --ctrl-ink:#2A1E0E;
     --accent-solid:#8A3418; --accent-deep:#7A2F16; --on-accent:#FFFFFF;
     --track-bg:#B69C72; --knob-bg:#F7EEDB; --switch-off:#AE9670; --switch-knob:#FFFFFF; --divider:#BFA67B;
+    --row-sel:#E1C8A8;
   }
   body[data-theme="green"]{
     --paper:#DDE8D2; --reader-ink:#22301F; --reader-sub:#52634C; --reader-icon:#52634C; --reader-foot:#52634C;
@@ -39,6 +41,7 @@
     --panel-ink:#1C2A19; --panel-sub:#3F5239; --ctrl-bg:#D4E0C6; --ctrl-ink:#1C2A19;
     --accent-solid:#2E5B36; --accent-deep:#234A2B; --on-accent:#FFFFFF;
     --track-bg:#A2B591; --knob-bg:#F2F7EC; --switch-off:#98AB87; --switch-knob:#FFFFFF; --divider:#A9BC98;
+    --row-sel:#C5D4BC;
   }
   body[data-theme="night"]{
     --paper:#1B1917; --reader-ink:#D8CFBD; --reader-sub:#9A917F; --reader-icon:#9A917F; --reader-foot:#9A917F;
@@ -47,6 +50,7 @@
     --panel-ink:#E8DFCB; --panel-sub:#ADA28C; --ctrl-bg:#403A32; --ctrl-ink:#EDE5D3;
     --accent-solid:#D08A5E; --accent-deep:#E6A379; --on-accent:#1F150E;
     --track-bg:#544C41; --knob-bg:#E8DFCB; --switch-off:#514A40; --switch-knob:#1F150E; --divider:#413B33;
+    --row-sel:#3C2D24;
   }
   body[data-theme="black"]{
     --paper:#0B0B0A; --reader-ink:#CBC4B4; --reader-sub:#85806F; --reader-icon:#85806F; --reader-foot:#85806F;
@@ -55,6 +59,7 @@
     --panel-ink:#DDD5C3; --panel-sub:#9C9380; --ctrl-bg:#292723; --ctrl-ink:#E5DDCA;
     --accent-solid:#D08A5E; --accent-deep:#E6A379; --on-accent:#1F150E;
     --track-bg:#3E3A34; --knob-bg:#DDD5C3; --switch-off:#3E3A33; --switch-knob:#1F150E; --divider:#2C2925;
+    --row-sel:#2E2219;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0}
@@ -236,31 +241,42 @@
   .menu-tools .ci{width:46px;height:46px;border-radius:50%;background:var(--ctrl-bg);display:flex;align-items:center;justify-content:center;color:var(--ctrl-ink)}
   .menu-tools .ci svg{width:22px;height:22px}
 
-  /* ============ 4. 目录 ============ */
-  .cat-top{flex:none;margin:2px 20px 6px;background:var(--card);border:1px solid #F0E9DC;border-radius:14px;padding:12px 14px;
-           box-shadow:0 4px 14px rgba(80,55,25,.05)}
+  /* ============ 4. 目录（跟随阅读主题变量） ============ */
+  #s-catalog{background:var(--paper);color:var(--reader-ink)}
+  #s-catalog .statusbar{color:var(--reader-status)}
+  #s-catalog .appbar .ttl{color:var(--reader-ink)}
+  #s-catalog .appbar .sub{color:var(--reader-sub)}
+  #s-catalog .appbar .iconbtn{color:var(--reader-icon)}
+  #s-catalog .iconbtn:active{background:rgba(127,127,127,.16)}
+  #s-catalog .switch{background:var(--switch-off)}
+  #s-catalog .switch::after{background:var(--switch-knob)}
+  #s-catalog .switch.on{background:var(--accent-solid)}
+  .cat-top{flex:none;margin:2px 20px 6px;background:var(--panel-grad);border:1px solid var(--divider);border-radius:14px;padding:12px 14px}
   .cat-top .row{display:flex;align-items:center;justify-content:space-between}
-  .cat-top .lab{font-size:12px;color:var(--ink2)}
-  .cat-top .pct{font-size:12px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
-  .cat-top .bar{height:5px;border-radius:3px;background:#EFE7D8;margin:8px 0 0;overflow:hidden}
-  .cat-top .bar i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#C9653F,#B54A2A)}
+  .cat-top .lab{font-size:12px;color:var(--panel-ink)}
+  .cat-top .pct{font-size:12px;font-weight:700;color:var(--accent-deep);font-variant-numeric:tabular-nums}
+  .cat-top .bar{height:5px;border-radius:3px;background:var(--track-bg);margin:8px 0 0;overflow:hidden}
+  .cat-top .bar i{display:block;height:100%;border-radius:3px;background:var(--accent-solid)}
   .cat-tools{flex:none;display:flex;align-items:center;justify-content:space-between;padding:4px 20px 6px}
-  .cat-tools .switch-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
-  .cat-tools .sort{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:4px;background:#F1ECE2;padding:5px 10px;border-radius:999px}
+  .cat-tools .switch-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--reader-sub)}
+  .cat-tools .sort{font-size:12px;color:var(--ctrl-ink);display:flex;align-items:center;gap:4px;background:var(--ctrl-bg);padding:5px 10px;border-radius:999px}
   .cat-tools .sort svg{width:13px;height:13px}
   .cat-list{padding:2px 12px 0;overflow:hidden}
-  .cat-item{height:45px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:10px;position:relative;font-size:14px}
+  .cat-item{height:45px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:10px;position:relative;font-size:14px;color:var(--reader-ink)}
   .cat-item .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .cat-item.read{color:#A79B88}
-  .cat-item.read .ck{color:#BDB29F}
+  .cat-item.read{color:var(--reader-sub)}
+  .cat-item.read .ck{color:var(--reader-icon)}
   .cat-item .ck{width:15px;height:15px;stroke-width:2.6;flex:none}
-  .cat-item.cur{background:var(--accent-soft);color:var(--accent-deep);font-weight:700}
-  .cat-item.cur::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--accent)}
+  .cat-item.cur{background:var(--row-sel);color:var(--accent-deep);font-weight:700}
+  .cat-item.cur::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:2px;background:var(--accent-solid)}
   .cat-item.cur .nm{padding-left:2px}
   .cat-item .curtag{margin-left:6px;font-size:9.5px;font-weight:700;height:17px;padding:0 6px;border-radius:9px;
-                    background:var(--accent);color:#fff;display:flex;align-items:center}
-  .cat-note{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 0 16px;font-size:10.5px;color:#B0A491}
+                    background:var(--accent-solid);color:var(--on-accent);display:flex;align-items:center}
+  .cat-note{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 0 16px;font-size:10.5px;color:var(--reader-foot)}
   .cat-note .dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:1px}
+  .cat-note .d-cur{background:var(--accent-solid)}
+  .cat-note .d-read{background:var(--reader-sub)}
+  .cat-note .d-unread{background:var(--reader-ink)}
 
   /* ============ 5. 阅读设置（起点式底部面板：一级 + 二级上滑切换；配色走主题变量） ============ */
   .sheet-wrap{position:absolute;inset:0;z-index:8;overflow:hidden}
@@ -805,8 +821,8 @@
       <section class="screen" id="s-catalog">
         <div class="statusbar">
           <span>16:14</span>
-          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="#2C2620"/></svg><svg width="16" height="12"><use href="#i-wifi" color="#2C2620"/></svg>
-            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="#2C2620" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="#2C2620"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="#2C2620" fill-opacity=".45"/></svg></span>
+          <span class="sb-icons"><svg width="16" height="11"><use href="#i-sig" color="currentColor"/></svg><svg width="16" height="12"><use href="#i-wifi" color="currentColor"/></svg>
+            <svg width="24" height="12" viewBox="0 0 24 12"><rect x="0.5" y="0.5" width="20" height="11" rx="3" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="13" height="7.6" rx="1.6" fill="currentColor"/><rect x="21.6" y="3.8" width="1.8" height="4.4" rx="0.9" fill="currentColor" fill-opacity=".45"/></svg></span>
         </div>
         <div class="appbar">
           <button class="iconbtn" data-go="reader-menu" aria-label="返回"><svg class="ic"><use href="#i-back"/></svg></button>
@@ -846,9 +862,9 @@
           </div>
         </div>
         <div class="cat-note">
-          <span><i class="dot" style="background:var(--accent)"></i>当前章</span>
-          <span><i class="dot" style="background:#BDB29F"></i>已读</span>
-          <span><i class="dot" style="background:#E6DFD2"></i>未读</span>
+          <span><i class="dot d-cur"></i>当前章</span>
+          <span><i class="dot d-read"></i>已读</span>
+          <span><i class="dot d-unread"></i>未读</span>
         </div>
       </section>
 
