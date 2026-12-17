@@ -24,5 +24,6 @@ End If
 
 ' 直接 sh.Run node.exe 在部分机器上会卡住不返回(图标点了没反应);
 ' 经 cmd.exe /c 转一手可稳定启动(cmd 等待 node 退出, 隐藏窗口, 不弹黑框)
-cmd = "cmd.exe /c """ & nodeExe & """ """ & cli & """"
+' 注意 cmd /c 后要写成 ""exe" "args""(外层再包一对引号), 否则带引号的可执行路径会被 cmd 解析坏
+cmd = "cmd.exe /c " & Chr(34) & Chr(34) & nodeExe & Chr(34) & " " & Chr(34) & cli & Chr(34) & Chr(34)
 sh.Run cmd, 0, False
