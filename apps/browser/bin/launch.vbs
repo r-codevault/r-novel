@@ -22,5 +22,7 @@ If fso.FileExists(nodeFile) Then
   ts.Close
 End If
 
-cmd = """" & nodeExe & """ """ & cli & """"
+' 直接 sh.Run node.exe 在部分机器上会卡住不返回(图标点了没反应);
+' 经 cmd.exe /c 转一手可稳定启动(cmd 等待 node 退出, 隐藏窗口, 不弹黑框)
+cmd = "cmd.exe /c """ & nodeExe & """ """ & cli & """"
 sh.Run cmd, 0, False
