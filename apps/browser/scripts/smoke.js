@@ -71,6 +71,15 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
         const denied = await req('POST', '/api/msg', { body: '{}' });
         assert.strictEqual(denied.status, 403, '无 token 的 API 请求应被拒绝');
 
+        // 3.5) 会话接口: 同源页面可读当前 token, 跨站请求被拒
+        {
+            const same = await req('GET', '/api/session', { headers: { 'sec-fetch-site': 'same-origin' } });
+            assert.strictEqual(same.status, 200, '同源读取 /api/session 应成功');
+            assert.strictEqual(JSON.parse(same.body.toString()).token, token, '/api/session 应返回当前 token');
+            const cross = await req('GET', '/api/session', { headers: { 'sec-fetch-site': 'cross-site' } });
+            assert.strictEqual(cross.status, 403, '跨站读取 /api/session 应被拒绝');
+        }
+
         // 4) 连 SSE
         const messages = [];
         const dialogs = [];
@@ -276,7 +285,71 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
         assert(!/RangeError|Maximum call stack|Exception in PromiseReject/.test(logs), '退出时不应有未捕获异常: ' + logs.slice(-600));
         sseReq.destroy();
 
-        console.log('浏览器版本地服务冒烟测试通过 ✔ (静态页/SSE/消息/上传/书架/阅读/设置/单实例/退出)');
+        // 13) 重连: 服务重启后 token 会变, 旧页面通过 /api/session 取新 token 重建 SSE 并补发 ready 重下 init
+        const child2 = spawn(process.execPath, [path.join(APP, 'dist', 'cli.js'), '--no-open', '--port', String(PORT)], {
+            env: { ...process.env, R_NOVEL_DATA_DIR: DATA_DIR, R_NOVEL_NO_OPEN: '1' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let logs2 = '';
+        child2.stdout.on('data', (d) => { logs2 += d.toString(); });
+        child2.stderr.on('data', (d) => { logs2 += d.toString(); });
+        try {
+            let info2 = null;
+            for (let i = 0; i < 100 && !info2; i++) {
+                await sleep(100);
+                try { info2 = JSON.parse(fs.readFileSync(infoFile, 'utf8')); } catch { info2 = null; }
+            }
+            assert(info2, '重启后的服务未启动:\n' + logs2);
+            assert.notStrictEqual(info2.token, token, '重启后 token 应更新');
+            const sess = await req('GET', '/api/session', { headers: { 'sec-fetch-site': 'same-origin' } });
+            assert.strictEqual(sess.status, 200);
+            const newToken = JSON.parse(sess.body.toString()).token;
+            assert.strictEqual(newToken, info2.token, '重连应从 /api/session 拿到当前 token');
+            const oldDenied = await req('POST', '/api/msg', { headers: { 'x-r-novel-token': token }, body: '{}' });
+            assert.strictEqual(oldDenied.status, 403, '旧 token 在服务重启后应失效');
+            // 用新 token 重建 SSE(等价于页面侧重连) → ready → 重新收到 init
+            const reMsgs = [];
+            const reSse = http.get({ host: '127.0.0.1', port: PORT, path: '/api/events?token=' + newToken }, (res) => {
+                assert.strictEqual(res.statusCode, 200);
+                let buf = '';
+                res.setEncoding('utf8');
+                res.on('data', (chunk) => {
+                    buf += chunk;
+                    let idx;
+                    while ((idx = buf.indexOf('\n\n')) >= 0) {
+                        const frame = buf.slice(0, idx);
+                        buf = buf.slice(idx + 2);
+                        for (const line of frame.split('\n')) {
+                            if (line.startsWith('data: ')) { reMsgs.push(JSON.parse(line.slice(6))); }
+                        }
+                    }
+                });
+            });
+            reSse.on('error', () => {});
+            await sleep(150);
+            await req('POST', '/api/msg', {
+                headers: { 'content-type': 'application/json', 'x-r-novel-token': newToken },
+                body: JSON.stringify({ type: 'ready' }),
+            });
+            let reInit = null;
+            for (let i = 0; i < 100 && !reInit; i++) {
+                reInit = reMsgs.find((m) => m.type === 'init') || null;
+                if (!reInit) { await sleep(40); }
+            }
+            assert(reInit && reInit.payload, '重连后 ready 应重新收到 init');
+            reSse.destroy();
+            await req('POST', '/api/exit', { headers: { 'x-r-novel-token': newToken } });
+            const code2 = await new Promise((resolve) => {
+                const t = setTimeout(() => resolve('timeout'), 4000);
+                child2.on('close', (code) => { clearTimeout(t); resolve(code); });
+            });
+            assert(code2 === 0, '重启后的服务应正常退出, 实际: ' + code2);
+        } catch (err) {
+            try { child2.kill(); } catch { /* ignore */ }
+            throw err;
+        }
+
+        console.log('浏览器版本地服务冒烟测试通过 ✔ (静态页/SSE/会话/消息/上传/书架/阅读/设置/单实例/退出/重启重连)');
     } catch (err) {
         console.error('SMOKE FAILED:', err && err.message);
         console.error('--- 服务日志 ---\n' + logs);

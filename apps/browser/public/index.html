@@ -63,13 +63,47 @@
   .rn-toast-warn { background: rgba(120, 78, 12, .94); }
   .rn-toast-out { opacity: 0; transform: translateY(6px); }
 
-  #rn-exit-btn {
-    position: fixed; right: 10px; bottom: 8px; z-index: 2147483640;
-    padding: 3px 9px; font-size: 11px; border-radius: 999px; cursor: pointer;
-    border: 1px solid rgba(127, 127, 127, .4); background: rgba(127, 127, 127, .12);
-    color: inherit; opacity: .45; font-family: system-ui, sans-serif;
+  /* 右下角: 本地服务连接状态 + 「重连」「退出服务」(垫在底部状态栏上方, 不遮章节信息) */
+  #rn-ctl {
+    position: fixed; right: 12px; bottom: 40px; z-index: 2147483640;
+    display: flex; align-items: center; gap: 6px;
+    font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 11px; line-height: 1; user-select: none;
+    opacity: .5; transition: opacity .15s;
   }
-  #rn-exit-btn:hover { opacity: 1; }
+  #rn-ctl:hover, #rn-ctl[data-state="reconnecting"], #rn-ctl[data-state="offline"] { opacity: 1; }
+  #rn-conn-pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 999px;
+    border: 1px solid rgba(127, 127, 127, .35); background: rgba(127, 127, 127, .12); color: inherit;
+    white-space: nowrap;
+  }
+  #rn-conn-dot { width: 6px; height: 6px; border-radius: 50%; background: #2ea043; flex: none; }
+  #rn-ctl[data-state="connecting"] #rn-conn-dot,
+  #rn-ctl[data-state="reconnecting"] #rn-conn-dot {
+    background: #d29922; animation: rn-conn-pulse 1s ease-in-out infinite;
+  }
+  #rn-ctl[data-state="offline"] #rn-conn-pill {
+    border-color: rgba(255, 255, 255, .2); background: rgba(165, 48, 26, .94); color: #fff;
+  }
+  #rn-ctl[data-state="offline"] #rn-conn-dot { background: #ffd9d0; }
+  #rn-ctl[data-state="exited"] #rn-conn-pill { opacity: .8; }
+  #rn-ctl[data-state="exited"] #rn-conn-dot { background: #8b8b8b; }
+  .rn-ctl-btn {
+    padding: 4px 9px; border-radius: 999px; cursor: pointer; font-size: 11px; line-height: 1;
+    border: 1px solid rgba(127, 127, 127, .4); background: rgba(127, 127, 127, .12);
+    color: inherit; font-family: inherit; white-space: nowrap;
+  }
+  .rn-ctl-btn:hover:not(:disabled) { background: rgba(127, 127, 127, .24); }
+  .rn-ctl-btn:disabled { cursor: default; opacity: .55; }
+  #rn-ctl[data-state="offline"] #rn-reconnect-btn {
+    border-color: #b8401f; background: #b8401f; color: #fff; font-weight: 600;
+    box-shadow: 0 0 0 2px rgba(184, 64, 31, .3);
+  }
+  #rn-ctl[data-state="offline"] #rn-reconnect-btn:hover:not(:disabled) { background: #9d361a; }
+  #rn-ctl[data-state="reconnecting"] #rn-reconnect-btn {
+    border-color: #c58a1c; background: rgba(210, 153, 34, .28);
+  }
+  @keyframes rn-conn-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 </style>
 </head>
 <body>

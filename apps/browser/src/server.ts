@@ -5,14 +5,16 @@
  *   GET  /                   阅读页面(注入首帧主题变量)
  *   GET  /assets/*           reader.js / reader.css(来自 @r-novel/ui 构建产物) + bridge.js / icon.png
  *   GET  /api/ping           服务存活探测(单实例检测用, 不需要 token)
- *   GET  /api/events         SSE: 宿主 → 页面(webview 下行消息 + 弹窗/提示/下载事件)
+ *   GET  /api/session        当前会话 token(仅同源页面可读: 服务重启换 token 后旧页面靠它重连)
+ *   GET  /api/events         SSE: 宿主 → 页面(webview 下行消息 + 弹窗/提示/下载事件 + 心跳)
  *   POST /api/msg            页面 → 宿主(webview 上行消息, 原协议原样)
  *   POST /api/dialog         页面回传弹窗结果
  *   POST /api/upload?name=   网页选择的文件上传到书库目录
  *   GET  /api/download?name= 下载导出目录里的文件
  *   POST /api/exit           退出本地服务
  *
- * 安全: 只监听 127.0.0.1; 校验 Host / Origin; 所有 /api/*(除 ping) 需要启动时生成的 token。
+ * 安全: 只监听 127.0.0.1; 校验 Host / Origin; 所有 /api/*(除 ping / session) 需要启动时生成的 token。
+ *       /api/session 只对同源页面(或本机直接访问)返回 token, 跨站请求一律 403。
  */
 import * as http from 'http';
 import * as fs from 'fs';
@@ -120,6 +122,7 @@ function firstFrameCss(stateFile: string): string {
 export function startServer(options: ServerOptions): Promise<ServerHandle> {
     const { dirs, uiDir, publicDir } = options;
     const token = crypto.randomBytes(16).toString('hex');
+    let actualPort = options.port;
 
     const sseClients = new Set<http.ServerResponse>();
     const pending: unknown[] = [];
@@ -272,7 +275,30 @@ export function startServer(options: ServerOptions): Promise<ServerHandle> {
 
         // ---------------------------------------------------------------- API 安全校验
         if (pathname === '/api/ping') {
-            sendJson(res, 200, { app: 'r-novel', pid: process.pid, port: options.port });
+            sendJson(res, 200, { app: 'r-novel', pid: process.pid, port: actualPort });
+            return;
+        }
+        // 同源页面读取当前 token: 浏览器版服务重启后 token 会变, 已打开的旧页面用它在原地重连
+        // (不暴露给其它网站: 只认同源请求; 跨站 fetch 也会被浏览器的同源响应策略拦下)
+        if (req.method === 'GET' && pathname === '/api/session') {
+            const site = String(req.headers['sec-fetch-site'] || '');
+            if (site && site !== 'same-origin' && site !== 'none') {
+                sendJson(res, 403, { ok: false, error: 'forbidden origin' });
+                return;
+            }
+            const origin = String(req.headers.origin || '');
+            if (origin) {
+                try {
+                    if (new URL(origin).host !== String(req.headers.host || '')) {
+                        sendJson(res, 403, { ok: false, error: 'forbidden origin' });
+                        return;
+                    }
+                } catch {
+                    sendJson(res, 403, { ok: false, error: 'forbidden origin' });
+                    return;
+                }
+            }
+            sendJson(res, 200, { ok: true, app: 'r-novel', token, port: actualPort });
             return;
         }
         if (pathname.startsWith('/api/')) {
@@ -314,7 +340,8 @@ export function startServer(options: ServerOptions): Promise<ServerHandle> {
                 try { res.write('data: ' + JSON.stringify(msg) + '\n\n'); } catch { break; }
             }
             const hb = setInterval(() => {
-                try { res.write(': hb\n\n'); } catch { /* ignore */ }
+                // 用真实数据帧做心跳(而非注释): 页面侧可据此判断连接是否半开/休眠失联
+                try { res.write('data: {"type":"__hb"}\n\n'); } catch { /* ignore */ }
             }, 25000);
             if (typeof (hb as { unref?: () => void }).unref === 'function') { (hb as { unref: () => void }).unref(); }
             req.on('close', () => {
@@ -447,6 +474,7 @@ export function startServer(options: ServerOptions): Promise<ServerHandle> {
         server.listen(options.port, '127.0.0.1', () => {
             const addr = server.address();
             const port = typeof addr === 'object' && addr ? addr.port : options.port;
+            actualPort = port;
             resolve({
                 port,
                 token,
