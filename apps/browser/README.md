@@ -82,6 +82,8 @@ server.json          运行中服务的端口与 token（单实例检测用，�
 ## 启动器（Windows）
 
 - `bin/launch.vbs`：由 `wscript.exe` 执行的无黑框启动器；用安装器写入的 `bin/node-path.txt`（当前 node 绝对路径）启动 `dist/cli.js`，文件不存在时回退到 PATH 里的 `node`
+  - 经 `cmd.exe /c` 转一手启动 node（部分机器上 `WshShell.Run` 直接跑 `node.exe` 会卡住不返回，表现为双击图标没反应）
+  - 脚本保持纯 ASCII：WSH 按系统 ANSI 码页解析 `.vbs`，LF 换行文件里的非 ASCII 注释可能吞掉下一行导致运行时报「无效的过程调用或参数」
 - `scripts/install-shortcut.js`：写 `node-path.txt`、确保 `public/icon.ico` 存在、用 PowerShell 在桌面创建 `.lnk`（图标 `public/icon.ico`）
 - `scripts/make-ico.js`：把 256×256 的 `public/icon.png` 包成 ICO（PNG 内嵌格式）
 
