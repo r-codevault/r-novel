@@ -1,0 +1,68 @@
+[
+  {
+    "kind": "sandbox",
+    "id": "sandbox-globals-and-return",
+    "input": { "baseUrl": "https://a.example.com", "key": "x" },
+    "script": "if (key) { return \"有key\"; } return \"无key\";",
+    "expect": { "value": "有key" }
+  },
+  {
+    "kind": "sandbox",
+    "id": "sandbox-java-hash-encodings",
+    "input": { "baseUrl": "https://a.example.com" },
+    "script": "java.md5Encode(\"abc\") + \"|\" + java.base64Encode(\"中文\") + \"|\" + java.HMacHex(\"HmacSHA1\", \"data\", \"key\")",
+    "expect": { "value": "900150983cd24fb0d6963f7d28e17f72|5Lit5paH|104152c5bfdca07bc633eebd46199f0255c9f49d" }
+  },
+  {
+    "kind": "sandbox",
+    "id": "sandbox-put-get",
+    "input": { "baseUrl": "https://a.example.com" },
+    "script": "java.put(\"t\", \"v1\"); java.get(\"t\")",
+    "expect": { "value": "v1" }
+  },
+  {
+    "kind": "sandbox",
+    "id": "sandbox-ajax-single-replay",
+    "input": { "baseUrl": "https://a.example.com", "http": { "https://a.example.com/token": "T1" } },
+    "script": "var t = java.ajax(baseUrl + \"/token\"); \"x-\" + t",
+    "expect": { "value": "x-T1", "httpRequests": ["https://a.example.com/token"] }
+  },
+  {
+    "kind": "sandbox",
+    "id": "sandbox-ajax-two-round-replay",
+    "input": {
+      "baseUrl": "https://a.example.com",
+      "http": {
+        "https://a.example.com/token": "TK",
+        "https://a.example.com/x?t=": "",
+        "https://a.example.com/x?t=TK": "body:TK"
+      }
+    },
+    "script": "var t = java.ajax(baseUrl + \"/token\"); var s = java.ajax(baseUrl + \"/x?t=\" + t); s",
+    "expect": {
+      "value": "body:TK",
+      "httpRequests": ["https://a.example.com/token", "https://a.example.com/x?t=", "https://a.example.com/x?t=TK"]
+    }
+  },
+  {
+    "kind": "sandbox",
+    "id": "sandbox-unsupported-api",
+    "input": { "baseUrl": "https://a.example.com" },
+    "script": "java.startBrowser(\"https://a.com\")",
+    "expect": { "error": "unsupported" }
+  },
+  {
+    "kind": "sandbox",
+    "id": "sandbox-throw",
+    "input": { "baseUrl": "https://a.example.com" },
+    "script": "throw new Error(\"boom\")",
+    "expect": { "error": "js" }
+  },
+  {
+    "kind": "sandbox",
+    "id": "sandbox-no-require",
+    "input": { "baseUrl": "https://a.example.com" },
+    "script": "require(\"fs\")",
+    "expect": { "error": "js" }
+  }
+]

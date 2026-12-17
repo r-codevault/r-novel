@@ -19,7 +19,7 @@
 代码已经在 Gitee，不需要带公司电脑上的任何本地文件：
 
 1. 在家 `git clone https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel.git`（或 `git pull`），确认 `docs/app-development-guide.md`、`docs/app-migration-design.md`、`docs/prototype/` 都在。
-2. 可选：从公司电脑插件「存储位置 → 数据同步 → 导出数据包」导出一个 `rn-bundle-*.json` 带回家（用于真实数据互测）；不带也能开发，第 10 节给了合成测试数据方案。
+2. 可选：从公司电脑插件「存储位置 → 数据同步 → 导出数据包」导出一个 `rn-bundle-*.json` 带回家（用于真实数据互测）；不带也能开发——仓库已带 `fixtures/android-samples/` 合成素材（书源/文本/数据包），见 §10.4。
 3. 安装 **Android Studio**（新版稳定版即可，带 JDK 17）与 **Android SDK Platform 35 / Build-Tools 35.0.0**；另装 **Node.js 20 LTS**（仅用于跑仓库根目录的 TS 端基线测试与生成夹具，App 本身不依赖 Node）。
 4. 按第 2 节创建 `apps/android` 工程，先跑通空壳 App，再按第 12 节顺序做 M0（规则引擎）与 M1（本地阅读）。
 
@@ -99,7 +99,7 @@ r-novel/
   apps/vscode/            # VS Code 扩展薄壳
   apps/browser/           # 浏览器版本地服务
   docs/                   # 设计稿、原型、图片、本手册
-  fixtures/               # 【待建】规则一致性夹具（跨 TS/Kotlin 共用，见 §5.8）
+  fixtures/               # 跨端一致性夹具 + 合成素材（已提交：rule-conformance / txt-conformance / android-samples，见 fixtures/README.md）
 ```
 
 ### 2.2 新建 Android 工程（放在 `apps/android/`）
@@ -275,9 +275,16 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.rhino)
 }
-// 让单测直接读取仓库根 fixtures/rule-conformance（跨 TS/Kotlin 共用同一批 JSON）
-sourceSets.test { resources.srcDir("../../../fixtures/rule-conformance") }
-tasks.test { useJUnit(); systemProperty("fixtures.dir", "../../../fixtures/rule-conformance") }
+// 让单测直接读取仓库根 fixtures 下的两套夹具（跨 TS/Kotlin 共用同一批 JSON）
+sourceSets.test {
+    resources.srcDir("../../../fixtures/rule-conformance")
+    resources.srcDir("../../../fixtures/txt-conformance")
+}
+tasks.test {
+    useJUnit()
+    systemProperty("fixtures.dir", "../../../fixtures/rule-conformance")
+    systemProperty("txtFixtures.dir", "../../../fixtures/txt-conformance")
+}
 ```
 
 `:app/build.gradle.kts` 要点：
@@ -894,32 +901,23 @@ object JsEngines {                      // 全局注入点，App 启动时安装
 - 导出：`BookSourceStore.exportText(ids)` 去除运行态字段（`lastCheck/lastCheckOk/lastCheckMessage/failStreak/deadAt/deadReason`）后输出 `JSON.stringify(items, null, 2)`；批量导出为所选子集。
 - 「检测全部」默认范围 = 启用且未失效源；批量态另有「检测所选」。
 
-### 5.8 跨端一致性夹具（M0 必做）
+### 5.8 跨端一致性夹具（已随仓库提交，直接消费/扩展）
 
-目录 `fixtures/rule-conformance/`（仓库根），**TS 端测试与 Kotlin 单测读取同一批 JSON**。
+两套夹具在仓库根 `fixtures/`，**TS 端测试与此后 Kotlin 单测读取同一批 JSON**：
 
-单个用例格式（`*.json`，允许一个文件多条数组，推荐一条一文件）：
+| 目录 | 用途 | TS 执行器（已接入 `npm test`） | 当前用例数 |
+|---|---|---|---|
+| `fixtures/rule-conformance/` | 规则求值 / 列表 / `@js` 沙箱 / `{{}}` 插值 | `apps/vscode/scripts/test-rules-conformance.js` | 48 |
+| `fixtures/txt-conformance/` | 编码识别（BOM/UTF-8/GB18030）+ TXT 分章 | `apps/vscode/scripts/test-txt-conformance.js` | 12 |
 
-```json
-{
-  "id": "eval-css-basic-01",
-  "input": {
-    "html": "<div class=\"book\"><a href=\"/b/1\">斗破</a></div>",
-    "baseUrl": "https://example.com/list",
-    "key": "斗破",
-    "page": 1
-  },
-  "rule": "class.book@tag.a@href",
-  "expect": { "values": ["https://example.com/b/1"] }
-}
-```
-
-- 字段：`id`（唯一）、`input`（html/json/baseUrl/key/page/book/sourceName 可选）、`rule`（或列表规则 `ruleList`）、`expect`（`values` 数组、`json` 数组、或 `error` 类型字符串 `unsupported|syntax|empty|js`）；`sandbox` 用例可带 `http` mock 映射 `{ "url": "response" }` 与 `script`、`vars`、`globals`。
-- TS 端：`apps/vscode/scripts/test-rules-conformance.js` 加载该目录全部用例并断言（加入 `npm test`）。
-- Kotlin 端：`novel-core/src/test/kotlin/.../RuleConformanceTest.kt` 用 JUnit `@RunWith(Parameterized)` 或动态测试遍历同目录（`System.getProperty("fixtures.dir")` 相对仓库根）。
-- 覆盖清单（最低）：`a||b`（嵌套、全空、错误兜底）、`{{}}`（key/page/baseUrl/book/$.a.b/@@规则/未知变量保留）、前后缀组合、`##regex##repl` 与 `$1`、`@css:`、JSONPath 各种语法、`text`/裸 `href`/`@ownText`/`@html`/`baseUrl` 相对解析、XPath 拒绝、`@js` 基本脚本/ajs 占位重放/不支持的 java API、HTML 实体、`nodeText` 空白/`<br>`/块级换行、目录列表与搜索列表解析、搜索 URL 模板与 `[[...]]`、编码 BOM/UTF-8/GB18030、TXT 分章（从现有 `test-parser.js`、`test-rules-*.js`、`test-js-sandbox.js` 迁移并补边界）。
-- **golden 差分测试**：从真实书源中挑 20–30 个（覆盖 CSS / JSON / `@js` / 相对 URL / GBK / 分页目录），保存脱敏后的静态 HTML 快照到 `fixtures/rule-golden/<sourceId>/<page>.html`（不要带 cookie/个人信息），在 TS 与 Kotlin 单测里各自跑并输出 JSON 结果，脚本比对差异。M0 验收：一致率 ≥ 98%，差异逐条有原因（引擎 bug 修 / TS 端同样不支持 / 站点快照特例）。
-- 门禁：改规则引擎必须同时改夹具并在 TS、Kotlin 两端全绿；`npm test` 与 `./gradlew :novel-core:test` 是合并前必跑命令。
+- 文件为单个用例对象或对象数组；每条须有全局唯一 `id` 与 `kind`（`eval` / `interpolate` / `evalList` / `sandbox` / `encoding` / `parser`）。完整字段说明与示例见 `fixtures/README.md`。
+- 错误类型归一化（两端一致）：`UnsupportedRuleError` / 消息含「暂不支持」→ `unsupported`；`JsonPathError` / `CssSyntaxError` → `syntax`；其余脚本异常 → `js`。
+- TS 端：`npm test` 已包含两条；也可单独 `npm run test:conformance`。
+- Kotlin 端：`:novel-core` 的 `src/test` 读取同一目录（注意配置 `src/test/resources` 或系统属性指向 `../../../fixtures/rule-conformance` 与 `../../../fixtures/txt-conformance`，见 §2.4）；`RuleConformanceTest` / `TxtConformanceTest` 参数化逐条执行，断言语义与 TS 执行器一致（`values` / `value` / `error` / `kind` / `count` / `httpRequests`，解析用例只比较期望中出现的字段）。
+- 当前规则夹具覆盖：CSS 选择与 legado 链式选择器、相对/协议相对 URL、`@attr`/`@text` 等后缀、HTML 实体、`##regex##` 删除/捕获/非法正则、`||` 兜底（含跳过 XPath）、`{{@@}}` 嵌套模板、JSONPath（通配/递归/负索引/显式前缀优先/过滤不支持）、`@js`（encodeURI / md5 / base64 / 多语句 / return / ajax 重放 / 不支持 API / 异常）、列表规则（HTML / JSON / 显式 JSON）、`sandbox`（java.* / ajax 重放请求序列 / 越权拒绝）、插值（key/page/book/source/未知保留）、编码 5 种、分章 7 组（重复标题 / 伪标题 / 英文与特殊标记 / 目录块剔除 / 结束标记 / 前言元信息）。`fixtures/README.md` 有完整协议说明。
+- 继续补充（M0）：从现有 `apps/vscode/scripts/test-rules-*.js`、`test-js-sandbox.js`、`test-parser.js` 尚未迁入的边界用例再迁一批（至少覆盖现有断言 80%）；新增品类只往两个目录加 JSON，不改执行器协议。
+- **golden 差分测试**（M0）：从真实书源挑 20–30 个（CSS / JSON / `@js` / 相对 URL / GBK / 分页目录），保存脱敏后的静态 HTML 快照到 `fixtures/rule-golden/<sourceId>/`（不要带 cookie/个人信息，不要放进 `android-samples`），TS 与 Kotlin 单测各自输出 JSON 结果比对；M0 验收一致率 ≥98%，差异逐条登记原因。
+- 门禁：改规则引擎必须同时改夹具，`npm test` 与 `./gradlew :novel-core:test` 两侧全绿；同一 `id` 的期望只存在一份（在 `fixtures/` 中），不允许两端各写一套。
 
 ---
 
@@ -1261,7 +1259,7 @@ object JsEngines {                      // 全局注入点，App 启动时安装
 
 **M0 骨架 + 规则内核**
 - [ ] 空壳 App 可安装启动；`:novel-core:test` 可运行并接入 fixtures。
-- [ ] `fixtures/rule-conformance/` 建立，TS `test-rules-conformance.js` 与 Kotlin `RuleConformanceTest` 读取同一目录全绿；详情从现有 `apps/vscode/scripts/test-rules-*.js`、`test-js-sandbox.js`、`test-parser.js`、`test-encoding.js` 迁移至少 80% 用例。
+- [ ] 已有 `fixtures/rule-conformance/`（48 条）与 `fixtures/txt-conformance/`（12 条）基线；Kotlin `RuleConformanceTest` / `TxtConformanceTest` 读取同一目录全绿；再从现有 `test-rules-*.js`、`test-js-sandbox.js`、`test-parser.js`、`test-encoding.js` 补迁边界用例至覆盖现有断言 80%。
 - [ ] Kotlin 引擎覆盖：`||`、`{{}}`、`##regex##`、`@css/@json/@js`、提取后缀、JSONPath、URL、实体、文本节点语义；XPath 规则按 `unsupported` 拒绝。
 - [ ] QuickJS 真机 smoke：`md5Encode`、ajax 占位符重放（2 轮）、超时中断、异常回传 Kotlin 四个测试通过；超时/中断方案已验证不会崩进程。
 - [ ] 20–30 个真实书源 HTML 快照差分：TS vs Kotlin 输出一致率 ≥ 98%，差异逐条登记原因。
@@ -1300,11 +1298,15 @@ object JsEngines {                      // 全局注入点，App 启动时安装
 - 翻页：Macrobenchmark 或 `adb shell dumpsys gfxinfo com.rnovel.reader framestats`；检查慢帧。
 - 长列表：打开 761 章目录/1491 书源，`adb shell dumpsys gfxinfo` 滚动录制；搜索过滤计时在单测/日志里打点（`System.nanoTime`）。
 
-### 10.4 合成测试数据方案（不带公司电脑文件时）
+### 10.4 合成测试数据方案（仓库已带，无需公司电脑文件）
 
-- 书源：写一个 `fixtures/android-sample-sources.json`（5–10 个，覆盖 CSS/JSON/`@js`/GBK/相对 URL）；也可从公开 legado 书源示例自取。测试用本地 mock HTTP server（OkHttp `MockWebServer` 测试依赖，只在测试用）提供静态 HTML 快照，验证搜索/目录/正文全链路。
-- TXT：用 `fixtures/android-sample-texts/` 生成脚本或仓库中放 3 个短篇公版文本（UTF-8、UTF-8 BOM、GBK 各一，各 3–5 章即可，避免版权内容）；另用脚本生成 5MB 大文本测性能。
-- 数据包：按 §8.1/§8.3 结构手写一个小 `bundle.json`（3 本书进度、5 条笔记、10 个书源、2 条历史）做导入单测与真机验证；真实 10 本书的数据包在家用桌面端导出后再测一遍互操作。
+`fixtures/android-samples/` 已提交可直接使用的素材（总说明见 `fixtures/README.md`）：
+
+- `sources.sample.json`：5 个合成 legado 书源（CSS / JSON / `@js` 签名 / http+GBK / 故意 XPath 不支持），域名全部 `*.example.com`，无真实站点数据。
+- `texts/`：4 章合成短篇《雾港来信》（UTF-8 无 BOM）及三份编码变体（`utf8-bom-…`、`gb18030-…`、`utf16le-…`，文件名前缀区分）；`gen-large-text.js` 生成 5MB 性能测试文本（默认输出 `texts/_generated-5mb.txt`，已在 `.gitignore` 忽略，不提交）。
+- `sample-bundle-v1.json`：v1 数据包合成样例（设置 + 3 条书架记录：1 本真实存在的本地书 + 1 本待导入占位书 + 1 本在线书；2 条笔记、3 条历史、5 个书源、`novelReader.appSettings` 与 `data.appBooks` 示例；本地书 fingerprint/bookId 为真实计算值 `d590ed3307fbd2466b0b86e81d055bafb5a0a31f`）。已用现有 `packages/host/src/dataBundle.ts` 的 `parseBundle` / `mergeState` 校验可解析。
+- 测试用本地 mock HTTP server（OkHttp `MockWebServer`，仅测试依赖）提供静态 HTML / JSON 快照，覆盖搜索 → 目录 → 正文链路。
+- 真实数据包：回家后可选在桌面端导出真实数据包（10 本书 / 1491 书源），再按 §8.6 互测清单验收。
 
 ---
 
@@ -1318,7 +1320,7 @@ object JsEngines {                      // 全局注入点，App 启动时安装
 3. 移植基础模块：`Hash/Entities/Url/JsonPath`（附夹具）。
 4. 移植 `Html/Css/EvalRule`（附夹具，jsoup 对齐）。
 5. 实现 `Sandbox.kt` + `sandbox-polyfill.js` + `JsEngine` 抽象 + Rhino 测试实现；沙箱夹具（含 ajax 重放、未支持 API）。
-6. 建立 `fixtures/rule-conformance/` 目录与 TS 端测试脚本；从现有测试迁移用例；Kotlin 端参数化测试读取。
+6. 基于已提交的 `fixtures/rule-conformance/`、`fixtures/txt-conformance/` 与 `fixtures/README.md` 协议，补齐 Kotlin 端参数化测试并核对与 TS 结果一致；从现有测试补迁边界用例。
 7. 采集 20–30 个真实书源快照（脱敏）并让 TS/Kotlin 差分跑通；差异清单与修复。
 8. 移植 `SourceHttp/HttpClient/SearchUrl/RuleApply/OnlineBook/SearchService`；书源模型/规范化/存储/检测（单测 + MockWebServer）。
 9. 移植 `TextEncoding/NovelParser/OnlinePath` + 夹具。
@@ -1455,3 +1457,6 @@ object JsEngines {                      // 全局注入点，App 启动时安装
 | 桌面在线缓存布局 | `packages/host/src/onlineCache.ts` |
 | 桌面设置/主题/字体预设 | `packages/core/src/settings.ts` |
 | 现有测试脚本（夹具来源） | `apps/vscode/scripts/test-rules-*.js`、`test-js-sandbox.js`、`test-parser.js`、`test-encoding.js`、`test-data-bundle.js` 等 |
+| 跨端一致性夹具（已提交） | `fixtures/rule-conformance/*.json`（48 条）、`fixtures/txt-conformance/*.json`（12 条） |
+| 夹具执行器与协议（已提交） | `apps/vscode/scripts/test-rules-conformance.js`、`test-txt-conformance.js`、`fixtures/README.md` |
+| Android 合成素材（已提交） | `fixtures/android-samples/sources.sample.json`、`texts/`、`sample-bundle-v1.json`、`gen-large-text.js` |

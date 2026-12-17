@@ -1,0 +1,65 @@
+[
+  {
+    "kind": "eval",
+    "id": "eval-js-encode-uri",
+    "input": { "baseUrl": "https://x.example.com", "key": "遮天" },
+    "rule": "@js: \"https://x.com/s?q=\" + encodeURI(key)",
+    "expect": { "values": ["https://x.com/s?q=%E9%81%AE%E5%A4%A9"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-js-multi-statement-last-value",
+    "input": { "baseUrl": "https://x.example.com" },
+    "rule": "@js: var n = 2; var s = \"第\" + n + \"章\"; s",
+    "expect": { "values": ["第2章"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-js-md5",
+    "input": { "baseUrl": "https://x.example.com", "key": "abc" },
+    "rule": "@js: java.md5Encode(key)",
+    "expect": { "values": ["900150983cd24fb0d6963f7d28e17f72"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-js-base64-roundtrip",
+    "input": { "baseUrl": "https://x.example.com" },
+    "rule": "@js: java.base64Decode(java.base64Encode(\"中文\"))",
+    "expect": { "values": ["中文"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-js-regex-suffix",
+    "input": { "baseUrl": "https://x.example.com" },
+    "rule": "@js: \"abc-123\"##-(\\d+)##$1",
+    "expect": { "values": ["abc123"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-js-ajax-placeholder-replay",
+    "input": { "baseUrl": "https://a.example.com", "key": "遮天", "http": { "https://a.example.com/token": "T1" } },
+    "rule": "@js: var t = java.ajax(baseUrl + \"/token\"); \"x-\" + t + \"|\" + key",
+    "expect": { "values": ["x-T1|遮天"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-js-return-statement",
+    "input": { "baseUrl": "https://x.example.com", "key": "x" },
+    "rule": "@js: if (key) { return \"有key\"; } return \"无key\";",
+    "expect": { "values": ["有key"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-js-unsupported-api",
+    "input": { "baseUrl": "https://x.example.com" },
+    "rule": "@js: java.startBrowser(\"https://a.com\")",
+    "expect": { "error": "unsupported" }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-js-throw",
+    "input": { "baseUrl": "https://x.example.com" },
+    "rule": "@js: throw new Error(\"boom\")",
+    "expect": { "error": "js" }
+  }
+]

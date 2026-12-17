@@ -1,0 +1,118 @@
+[
+  {
+    "kind": "parser",
+    "id": "parser-cn-basic-and-meta",
+    "fileName": "《星海旧梦》（校对版全本）作者：林间客.txt",
+    "encoding": "utf8",
+    "text": "《星海旧梦》\n作者：林间客\n\n第一章 启程\n　　夜色像一块洗旧的蓝布。\n　　少年背上行囊。\n\n第二章 渡口\n　　渡口的灯在风里摇晃。\n\n第三章 远帆\n　　船离岸了。\n",
+    "expect": {
+      "title": "星海旧梦",
+      "author": "林间客",
+      "totalWords": 33,
+      "chapters": [
+        { "title": "第一章 启程", "wordCount": 18, "content": "夜色像一块洗旧的蓝布。\n少年背上行囊。" },
+        { "title": "第二章 渡口", "wordCount": 10, "content": "渡口的灯在风里摇晃。" },
+        { "title": "第三章 远帆", "wordCount": 5, "content": "船离岸了。" }
+      ]
+    }
+  },
+  {
+    "kind": "parser",
+    "id": "parser-duplicate-title-by-indent-and-key",
+    "fileName": "重复.txt",
+    "encoding": "utf8",
+    "text": "第一章 初见\n　　正正文。\n　　　　第一章 初见\n　　重复缩进行应被剔除。\n\n第二章 再会\n　　第二章 再会\n　　同编号重复应剔除。\n",
+    "expect": {
+      "title": "重复",
+      "author": "",
+      "totalWords": 23,
+      "chapters": [
+        { "title": "第一章 初见", "wordCount": 14, "content": "正正文。\n重复缩进行应被剔除。" },
+        { "title": "第二章 再会", "wordCount": 9, "content": "同编号重复应剔除。" }
+      ]
+    }
+  },
+  {
+    "kind": "parser",
+    "id": "parser-false-title-lines",
+    "fileName": "误判.txt",
+    "encoding": "utf8",
+    "text": "第一章 开端\n　　正文一句。\n　　第202章的内容很有趣，并不是标题。\n　　第一篇『传说』结束，明天更新第二篇。\n第二章 继续\n　　正文二。\n",
+    "expect": {
+      "title": "误判",
+      "author": "",
+      "totalWords": 45,
+      "chapters": [
+        { "title": "第一章 开端", "wordCount": 41, "content": "正文一句。\n第202章的内容很有趣，并不是标题。\n第一篇『传说』结束，明天更新第二篇。" },
+        { "title": "第二章 继续", "wordCount": 4, "content": "正文二。" }
+      ]
+    }
+  },
+  {
+    "kind": "parser",
+    "id": "parser-special-and-english-markers",
+    "fileName": "special.txt",
+    "encoding": "utf8",
+    "text": "序章 雨夜\n　　雨下了一夜。\nChapter 1 Dawn\n　　The sky turned grey.\nChapter 2 Noon\n　　The bell rang.\n终章 归途\n　　灯亮了。\n番外篇 小事\n　　后来还有一件小事。\n",
+    "expect": {
+      "title": "special",
+      "author": "",
+      "totalWords": 48,
+      "chapters": [
+        { "title": "序章 雨夜", "wordCount": 6, "content": "雨下了一夜。" },
+        { "title": "Chapter 1 Dawn", "wordCount": 17, "content": "The sky turned grey." },
+        { "title": "Chapter 2 Noon", "wordCount": 12, "content": "The bell rang." },
+        { "title": "终章 归途", "wordCount": 4, "content": "灯亮了。" },
+        { "title": "番外篇 小事", "wordCount": 9, "content": "后来还有一件小事。" }
+      ]
+    }
+  },
+  {
+    "kind": "parser",
+    "id": "parser-drops-toc-block-with-five-empty-chapters",
+    "fileName": "目录块.txt",
+    "encoding": "utf8",
+    "text": "第一章 目录一\n第二章 目录二\n第三章 目录三\n第四章 目录四\n第五章 目录五\n第一章 正文开始\n　　真正的正文。\n第二章 继续\n　　更多正文。\n",
+    "expect": {
+      "title": "目录块",
+      "author": "",
+      "totalWords": 11,
+      "chapters": [
+        { "title": "第一章 正文开始", "wordCount": 6, "content": "真正的正文。" },
+        { "title": "第二章 继续", "wordCount": 5, "content": "更多正文。" }
+      ]
+    }
+  },
+  {
+    "kind": "parser",
+    "id": "parser-strips-chapter-end-markers",
+    "fileName": "标记.txt",
+    "encoding": "utf8",
+    "text": "第一章 相遇\n　　正文。\n（本章完）\n第二章 分别\n　　正文二。\n(本章完)\n",
+    "expect": {
+      "title": "标记",
+      "author": "",
+      "totalWords": 7,
+      "chapters": [
+        { "title": "第一章 相遇", "wordCount": 3, "content": "正文。" },
+        { "title": "第二章 分别", "wordCount": 4, "content": "正文二。" }
+      ]
+    }
+  },
+  {
+    "kind": "parser",
+    "id": "parser-preface-meta-when-filename-has-none",
+    "fileName": "无名故事.txt",
+    "encoding": "utf8",
+    "text": "《山海旧闻》\n作者：佚名\n\n第1章 开始\n　　内容一。\n第2章 结束\n　　内容二。\n",
+    "expect": {
+      "title": "山海旧闻",
+      "author": "佚名",
+      "totalWords": 8,
+      "chapters": [
+        { "title": "第1章 开始", "wordCount": 4, "content": "内容一。" },
+        { "title": "第2章 结束", "wordCount": 4, "content": "内容二。" }
+      ]
+    }
+  }
+]

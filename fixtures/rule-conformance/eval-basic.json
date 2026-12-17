@@ -1,0 +1,116 @@
+[
+  {
+    "kind": "eval",
+    "id": "eval-css-text-list",
+    "input": {
+      "html": "<div id=\"main\"><div class=\"book\"><h3 class=\"name\"><a href=\"/b/1024\" title=\"遮天\">遮天</a></h3><p class=\"author\">作者：<span>辰东</span></p><span class=\"kind\">玄幻&nbsp;仙侠</span><span class=\"last\">最新章节：第1888章 完美世界</span></div><div class=\"book\"><h3 class=\"name\"><a href=\"//m.example.com/b/2048\">完美</a></h3></div></div>",
+      "baseUrl": "https://www.example.com"
+    },
+    "rule": "h3.name a@text",
+    "expect": { "values": ["遮天", "完美"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-css-href-relative-and-protocol-relative",
+    "rule": "h3.name a@href",
+    "input": {
+      "html": "<div id=\"main\"><div class=\"book\"><h3 class=\"name\"><a href=\"/b/1024\" title=\"遮天\">遮天</a></h3></div><div class=\"book\"><h3 class=\"name\"><a href=\"//m.example.com/b/2048\">完美</a></h3></div></div>",
+      "baseUrl": "https://www.example.com"
+    },
+    "expect": { "values": ["https://www.example.com/b/1024", "https://m.example.com/b/2048"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-attr-suffix",
+    "input": { "html": "<div class=\"book\"><a href=\"/b/1024\" title=\"遮天\">遮天</a></div>", "baseUrl": "https://www.example.com" },
+    "rule": "a[title]@attr=title",
+    "expect": { "values": ["遮天"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-entity-nbsp",
+    "input": { "html": "<div class=\"book\"><span class=\"kind\">玄幻&nbsp;仙侠</span></div>", "baseUrl": "https://www.example.com" },
+    "rule": ".kind@text",
+    "expect": { "values": ["玄幻\u00a0仙侠"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-regex-delete",
+    "input": { "html": "<div class=\"book\"><span class=\"last\">最新章节：第1888章 完美世界</span></div>", "baseUrl": "https://www.example.com" },
+    "rule": ".last@text##最新章节：##",
+    "expect": { "values": ["第1888章 完美世界"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-regex-capture-group",
+    "input": { "html": "<div class=\"book\"><span class=\"last\">最新章节：第1888章 完美世界</span></div>", "baseUrl": "https://www.example.com" },
+    "rule": ".last@text##最新章节：(第\\d+章).*##$1",
+    "expect": { "values": ["第1888章"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-regex-invalid-keeps-original",
+    "input": { "html": "<div class=\"book\"><span class=\"last\">最新章节：第1888章 完美世界</span></div>", "baseUrl": "https://www.example.com" },
+    "rule": ".last@text##(##",
+    "expect": { "values": ["最新章节：第1888章 完美世界"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-fallback-second-alternative",
+    "input": { "html": "<div class=\"book\"><h3 class=\"name\"><a href=\"/b\">遮天</a></h3></div>", "baseUrl": "https://www.example.com" },
+    "rule": ".none@text || h3.name a@text",
+    "expect": { "values": ["遮天"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-fallback-all-empty",
+    "input": { "html": "<div class=\"book\">x</div>", "baseUrl": "https://www.example.com" },
+    "rule": ".none@text || .also-none@text",
+    "expect": { "values": [] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-fallback-skips-unsupported-xpath",
+    "input": { "html": "<div class=\"book\"><p class=\"author\"><span>辰东</span></p></div>", "baseUrl": "https://www.example.com" },
+    "rule": "//div || p.author span@text",
+    "expect": { "values": ["辰东"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-legado-selector-chain",
+    "input": {
+      "html": "<div id=\"main\"><div class=\"book\"><h3 class=\"name\"><a href=\"/b/1024\">遮天</a></h3></div><div class=\"book\"><h3 class=\"name\"><a href=\"//m.example.com/b/2048\">完美</a></h3></div></div>",
+      "baseUrl": "https://www.example.com"
+    },
+    "rule": "class.book@tag.h3@tag.a@href",
+    "expect": { "values": ["https://www.example.com/b/1024", "https://m.example.com/b/2048"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-css-prefix",
+    "input": { "html": "<div class=\"book\"><h3 class=\"name\"><a href=\"/b\">遮天</a></h3></div>", "baseUrl": "https://www.example.com" },
+    "rule": "@css:h3.name a@text",
+    "expect": { "values": ["遮天"] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-empty-rule",
+    "input": { "html": "<div>x</div>", "baseUrl": "https://www.example.com" },
+    "rule": "",
+    "expect": { "values": [] }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-xpath-unsupported",
+    "input": { "html": "<div id=\"main\">x</div>", "baseUrl": "https://www.example.com" },
+    "rule": "//div[@id=\"main\"]",
+    "expect": { "error": "unsupported" }
+  },
+  {
+    "kind": "eval",
+    "id": "eval-embedded-rule-template",
+    "input": { "html": "<div class=\"card-other\"><i>12</i></div><div class=\"card-other\"><i>3</i></div>", "baseUrl": "" },
+    "rule": "{{@@div.card-other.0@i@text}}个收藏,{{@@div.card-other.1@i@text}}条留言",
+    "expect": { "values": ["12个收藏,3条留言"] }
+  }
+]

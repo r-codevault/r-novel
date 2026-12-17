@@ -1,0 +1,150 @@
+[
+  {
+    "bookSourceName": "CSS示例源",
+    "bookSourceUrl": "https://css.example.com",
+    "bookSourceGroup": "示例分组",
+    "bookSourceType": 0,
+    "enabled": true,
+    "bookSourceComment": "合成测试书源：CSS 搜索 / 目录 / 正文，含相对地址与 nextContentUrl",
+    "header": "{\"User-Agent\":\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36\"}",
+    "searchUrl": "/search?q={{key}}&p={{page}}",
+    "ruleSearch": {
+      "bookList": ".book-item",
+      "name": ".name@text",
+      "author": ".author@text",
+      "bookUrl": "h3.name a@href",
+      "coverUrl": "img@src",
+      "intro": ".intro@text",
+      "kind": ".kind@text",
+      "lastChapter": ".last@text",
+      "wordCount": ".words@text"
+    },
+    "ruleBookInfo": {
+      "name": "h1.book-title@text",
+      "author": ".author@text",
+      "intro": ".intro@text",
+      "coverUrl": ".cover img@src",
+      "tocUrl": "a.toc@href"
+    },
+    "ruleToc": {
+      "chapterList": ".chapters a",
+      "chapterName": "@text",
+      "chapterUrl": "@href"
+    },
+    "ruleContent": {
+      "content": "#content@html",
+      "nextContentUrl": "a.next@href"
+    }
+  },
+  {
+    "bookSourceName": "JSON示例源",
+    "bookSourceUrl": "https://json.example.com",
+    "bookSourceGroup": "示例分组",
+    "bookSourceType": 0,
+    "enabled": true,
+    "bookSourceComment": "合成测试书源：JSON API 搜索 / 目录 / 正文",
+    "searchUrl": "https://json.example.com/api/search?kw={{key}}&page={{page}}",
+    "ruleSearch": {
+      "bookList": "$.data.books[*]",
+      "name": "$.title",
+      "author": "$.author",
+      "bookUrl": "$.url",
+      "coverUrl": "$.cover",
+      "intro": "$.intro",
+      "kind": "$.kind",
+      "lastChapter": "$.lastChapter",
+      "wordCount": "$.words"
+    },
+    "ruleBookInfo": {
+      "name": "$.data.title",
+      "author": "$.data.author",
+      "intro": "$.data.intro",
+      "tocUrl": "$.data.tocUrl"
+    },
+    "ruleToc": {
+      "chapterList": "$.data.chapters[*]",
+      "chapterName": "$.title",
+      "chapterUrl": "$.url"
+    },
+    "ruleContent": {
+      "content": "$.data.content"
+    }
+  },
+  {
+    "bookSourceName": "脚本示例源",
+    "bookSourceUrl": "https://js.example.com",
+    "bookSourceGroup": "示例分组",
+    "bookSourceType": 0,
+    "enabled": true,
+    "bookSourceComment": "合成测试书源：searchUrl 使用 @js 与 java.md5Encode",
+    "searchUrl": "@js: 'https://js.example.com/search?token=' + java.md5Encode(key) + '&q=' + encodeURI(key)",
+    "ruleSearch": {
+      "bookList": "ul.result li",
+      "name": "a.title@text",
+      "author": "span.author@text",
+      "bookUrl": "a.title@href",
+      "coverUrl": "img@src",
+      "intro": "p.intro@text",
+      "lastChapter": "span.last@text"
+    },
+    "ruleBookInfo": {
+      "tocUrl": "a.toc@href"
+    },
+    "ruleToc": {
+      "chapterList": "ul.chapters a",
+      "chapterName": "@text",
+      "chapterUrl": "@href"
+    },
+    "ruleContent": {
+      "content": "div#chapter-content@text"
+    }
+  },
+  {
+    "bookSourceName": "GBK明文示例源",
+    "bookSourceUrl": "http://gbk.example.com",
+    "bookSourceGroup": "示例分组",
+    "bookSourceType": 0,
+    "enabled": true,
+    "bookSourceComment": "合成测试书源：http 明文 + GBK 声明",
+    "charset": "gbk",
+    "searchUrl": "/s.php?keyword={{key}}",
+    "ruleSearch": {
+      "bookList": "table.result tr",
+      "name": "td.name a@text",
+      "author": "td.author@text",
+      "bookUrl": "td.name a@href",
+      "lastChapter": "td.last@text"
+    },
+    "ruleToc": {
+      "chapterList": "#list dd a",
+      "chapterName": "@text",
+      "chapterUrl": "@href"
+    },
+    "ruleContent": {
+      "content": "#content@text"
+    }
+  },
+  {
+    "bookSourceName": "XPath不支持示例源",
+    "bookSourceUrl": "https://xpath.example.com",
+    "bookSourceGroup": "示例分组",
+    "bookSourceType": 0,
+    "enabled": true,
+    "bookSourceComment": "合成测试书源：故意使用 XPath，应被标为暂不支持",
+    "searchUrl": "/search?q={{key}}",
+    "ruleSearch": {
+      "bookList": "//div[@class='book']",
+      "name": ".//h3/a/text()",
+      "author": ".//p[@class='author']/text()",
+      "bookUrl": ".//h3/a/@href"
+    },
+    "ruleToc": {
+      "chapterList": "//div[@id='list']/a",
+      "chapterName": "./text()",
+      "chapterUrl": "./@href"
+    },
+    "ruleContent": {
+      "content": "//div[@id='content']"
+    }
+  }
+]

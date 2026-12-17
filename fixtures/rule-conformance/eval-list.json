@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "evalList",
+    "id": "list-html-fallback-second-selector",
+    "input": { "html": "<div class=\"a\"><ul><li>1</li></ul></div><div class=\"b\"><div class=\"list\"><li>2</li><li>3</li></div></div>", "baseUrl": "https://x.example.com" },
+    "ruleList": ".nope||.b .list li",
+    "expect": { "kind": "html", "values": ["2", "3"] }
+  },
+  {
+    "kind": "evalList",
+    "id": "list-json-items",
+    "input": { "json": { "data": { "books": [{ "title": "A" }, { "title": "B" }] } }, "baseUrl": "https://x.example.com" },
+    "ruleList": "$.data.books[*]",
+    "expect": { "kind": "json", "count": 2 }
+  },
+  {
+    "kind": "evalList",
+    "id": "list-explicit-json-with-html-present",
+    "input": { "html": "<div>x</div>", "json": { "data": { "books": [{ "title": "A" }, { "title": "B" }] } }, "baseUrl": "https://x.example.com" },
+    "ruleList": "@json:$.data.books[*]",
+    "expect": { "kind": "json", "count": 2 }
+  },
+  {
+    "kind": "evalList",
+    "id": "list-empty-rule",
+    "input": { "html": "<div>x</div>", "baseUrl": "https://x.example.com" },
+    "ruleList": "",
+    "expect": { "kind": "html", "count": 0 }
+  }
+]

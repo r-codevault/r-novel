@@ -1,0 +1,47 @@
+[
+  {
+    "kind": "encoding",
+    "id": "encoding-utf8",
+    "bytesBase64": "5q2j5paH5YaF5a65",
+    "expect": {
+      "encoding": "utf8",
+      "text": "正文内容"
+    }
+  },
+  {
+    "kind": "encoding",
+    "id": "encoding-utf8-bom",
+    "bytesBase64": "77u/56ys5LiA56ug",
+    "expect": {
+      "encoding": "utf8-bom",
+      "text": "第一章"
+    }
+  },
+  {
+    "kind": "encoding",
+    "id": "encoding-utf16le-bom",
+    "bytesBase64": "//4se4xO4Ho=",
+    "expect": {
+      "encoding": "utf16le",
+      "text": "第二章"
+    }
+  },
+  {
+    "kind": "encoding",
+    "id": "encoding-utf16be-bom",
+    "bytesBase64": "/v97LE6MeuA=",
+    "expect": {
+      "encoding": "utf16be",
+      "text": "第二章"
+    }
+  },
+  {
+    "kind": "encoding",
+    "id": "encoding-gb18030-fallback",
+    "bytesBase64": "1tDOxLLiytQ=",
+    "expect": {
+      "encoding": "gb18030",
+      "text": "中文测试"
+    }
+  }
+]

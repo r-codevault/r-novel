@@ -1,0 +1,51 @@
+[
+  {
+    "kind": "eval",
+    "id": "jsonpath-explicit-wildcard",
+    "input": { "json": { "code": 0, "data": { "books": [{ "title": "遮天", "author": "辰东", "tags": ["玄幻", "仙侠"], "id": 1024 }, { "title": "完美世界", "author": "辰东", "tags": [], "id": 2048 }] } }, "baseUrl": "https://x.example.com" },
+    "rule": "@json:$.data.books[*].title",
+    "expect": { "values": ["遮天", "完美世界"] }
+  },
+  {
+    "kind": "eval",
+    "id": "jsonpath-recursive-key",
+    "input": { "json": { "code": 0, "data": { "books": [{ "title": "遮天", "author": "辰东" }, { "title": "完美世界", "author": "辰东" }] } }, "baseUrl": "https://x.example.com" },
+    "rule": "$..author",
+    "expect": { "values": ["辰东", "辰东"] }
+  },
+  {
+    "kind": "eval",
+    "id": "jsonpath-negative-index",
+    "input": { "json": { "data": { "books": [{ "title": "遮天" }, { "title": "完美世界" }] } }, "baseUrl": "https://x.example.com" },
+    "rule": "data.books[-1].title",
+    "expect": { "values": ["完美世界"] }
+  },
+  {
+    "kind": "eval",
+    "id": "jsonpath-nested-wildcard",
+    "input": { "json": { "data": { "books": [{ "tags": ["玄幻", "仙侠"] }, { "tags": [] }] } }, "baseUrl": "https://x.example.com" },
+    "rule": "@json:$.data.books[*].tags[*]",
+    "expect": { "values": ["玄幻", "仙侠"] }
+  },
+  {
+    "kind": "eval",
+    "id": "jsonpath-missing-returns-empty",
+    "input": { "json": { "data": { "books": [] } }, "baseUrl": "https://x.example.com" },
+    "rule": "@json:$.data.notHere[*].title",
+    "expect": { "values": [] }
+  },
+  {
+    "kind": "eval",
+    "id": "jsonpath-explicit-wins-over-html",
+    "input": { "html": "<div><p>不应用这个</p></div>", "json": { "data": { "books": [{ "title": "遮天" }] } }, "baseUrl": "https://x.example.com" },
+    "rule": "@json:$.data.books[0].title",
+    "expect": { "values": ["遮天"] }
+  },
+  {
+    "kind": "eval",
+    "id": "jsonpath-filter-unsupported",
+    "input": { "json": { "data": { "books": [{ "id": 1024, "title": "遮天" }] } }, "baseUrl": "https://x.example.com" },
+    "rule": "$.data.books[?(@.id==1024)].title",
+    "expect": { "error": "syntax" }
+  }
+]

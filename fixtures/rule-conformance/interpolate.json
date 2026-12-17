@@ -1,0 +1,37 @@
+[
+  {
+    "kind": "interpolate",
+    "id": "interpolate-key-page-unicode",
+    "input": { "baseUrl": "https://www.example.com", "key": "遮 天", "page": 2 },
+    "template": "https://x.com/s?q={{key}}&p={{page}}",
+    "expect": { "value": "https://x.com/s?q=遮 天&p=2" }
+  },
+  {
+    "kind": "interpolate",
+    "id": "interpolate-json-root",
+    "input": { "json": { "data": { "books": [{ "title": "遮天" }] } }, "baseUrl": "https://x.example.com" },
+    "template": "{{$.data.books[0].title}}",
+    "expect": { "value": "遮天" }
+  },
+  {
+    "kind": "interpolate",
+    "id": "interpolate-book-field",
+    "input": { "book": { "title": "遮天", "author": "辰东" }, "baseUrl": "https://x.example.com" },
+    "template": "{{book.title}}/{{book.author}}",
+    "expect": { "value": "遮天/辰东" }
+  },
+  {
+    "kind": "interpolate",
+    "id": "interpolate-source-name",
+    "input": { "sourceName": "示例源", "baseUrl": "https://x.example.com" },
+    "template": "{{source.name}}",
+    "expect": { "value": "示例源" }
+  },
+  {
+    "kind": "interpolate",
+    "id": "interpolate-unknown-stays",
+    "input": { "baseUrl": "https://x.example.com" },
+    "template": "/search/{{unknownVar}}/{{page}}",
+    "expect": { "value": "/search/{{unknownVar}}/1" }
+  }
+]
