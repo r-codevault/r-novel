@@ -1,7 +1,8 @@
 # r-novel Android App 迁移设计
 
 > 方案 A：纯原生 Kotlin + Jetpack Compose（Kotlin 重写书源规则引擎）  
-> 版本：v1.0 ｜ 2026-12-16 ｜ 状态：设计稿（未开始 App 业务开发）
+> 版本：v1.0 ｜ 2026-12-16（v1.1 修订 2026-12-17）｜ 状态：设计稿（未开始 App 业务开发）
+> 开发实施手册（环境/脚手架/数据表/规则移植/任务拆解/自检）：`docs/app-development-guide.md`
 
 ---
 
@@ -105,7 +106,7 @@
 |---|---|---|---|
 | 书源 JSON 数据格式（字段、语义、legado 兼容） | **共享同一份 schema**（文档 + 夹具 + 类型定义） | 读写 | 读写，未知字段原样透传 |
 | 数据包格式（bundle v1 / v2） | **共享同一份格式** | 读写 | 读写 |
-| 规则求值引擎 | **不共享代码，共享行为**：同一套「规则一致性夹具」 | TS（`packages/core`） | Kotlin（`engine-rules` 模块） |
+| 规则求值引擎 | **不共享代码，共享行为**：同一套「规则一致性夹具」 | TS（`packages/core`） | Kotlin（`:novel-core` 模块的 `rules` 包） |
 | JS 沙箱 `java.*` API | 共享 API 清单与行为（`sandbox.ts` 的契约，含 UNSUPPORTED 清单） | Node `vm` / 纯 JS 兜底 | QuickJS + Kotlin bridge + JS polyfill |
 | UI、存储、下载、系统集成 | 各自实现 | Vue / 文件 / Node | Compose / Room / 前台服务 |
 
@@ -134,7 +135,7 @@
        "expect": "斗破"
      }
      ```
-   - TS 端测试（`apps/vscode/scripts/test-rules-conformance.js`）与 Android 端 JVM 单测（`engine-rules/src/test`）**读取同一批文件**，逐条断言。
+   - TS 端测试（`apps/vscode/scripts/test-rules-conformance.js`）与 Android 端 JVM 单测（`:novel-core` 的 `src/test`）**读取同一批文件**，逐条断言。
    - `##正则##`、`{{}}`、`@js`、JSONPath、编码、URL 拼接、错误类型（unsupported/syntax/empty）都有用例；优先级：先把现有 `test-rules-*.js` 里的断言迁入夹具，再补边界样例。
    - CI 门禁：夹具在两端都通过才允许合并；修改引擎必须附带夹具变更。
 2. **离线差分测试（golden test）**
@@ -168,7 +169,7 @@
 │    notes 笔记 │ history 历史 │ profile 我的 / 数据导入导出 │ settings 设置          │
 ├───────────────────────────────────────────────────────────────────────────────────┤
 │  domain（纯 Kotlin，可单测）                                                       │
-│    engine-rules   规则求值（CSS/HTML/JSONPath/URL/模板/正则/@js 契约）              │
+│    rules          规则求值（CSS/HTML/JSONPath/URL/模板/正则/@js 契约）              │
 │    engine-online  搜索聚合 · 在线详情/目录/正文 · 换源 · 书源检测                    │
 │    reader         分章/分页算法 · 编码识别 · 阅读进度与已读状态                     │
 │    bundle         DataBundle v1/v2 编解码 · 合并策略 · 去重                         │
@@ -214,7 +215,7 @@ Gradle 模块建议（先少后多，避免过度拆分）：
 
 DataStore 键：
 
-- `settings.*`：与现有 `novelReader.settings` 字段对齐（`fontSize`、`fontFamily`、`lineHeight`、`paragraphSpacing`、`theme`、`contentWidth`、`uiFontSize`、`shortcutPrev`、`shortcutNext`、`showStatusBar`、`sideNavMode`、`restoreOnStartup`、`widthRatio`、`province`、`term`、`festival`、`fabLeft`、`fabTop`），App 新增键（`pageAnim`、`volumeKeyPage`、`tapZone`、`autoNight`、`keepScreenOn`、`wifiOnlyDownload`）在导出时放进 `novelReader.settings` 的未知字段或 `appSettings` 段，不破坏旧端读取。
+- `settings.*`：**共享字段**（`fontSize`、`fontFamily`、`lineHeight`、`paragraphSpacing`、`theme`）与现有 `novelReader.settings` 做映射读写（主题 id 映射与桌面独有字段保留规则见开发手册 §4.4；桌面 `shortcutPrev/Next`、`widthRatio`、`province/term/festival`、`contentWidth` 等原样保存在 `legacy.settingsRaw` 中随导出回写）。**App 独有设置**（`letterSpacing`、`pageMarginDp`、`pageAnim`、`tapTurnEnabled`、`volumeKeyPage`、`showChapterTitle`、`autoNight`、`keepScreenOn`、`wifiOnlyDownload`）存独立键 `novelReader.appSettings`，不污染 `novelReader.settings`、不破坏旧端读取。
 - 机器相关键（`novelReader.cachePath` 等）不进数据包，与现有 `LOCAL_ONLY_STATE_KEYS` 一致。
 
 ### 6.2 本地目录（App 私有存储）
@@ -279,7 +280,7 @@ context.filesDir/r-novel/
 
 ### 7.4 网络层
 
-- OkHttp：连接超时 10s、读超时 15s、重试 1 次；`User-Agent` 默认使用移动端 UA（与桌面端区分可配置），书源 `header` JSON 覆盖。
+- OkHttp：连接超时 10s、读超时 15s、重试 1 次；`User-Agent` 默认与桌面端 `http.ts` 一致（Chrome 桌面 UA，避免移动 UA 让站点返回不同 HTML 导致规则失配），书源 `header` JSON 可覆盖。
 - CookieJar：内存 + 持久化（按域名存到 Room/文件），搜索/目录/正文共享同一套 Cookie。
 - 响应解码：读 `Content-Type` charset / 书源 `charset` / 字节嗅探（同 `encoding.ts`），GBK/GB18030 站点正常解码。
 - 并发：搜索默认同时查询前 N 个启用源（按 `customOrder` 与质量排序），每源超时 8–10s；结果按 `name+author` 聚合，优先展示多源命中的条目。
@@ -313,8 +314,8 @@ context.filesDir/r-novel/
   3. 主题：圆形色点一排（羊皮纸/米黄/夜间/省电/护眼，羊皮纸为默认并排第一；选中项强调色外圈 + 实底勾；夜间/省电/护眼圆内带小字标签）+「更多」入口；
   4. 快捷入口行：翻页方式、显示设置、更多设置三个胶囊按钮。
 - **二级面板**（点一级面板红框内任一入口触发：一级面板向下收起，二级面板自底部向上弹出；二级面板左上角为向下箭头「∨」按钮，点击它或点面板以外的区域 → 二级向下收起、一级自底部向上弹出；无「完成」按钮，改动即时生效）：
-  - **字体与间距**：顶部「∨ + 标题」；下方两列滑条（页边距 / 行距 / 段间距 / 字距，胶囊滑轨 + 白色圆点，标签行右侧显示当前档位）；再下方 2 列字体卡片（宋体 / 黑体 / 楷体 / 系统默认，各自字体渲染，选中项白底 + 金色勾，参考起点「文字设置」）。
-  - **翻页方式**：仿真 / 覆盖 / 平移 / 滚动 / 无 5 个图标卡 + 一句说明。
+  - **字体与间距**：顶部「∨ + 标题」；下方两列滑条（页边距 / 行距 / 段间距 / 字距，胶囊滑轨 + 白色圆点，标签行右侧显示当前档位）；再下方 2 列字体卡片（宋体 / 黑体 / 楷体 / 系统默认，各自字体渲染；选中项为透明底 + 2px 强调色描边 + 强调色加粗文字/勾，未选为实色控件底，参考起点「文字设置」）。
+  - **翻页方式**：覆盖 / 平移 / 滚动 / 无 4 个图标卡 + 一句说明（原型中的「仿真」为 M5 可选增强目标态，首版不显示）。
   - **显示设置**：显示章节标题、显示状态栏、跟随系统自动夜间、保持屏幕常亮四个开关（带副文案）。
   - **更多设置**：音量键翻页、点击左右区域翻页两个开关 + 点击区域示意（左 1/3 上一页 / 中间呼出菜单 / 右 1/3 下一页；默认高亮中间「呼出菜单」）。
 - 一级 / 二级面板与呼出菜单顶栏同色（正文同色系、深一档），均无蒙层、无阴影、直角硬边；夜间主题下同步换深色。
@@ -441,24 +442,29 @@ context.filesDir/r-novel/
 v2 目标：解决「换设备后本地 TXT 文件找不到」的问题，支持把书籍本体与缓存一起带走。
 
 - 容器：`.rnbundle` **zip**；`bundle.json`（manifest）+ `novel-books/*.txt` + `offline-cache/...` + `online-cache/...`；导入端按文件头 `PK` 与扩展名识别 v1(JSON) / v2(zip)。
-- `bundle.json` 在 v1 基础上新增（保持 v1 字段可直接被旧端消费）：
+- 导出分两种（v1.1 修订：避免「仅记录」被现有桌面端拒读）：
+  - **仅记录（默认）**：**保持 v1 JSON**（`formatVersion: 1`），只含 state/sourcesText/笔记/历史/设置，可选附 `data.appBooks` 元数据（书指纹、进度；旧端忽略未知字段）。现有插件/浏览器端**无需改动直接可读**。
+  - **含书籍与缓存**：`.rnbundle` zip（`formatVersion: 2`），结构见下；桌面端需按开发手册 §8.4 做一次小改（`dataBundle.ts` 增加 zip 入口与按 bookId/指纹绑定书籍），列入阶段 M3。
+- v2 `bundle.json` 在 v1 基础上新增：
   ```jsonc
   {
     "app": "r-novel", "kind": "data-bundle", "formatVersion": 2, "source": "android",
-    "bookIdentity": "sha1(size + 文件名 + 前 64KB) → bookId",
+    "withBooks": true,
     "data": {
-      "state": { /* 与 v1 相同，保留 novelReader.shelf 兼容字段 */ },
+      "state": { /* 与 v1 相同，保留 novelReader.shelf 兼容字段及 novelReader.appSettings */ },
       "sourcesText": "…",
-      "books": [{ "bookId": "…", "title": "…", "author": "…", "chapterIndex": 513, "scrollRatio": 0.4, "totalChapters": 761, "readChapters": [1,2], "fingerprint": { "size": 123, "sha1": "…" }, "includeFile": true }],
-      "offlineCache": [{ "path": "…", "bookId": "…", "base64": "…" }],
-      "withBooks": true
+      "books": [{
+        "bookId": "指纹 v1：sha1(size + '|' + fileName + '|' + sha1Hex(前 64KB))",
+        "bookKey": "local:<bookId>", "title": "…", "author": "…", "fileName": "….txt",
+        "fingerprint": { "size": 123, "fileName": "….txt", "sha1Head64k": "…" },
+        "includeFile": true
+      }],
+      "offlineCache": [], "onlineCache": []
     }
   }
   ```
-- 导出选项：「仅记录」（不含书籍/缓存，JSON 与 v1 体积相当，可被插件/浏览器现有导入直接读 state/sourcesText 的已知字段）/「含书籍与缓存」（zip，带上 `novel-books` 的 TXT 与缓存）。
-- 兼容策略：
-  - App 导出「仅记录」时 `formatVersion` 仍写 2（带 `books` 扩展），**旧端读取**需要 `packages/host/src/dataBundle.ts` 与 `applyBundle` 做一次小改：遇到 `formatVersion: 2` 时读取 `state`/`sourcesText`/`books`（按 `filePath`/`title+author` 匹配桌面书库）并忽略未知字段——这是插件/浏览器端在互通上唯一需要跟进的改动，列入阶段 M3。
-  - 若不改旧端，可额外提供「v1 兼容导出」开关（只写 v1 字段）。
+  包内文件：`bundle.json`、`novel-books/<fileName>.txt`（includeFile=true 的书）、`offline-cache/…`、`online-cache/…`；解压需校验路径（防 zip-slip）与体积上限。
+
 - 导入 v2：App 解 zip 到 `imports/`，校验后按 11.3 绑定书籍，合并进 Room 与私有目录。
 
 ### 11.3 跨设备书籍绑定（本地 TXT 的路径问题）
@@ -596,17 +602,17 @@ v2 目标：解决「换设备后本地 TXT 文件找不到」的问题，支持
 | `@js` 兼容性（QuickJS 与 Rhino/Node 语义差异、老式 JS 写法） | 约 51% 书源受影响 | polyfill 与 `sandbox.ts` 保持同源；执行超时/内存上限；差分样本覆盖含 JS 的 10–20 个真实书源 |
 | 书源站点网络环境差异（UA、Cookie、TLS、反爬） | 搜索/正文失败率 | 网络参数与桌面端 `sourceHttp.ts` 对齐；允许用户自定义 UA；不引入绕过验证码的能力 |
 | 书源格式后续扩展需要双端同步 | 维护成本 | 变更矩阵 + 夹具门禁 + `raw_json` 透传 + 能力位；长期可评估 KMP/Rust 单内核（第 4.4 节） |
-| bundle v2 需要桌面端一次小改 | 旧端无法直接读 v2 | 提供「v1 兼容导出」开关；桌面端 v2 读取改动小、可独立发布 |
+| bundle v2 需要桌面端一次小改 | 旧端无法直接读 v2 | 「仅记录」默认导出 v1（旧端直接可读）；仅「含书籍与缓存」才用 v2；桌面端 v2 读取改动列入 M3 |
 | 本地 TXT 跨设备绑定失败 | 导入后书找不到 | 指纹/书名作者匹配 + 待匹配占位 + 引导选文件 |
 | 版权与合规 | 上架/分发风险 | 不内置书源与内容；仅本地离线阅读工具定位；隐私政策；应用商店如限制则侧载分发 |
 | 包体与启动（Compose + QuickJS） | 首版偏大 | R8、资源压缩、按需加载 QuickJS；保留基线配置（baseline profiles） |
 
-### 待确认问题（进入 M0 前）
+### 原待确认问题（已在开发手册 §0.3 定稿）
 
-1. App 包名与最低系统版本（建议 `com.rnovel.reader`，minSdk 26）。
-2. 是否需要「应用内直接接收分享的 `.txt`/`.rnbundle`」（建议做，成本低）。
-3. 书源检测并发与超时默认值（建议并发 16、单源超时 10s）。
-4. v2 数据包「含书籍与缓存」是否默认勾选（建议默认仅记录，含书籍作为可选）。
+1. 包名与最低系统版本 → `com.rnovel.reader`，minSdk 26、targetSdk 35。
+2. 应用内接收系统分享 → 做：`ACTION_SEND/SEND_MULTIPLE/VIEW` 的 `text/plain`（.txt）；`.rnbundle` 导入走应用内 SAF 选择文件。
+3. 书源检测并发与超时 → 并发 6（与搜索一致）、单源超时 12s、关键词「我的」（对齐桌面端检测）。
+4. 导出默认 → 「仅记录」v1 JSON 为默认；「含书籍与缓存」v2 zip 为可选。
 
 ---
 
