@@ -17,8 +17,8 @@ node dist/cli.js --port 17890 --no-open # 可选参数
 
 - 默认端口 `17890`（被占用自动顺延到下一个可用端口）
 - 启动 URL 带一次性 token（`http://127.0.0.1:17890/?token=…`），`/api/*` 都校验 token 与 `Origin`/`Host`，防止本机其它网页调用本地接口
-- 页面右下角有连接状态与「重连」「退出服务」按钮；关掉页面 30 分钟后服务自动退出（后台进程不会一直挂着）
-  - 服务断开时状态变红显示「服务已断开」，此时点界面会弹出「请点击右下角重连」提示（不再无反应）；点「重连」会重新取当前会话 token、重建 SSE 并重新拉取数据
+- 左侧侧边栏底部有本地服务连接状态与「重连」「退出服务」按钮；侧栏收起时只保留一个状态圆点（绿=已连接 / 红=断开或已退出 / 黄=连接中）；关掉页面 30 分钟后服务自动退出（后台进程不会一直挂着）
+  - 服务断开时状态变红显示「服务已断开」，此时点界面会弹出「请在左侧栏底部点重连」提示（不再无反应）；点「重连」会重新取当前会话 token、重建 SSE 并重新拉取数据
   - 服务重新启动后（桌面图标 / 命令行）旧页面会自动检测并重连，不用手动刷新；主动「退出服务」后重新启动也会自动恢复
 - 再次双击桌面图标：如果服务还在，会直接打开浏览器（复用同一个 token 的 URL）
 
@@ -100,7 +100,7 @@ server.json          运行中服务的端口与 token（单实例检测用，�
   └─ @r-novel/ui：同一份 Vue 界面（public/index.html 加载 /assets/reader.js + reader.css）
 ```
 
-- `public/bridge.js`：页面侧的 webview 桥——提供 `window.acquireVsCodeApi()`（postMessage → `POST /api/msg`；下行消息由 `EventSource /api/events` 派发为 `window` 的 `message` 事件，与 VS Code webview 行为一致），以及宿主弹窗/toast/下载的页面交互；同时维护连接状态、右下角「重连 / 退出服务」控件与断线提示
+- `public/bridge.js`：页面侧的 webview 桥——提供 `window.acquireVsCodeApi()`（postMessage → `POST /api/msg`；下行消息由 `EventSource /api/events` 派发为 `window` 的 `message` 事件，与 VS Code webview 行为一致），以及宿主弹窗/toast/下载的页面交互；同时维护连接状态与断线提示，并通过 `window.__rNovelService`（current / subscribe / reconnect / exit）供 `SideMenu.vue` 在左侧栏底部渲染状态、重连与退出服务（VS Code 插件无此对象，不渲染）
   - 心跳：服务端每 25s 经 SSE 发一条 `{"type":"__hb"}`（页面侧忽略），页面 65s 没收到任何消息视为半开连接并主动重建
   - 重连：`GET /api/ping` 探测服务是否在跑 → `GET /api/session`（只允许同源请求）拿当前 token 并写回地址栏 → 重建 SSE → 补发 `ready` 让宿主重发 `init` 刷新数据；服务未运行时每 2s 轮询，恢复后自动重连
 - 宿主下发 `init.slackerAvailable=false`，侧栏据此隐藏「摸鱼模式」入口

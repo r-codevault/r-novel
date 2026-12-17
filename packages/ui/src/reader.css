@@ -992,6 +992,86 @@
     flex: none;
   }
 
+  /* ---------- 侧栏底部: 本地服务状态 + 重连 / 退出(仅浏览器版渲染) ----------
+     贴底(sticky)不随菜单滚动丢失; 收起(48px)时只保留一个状态圆点。 */
+  .menu-service {
+    margin-top: auto;
+    flex: none;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    padding: 0 12px 12px;
+    background: var(--sp-bg);
+    box-sizing: border-box;
+  }
+  .menu-service-divider { margin: 0 0 4px; }
+  .menu-service-status {
+    display: flex; align-items: center; gap: 7px;
+    min-width: 0; padding-left: 2px;
+    font-size: var(--ui-font-sub);
+    color: var(--sp-muted);
+    white-space: nowrap;
+  }
+  .menu-service-dot {
+    width: 8px; height: 8px; border-radius: 50%; flex: none;
+    background: var(--success);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 22%, transparent);
+    transition: background .15s;
+  }
+  .menu-service[data-state="connecting"] .menu-service-dot,
+  .menu-service[data-state="reconnecting"] .menu-service-dot {
+    background: #d29922;
+    box-shadow: 0 0 0 2px rgba(210, 153, 34, .22);
+    animation: rn-svc-pulse 1s ease-in-out infinite;
+  }
+  .menu-service[data-state="offline"] .menu-service-dot,
+  .menu-service[data-state="exited"] .menu-service-dot {
+    background: var(--danger);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 24%, transparent);
+  }
+  .menu-service[data-state="offline"] .menu-service-dot { animation: rn-svc-pulse 1.6s ease-in-out infinite; }
+  .menu-service[data-state="offline"] .menu-service-status { color: var(--danger); font-weight: 600; }
+  .menu-service[data-state="exited"] .menu-service-status { color: var(--sp-muted); }
+  .menu-service-actions { display: flex; gap: 6px; }
+  .menu-service-btn {
+    flex: 1 1 0; min-width: 0;
+    padding: 5px 4px;
+    border-radius: 6px;
+    border: 1px solid var(--sp-border-strong);
+    background: var(--sp-control-bg);
+    color: var(--sp-fg);
+    font-family: var(--vscode-font-family, inherit);
+    font-size: var(--ui-font-xs);
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .12s, border-color .12s, color .12s;
+  }
+  .menu-service-btn:hover:not(:disabled) { background: var(--sp-hover); border-color: var(--sp-accent); color: var(--sp-accent); }
+  .menu-service-btn:disabled { opacity: .45; cursor: default; }
+  .menu-service[data-state="offline"] .menu-service-btn:first-child {
+    background: var(--sp-accent);
+    border-color: var(--sp-accent);
+    color: var(--sp-accent-fg);
+    font-weight: 600;
+  }
+  .menu-service[data-state="offline"] .menu-service-btn:first-child:hover:not(:disabled) {
+    background: var(--sp-accent); border-color: var(--sp-accent); color: var(--sp-accent-fg); opacity: .9;
+  }
+  @keyframes rn-svc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+  /* 侧栏收起(48px): 只显示一个状态圆点(绿=已连接 / 红=断开或已退出 / 黄=连接中) */
+  .menu:not(.expanded) .menu-service { align-items: center; padding: 0 0 14px; gap: 0; }
+  .menu:not(.expanded) .menu-service-divider { display: none; }
+  .menu:not(.expanded) .menu-service-status { justify-content: center; width: 100%; padding: 0; gap: 0; }
+  .menu:not(.expanded) .menu-service-text,
+  .menu:not(.expanded) .menu-service-actions { display: none; }
+  .menu:not(.expanded) .menu-service-dot { width: 9px; height: 9px; }
+
   /* ---------- 焦点框: 鼠标点击不留框(点完就"挂"在按钮上很难看), 键盘导航仍保留 ---------- */
   button:focus:not(:focus-visible),
   select:focus:not(:focus-visible),

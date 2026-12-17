@@ -3,7 +3,7 @@
  * SideMenu.vue — 左侧常驻功能菜单(占位式: 参与标准流, 展开时把正文推右)
  * 菜单项只负责"打开对应弹窗", 弹窗互斥由 App 统一保证。
  */
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { state, send } from '../composables/vscode';
 import { persistSettings } from '../store';
 // 品牌 logo 小图(48px, 米色圆角底+图形留白); 构建时 <4KB 自动内联为 data URL
@@ -144,6 +144,58 @@ function toggle(item: MenuItem): void {
 function startSlacker(): void {
   send({ type: 'slackerStart' });
 }
+
+// ---------------------------------------------------------------- 本地服务(仅浏览器版)
+
+/** bridge.js 注入的本地服务接口; VS Code 插件与单测环境没有 → 侧栏不渲染该区域 */
+interface LocalServiceApi {
+  current(): string;
+  subscribe(cb: (s: string) => void): () => void;
+  reconnect(): void;
+  exit(): void;
+}
+const serviceApi: LocalServiceApi | null = typeof window !== 'undefined'
+  ? ((window as unknown as { __rNovelService?: LocalServiceApi }).__rNovelService || null)
+  : null;
+/** connecting | online | reconnecting | offline | exited */
+const serviceState = ref<string>(serviceApi ? serviceApi.current() : '');
+let unsubscribeService: (() => void) | null = null;
+
+onMounted(function () {
+  if (!serviceApi) { return; }
+  unsubscribeService = serviceApi.subscribe(function (s) { serviceState.value = s; });
+});
+onUnmounted(function () {
+  if (unsubscribeService) { unsubscribeService(); unsubscribeService = null; }
+});
+
+const serviceLabel = computed(function () {
+  switch (serviceState.value) {
+    case 'online': return '服务已连接';
+    case 'reconnecting': return '重连中…';
+    case 'offline': return '服务已断开';
+    case 'exited': return '服务已退出';
+    default: return '连接服务中…';
+  }
+});
+const serviceTitle = computed(function () {
+  switch (serviceState.value) {
+    case 'online': return '本地服务已连接';
+    case 'reconnecting': return '正在重连本地服务…';
+    case 'offline': return '本地服务已断开，展开左侧栏后可点「重连」';
+    case 'exited': return '本地服务已退出，展开左侧栏后可点「重连」';
+    default: return '正在连接本地服务…';
+  }
+});
+const serviceBusy = computed(function () { return serviceState.value === 'reconnecting'; });
+const serviceExitLabel = computed(function () { return serviceState.value === 'exited' ? '已退出' : '退出服务'; });
+
+function reconnectService(): void {
+  if (serviceApi) { serviceApi.reconnect(); }
+}
+function exitService(): void {
+  if (serviceApi) { serviceApi.exit(); }
+}
 </script>
 
 <template>
@@ -203,5 +255,20 @@ function startSlacker(): void {
       <span class="menu-ico" v-html="SVG_SLACKER"></span>
       <span class="menu-label">摸鱼模式</span>
     </button>
+
+    <!-- 本地服务(仅浏览器版): 状态 + 重连 / 退出服务; 侧栏收起时只显示一个状态圆点 -->
+    <div v-if="serviceApi" class="menu-service" :data-state="serviceState" role="group" aria-label="本地服务">
+      <div class="menu-divider menu-service-divider" aria-hidden="true"></div>
+      <div class="menu-service-status" :title="serviceTitle" :aria-label="serviceTitle" role="status" aria-live="polite">
+        <span class="menu-service-dot" aria-hidden="true"></span>
+        <span class="menu-service-text">{{ serviceLabel }}</span>
+      </div>
+      <div class="menu-service-actions">
+        <button type="button" class="menu-service-btn" :disabled="serviceBusy"
+          title="重新连接本地服务并刷新数据" @click="reconnectService">{{ serviceBusy ? '重连中…' : '重连' }}</button>
+        <button type="button" class="menu-service-btn" :disabled="serviceState !== 'online'"
+          title="退出本地服务（关闭后台进程）" @click="exitService">{{ serviceExitLabel }}</button>
+      </div>
+    </div>
   </nav>
 </template>

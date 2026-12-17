@@ -6,8 +6,8 @@
  *      - 下行消息      ← EventSource /api/events → window.dispatchEvent(new MessageEvent('message'))
  * 2) 宿主交互协议(__dialog): 网页模态框(确认 / 输入 / 列表 / 选文件上传 / 另存文件名 / 剪贴板)
  * 3) 宿主事件: __toast / __download / __title / __focus
- * 4) 右下角: 本地服务连接状态 + 「重连」「退出服务」
- *      - 服务断开(后台进程退出/重启/休眠失联)时状态变红并提示, 此时点界面不会再"没反应也没提示"
+ * 4) 本地服务连接状态 + 「重连」「退出服务」: 通过 window.__rNovelService 暴露给左侧侧边栏(SideMenu)渲染
+ *      - 服务断开(后台进程退出/重启/休眠失联)时状态点变红并提示, 此时点界面不会再"没反应也没提示"
  *      - 「重连」/ 服务恢复后自动重连: 重新取 /api/session 的 token、重建 SSE、补发 ready 让宿主重下 init
  */
 (function () {
@@ -39,6 +39,8 @@
   var pollTimer = null;
   var reconnecting = null;
   var lastHintAt = 0;
+  /** 侧边栏(SideMenu)订阅连接状态: cb(conn) */
+  var serviceListeners = [];
 
   // SSE 连接建立前的上行消息先排队: 页面 onMounted 会立刻发 ready, 若此时 /api/events
   // 还没握手完成, 宿主没有连接可回包, init 会直接丢失(表现为页面停在空态/旧主题)。
@@ -520,7 +522,7 @@
     startPolling();
     if (!silent && (prev !== 'offline' || prevReason !== reason)) {
       if (reason === 'down') {
-        toast('error', '本地服务已断开（后台服务未运行），点击右下角「重连」，或从桌面图标重新启动');
+        toast('error', '本地服务已断开（后台服务未运行），在左侧栏底部点「重连」，或从桌面图标重新启动');
       } else if (reason === 'auth') {
         toast('error', '本地服务重连失败，请刷新页面或重新从桌面图标打开');
       }
@@ -568,32 +570,18 @@
     return p;
   }
 
-  // ---------------------------------------------------------------- 右下角: 连接状态 + 重连 / 退出服务
+  // ---------------------------------------------------------------- 侧边栏: 连接状态 + 重连 / 退出服务
 
-  var ctl = null; // { wrap, text, reBtn, exitBtn }
-
-  function stateLabel() {
-    if (conn === 'online') { return '已连接'; }
-    if (conn === 'reconnecting') { return '重连中…'; }
-    if (conn === 'offline') { return '服务已断开'; }
-    if (conn === 'exited') { return '服务已退出'; }
-    return '连接中…';
-  }
-
-  function updateCtl() {
-    if (!ctl) { return; }
-    ctl.wrap.setAttribute('data-state', conn);
-    ctl.text.textContent = stateLabel();
-    ctl.reBtn.disabled = conn === 'reconnecting';
-    ctl.reBtn.textContent = conn === 'reconnecting' ? '重连中…' : '重连';
-    ctl.exitBtn.disabled = conn !== 'online';
-    ctl.exitBtn.textContent = conn === 'exited' ? '已退出' : '退出服务';
-    ctl.exitBtn.title = conn === 'exited' ? '服务已退出' : '退出本地服务（关闭后台进程）';
+  function notifyService() {
+    for (var i = 0; i < serviceListeners.length; i++) {
+      try { serviceListeners[i](conn); } catch (e) { /* ignore */ }
+    }
   }
 
   function setConn(state) {
+    if (conn === state) { return; }
     conn = state;
-    updateCtl();
+    notifyService();
   }
 
   function notifyOfflineHint() {
@@ -603,9 +591,9 @@
     if (offlineReason === 'exited') {
       toast('warn', '本地服务已退出：双击桌面「小说阅读器」图标重新启动，稍等会自动重连');
     } else if (offlineReason === 'down') {
-      toast('warn', '本地服务未运行：双击桌面「小说阅读器」图标启动，再点右下角「重连」');
+      toast('warn', '本地服务未运行：双击桌面「小说阅读器」图标启动，再在左侧栏底部点「重连」');
     } else {
-      toast('warn', '本地服务已断开，请点击右下角「重连」恢复');
+      toast('warn', '本地服务已断开，请在左侧栏底部点「重连」恢复');
     }
   }
 
@@ -635,42 +623,23 @@
     });
   }
 
-  function mountControls() {
-    var wrap = el('div');
-    wrap.id = 'rn-ctl';
-    var pill = el('span');
-    pill.id = 'rn-conn-pill';
-    pill.title = '本地服务连接状态';
-    var dot = el('i');
-    dot.id = 'rn-conn-dot';
-    var txt = el('span');
-    txt.id = 'rn-conn-text';
-    pill.appendChild(dot);
-    pill.appendChild(txt);
-    var reBtn = el('button', 'rn-ctl-btn');
-    reBtn.id = 'rn-reconnect-btn';
-    reBtn.type = 'button';
-    reBtn.title = '重新连接本地服务并刷新页面数据';
-    reBtn.textContent = '重连';
-    reBtn.addEventListener('click', onReconnectClick);
-    var exitBtn = el('button', 'rn-ctl-btn');
-    exitBtn.id = 'rn-exit-btn';
-    exitBtn.type = 'button';
-    exitBtn.textContent = '退出服务';
-    exitBtn.addEventListener('click', onExitClick);
-    wrap.appendChild(pill);
-    wrap.appendChild(reBtn);
-    wrap.appendChild(exitBtn);
-    document.body.appendChild(wrap);
-    ctl = { wrap: wrap, text: txt, reBtn: reBtn, exitBtn: exitBtn };
-    updateCtl();
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountControls);
-  } else {
-    mountControls();
-  }
+  // 给 UI(SideMenu.vue) 用: 状态查询 / 订阅 / 触发重连与退出
+  try {
+    window.__rNovelService = {
+      current: function () { return conn; },
+      subscribe: function (cb) {
+        if (typeof cb !== 'function') { return function () {}; }
+        serviceListeners.push(cb);
+        try { cb(conn); } catch (e) { /* ignore */ }
+        return function () {
+          var i = serviceListeners.indexOf(cb);
+          if (i >= 0) { serviceListeners.splice(i, 1); }
+        };
+      },
+      reconnect: onReconnectClick,
+      exit: onExitClick,
+    };
+  } catch (e) { /* ignore */ }
 
   // 半开连接看门狗: 服务端每 25s 推一条 __hb 心跳, 超时(休眠/连接僵死)主动重建
   setInterval(function () {
