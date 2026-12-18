@@ -27,13 +27,60 @@ export function chapterParts(title: string): { no: string; name: string } {
   const key = volumeKey(t);
   if (key) {
     const rest = t.slice(t.indexOf(key) + key.length).replace(/^[\s:：、]+/, '');
-    if (/^第[0-9０-９一二三四五六七八九十百千零两]+[章节回]/.test(rest)) { t = rest; }
+    if (/第[0-9０-９一二三四五六七八九十百千零两]+[章节回]/.test(rest)
+      || /^[0-9０-９一二三四五六七八九十百千零两]+[章节回]/.test(rest)) { t = rest; }
   }
   const m = /^(第[0-9０-９一二三四五六七八九十百千零两]+[章节回卷部篇集])(.*)$/.exec(t);
   if (m) { return { no: m[1], name: m[2].trim() }; }
+  // 源站漏写「第」的章节号(如「十四章 换命」): 归一成 第十四章
+  const m1 = /^([0-9０-９一二三四五六七八九十百千零两]+[章节回])(.*)$/.exec(t);
+  if (m1) { return { no: '第' + m1[1], name: m1[2].trim() }; }
   const m2 = /^(Chapter\s*\d+)(.*)$/i.exec(t);
   if (m2) { return { no: m2[1], name: m2[2].trim() }; }
   return { no: '', name: t };
+}
+
+const CN_DIGIT: Record<string, number> = {
+  零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+};
+
+/** 中文/阿拉伯数字章节号 → 数值(用于识别「第33章」后面的「第34章」连续章节) */
+function parseOrdinal(text: string): number | null {
+  const raw = String(text || '').trim();
+  if (!raw) { return null; }
+  const ascii = raw.replace(/[０-９]/g, function (ch) {
+    return String.fromCharCode(ch.charCodeAt(0) - 0xfee0);
+  });
+  if (/^\d+$/.test(ascii)) { return Number(ascii); }
+  let section = 0;
+  let num = 0;
+  let any = false;
+  for (const ch of raw) {
+    const d = CN_DIGIT[ch];
+    if (d !== undefined) { num = d; any = true; continue; }
+    if (ch === '十') { section += (num || 1) * 10; num = 0; any = true; continue; }
+    if (ch === '百') { section += (num || 1) * 100; num = 0; any = true; continue; }
+    if (ch === '千') { section += (num || 1) * 1000; num = 0; any = true; continue; }
+    return null;
+  }
+  return any ? section + num : null;
+}
+
+function stripVolumePrefix(title: string): string {
+  const t = title.trim();
+  const key = volumeKey(t);
+  if (!key) { return t; }
+  return t.slice(t.indexOf(key) + key.length).replace(/^[\s:：、]+/, '');
+}
+
+/** 提取章节号数值(无章节号返回 null) */
+export function chapterOrdinal(title: string): number | null {
+  const body = stripVolumePrefix(title);
+  const m = /^第([0-9０-９一二三四五六七八九十百千零两]+)[章节回]/.exec(body);
+  if (m) { return parseOrdinal(m[1]); }
+  const m2 = /^Chapter\s*(\d+)/i.exec(body);
+  if (m2) { return Number(m2[1]); }
+  return null;
 }
 
 /**
@@ -43,9 +90,63 @@ export function chapterParts(title: string): { no: string; name: string } {
 export function isVolumeTitle(title: string): boolean {
   const key = volumeKey(title);
   if (!key) { return false; }
-  const rest = title.trim().slice(title.trim().indexOf(key) + key.length);
-  // 「第二集 第1章 心影门」是带卷前缀的章节, 不是卷标题
-  return !/第[0-9０-９一二三四五六七八九十百千零两]+[章节回]/.test(rest);
+  const rest = title.trim().slice(title.trim().indexOf(key) + key.length).replace(/^[\s:：、]+/, '');
+  // 「第二集 第1章 心影门」/「第五集 赤血洞府 第一章 漂流」是带卷前缀的章节, 不是卷标题
+  if (/第[0-9０-９一二三四五六七八九十百千零两]+[章节回]/.test(rest)) { return false; }
+  // 源站笔误漏了「第」: 「第五集 十四章 换命」其实是章节
+  if (/^[0-9０-９一二三四五六七八九十百千零两]+[章节回]/.test(rest)) { return false; }
+  return true;
+}
+
+const PAIR_MARKER_RE = /[（(]\s*(上|中|下)\s*[)）]\s*$/;
+
+function stripChapterHeading(title: string): string {
+  return stripVolumePrefix(title)
+    .replace(/^第[0-9０-９一二三四五六七八九十百千零两]+[章节回卷部篇集]/, '')
+    .replace(/^Chapter\s*\d+/i, '')
+    .trim();
+}
+
+/** 上下篇成对标题(上一章「秘密（上）」, 当前「第四集 秘密（下）」) → 当前其实是章节 */
+function isPairedContinuation(chapters: readonly CatalogChapter[], index: number): boolean {
+  const curTitle = chapters[index].title.trim();
+  const cm = PAIR_MARKER_RE.exec(curTitle);
+  if (!cm) { return false; }
+  const body = stripChapterHeading(curTitle).replace(PAIR_MARKER_RE, '').trim();
+  if (!body) { return false; }
+  for (const j of [index - 1, index + 1]) {
+    const nb = chapters[j];
+    if (!nb) { continue; }
+    const nm = PAIR_MARKER_RE.exec(nb.title.trim());
+    if (!nm || nm[1] === cm[1]) { continue; }
+    const nbBody = stripChapterHeading(nb.title).replace(PAIR_MARKER_RE, '').trim();
+    if (nbBody === body) { return true; }
+  }
+  return false;
+}
+
+/**
+ * 结合上下文判断某标题是否真的是卷/篇头(修正源站标题笔误):
+ *  - 前后都是同一卷 K 的普通章节(如「第九集 九剑仙府 第三章」「第九集 九剑仙府 第四集 危机」「…第五章」)
+ *  - 与相邻章节构成上下篇成对标题(「第三章 秘密（上）」+「第四集 秘密（下）」)
+ * 这类「第X集」其实是「第X章」的笔误, 不能拆成新卷。
+ */
+export function isVolumeHeaderAt(chapters: readonly CatalogChapter[], index: number): boolean {
+  const c = chapters[index];
+  if (!c || !isVolumeTitle(c.title)) { return false; }
+  const key = volumeKey(c.title);
+  if (!key) { return false; }
+  const prev = chapters[index - 1];
+  const next = chapters[index + 1];
+  if (prev && next) {
+    const pk = volumeKey(prev.title);
+    const nk = volumeKey(next.title);
+    if (pk === key && nk === key && !isVolumeTitle(prev.title) && !isVolumeTitle(next.title)) {
+      return false;
+    }
+  }
+  if (isPairedContinuation(chapters, index)) { return false; }
+  return true;
 }
 
 /**
@@ -63,15 +164,32 @@ export function buildCatalogGroups(chapters: CatalogChapter[]): CatalogGroup[] {
     seq += 1;
     return { id: 'g' + seq, name: name, entry: entry, items: [] };
   }
-  for (const c of chapters) {
+  for (let i = 0; i < chapters.length; i++) {
+    const c = chapters[i];
     const key = volumeKey(c.title);
-    if (isVolumeTitle(c.title)) {
+    if (isVolumeHeaderAt(chapters, i)) {
       if (cur) { groups.push(cur); }
       cur = makeGroup(c.title, c.index);
       curKey = key;
       continue;
     }
+    // 看起来像卷头但被上下文判定为章节(源站标题错字): 直接归入当前组
+    if (isVolumeTitle(c.title)) {
+      if (!cur) { cur = makeGroup('正文', -1); curKey = null; }
+      cur.items.push(c);
+      continue;
+    }
     if (key) {
+      // 章标题里的卷前缀写错(如 第五集 第33章 后接 第四集 第34章): 章节号连续仍归当前卷
+      if (cur && curKey !== key) {
+        const last = cur.items[cur.items.length - 1];
+        const prevNo = last ? chapterOrdinal(last.title) : null;
+        const curNo = chapterOrdinal(c.title);
+        if (prevNo !== null && curNo !== null && curNo === prevNo + 1) {
+          cur.items.push(c);
+          continue;
+        }
+      }
       // 带卷前缀的章节: 同卷归入一组, 卷名用 prefix(独立卷标题则保留完整标题)
       if (!cur || curKey !== key) {
         if (cur) { groups.push(cur); }

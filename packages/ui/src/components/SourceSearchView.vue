@@ -150,6 +150,35 @@ function currentLabel(item: { bookUrl: string }): string {
   return online && online.bookUrl === item.bookUrl && !online.preview ? '在读' : '预览中';
 }
 
+/** 行内预览解析状态: 解析中 / 解析完成 / 解析失败(来自最近一次预览结果) */
+function previewStateOf(item: { bookUrl: string }): 'pending' | 'ok' | 'failed' | '' {
+  if (isPreviewing(item)) { return 'pending'; }
+  const r = state.previewResult;
+  if (r && r.bookUrl === item.bookUrl) { return r.ok ? 'ok' : 'failed'; }
+  return '';
+}
+
+function previewBadgeTitle(item: { bookUrl: string }): string {
+  const st = previewStateOf(item);
+  if (st === 'failed') {
+    const msg = (state.previewResult && state.previewResult.bookUrl === item.bookUrl && state.previewResult.message) || '';
+    return (msg || '解析失败') + '（点击重试）';
+  }
+  if (st === 'ok') { return '目录与首章解析完成'; }
+  if (st === 'pending') { return '正在解析目录与首章'; }
+  return '';
+}
+
+function previewRowTitle(item: { bookUrl: string; title: string }): string {
+  const st = previewStateOf(item);
+  if (st === 'failed') {
+    const msg = (state.previewResult && state.previewResult.bookUrl === item.bookUrl && state.previewResult.message) || '';
+    return '解析失败' + (msg ? '：' + msg : '') + ' · 点击重试';
+  }
+  if (st === 'pending') { return '正在解析…'; }
+  return '点击预览: ' + item.title;
+}
+
 function isPending(item: { bookUrl: string }): boolean {
   return state.onlineAddPending.indexOf(item.bookUrl) >= 0;
 }
@@ -161,6 +190,7 @@ function previewBook(item: { bookUrl: string; title: string } & Record<string, u
   // 切书前先把上一本的章节/章内位置发给扩展(此时面板仍指向旧书)
   flushProgress();
   state.onlineError = '';
+  state.previewResult = null;
   state.previewBookUrl = item.bookUrl;
   state.previewPending = {
     bookUrl: item.bookUrl,
@@ -217,6 +247,7 @@ function doSearch(): void {
   state.searchPaused = false;
   state.splitCurrentRows = null;
   state.onlineError = '';
+  state.previewResult = null;
   state.searchToken += 1;
   send({ type: 'sourceSearch', key, token: state.searchToken });
 }
@@ -439,19 +470,27 @@ function goDead(): void {
       <div class="src-results" data-src-results>
         <div class="src-pane src-pane-current" data-src-pane="current" :style="curAllocStyle">
           <div v-for="(item, i) in state.searchResults" :key="item.bookUrl + i" class="src-result"
-            :class="{ cur: state.previewBookUrl === item.bookUrl, pending: isPreviewing(item), added: isAdded(item) }"
+            :class="{ cur: state.previewBookUrl === item.bookUrl, pending: isPreviewing(item), failed: previewStateOf(item) === 'failed', added: isAdded(item) }"
             :data-src-result="i" :data-src-current="state.previewBookUrl === item.bookUrl ? '1' : undefined"
             :data-src-added="isAdded(item) ? '1' : undefined"
-            :data-src-preview-busy="isPreviewing(item) ? '1' : undefined">
+            :data-src-preview-busy="isPreviewing(item) ? '1' : undefined"
+            :data-src-preview-failed="previewStateOf(item) === 'failed' ? '1' : undefined"
+            :data-src-preview-done="previewStateOf(item) === 'ok' ? '1' : undefined">
             <!-- 结果行是"容器 + 主按钮 + 动作组": 点主按钮预览, 加入书架是独立的按钮 -->
-            <button type="button" class="src-result-main" :title="'点击预览: ' + item.title"
+            <button type="button" class="src-result-main" :title="previewRowTitle(item)"
               @click="previewBook(item)">
               <span class="src-result-title">{{ item.title }}</span>
               <span class="src-result-meta">{{ resultMeta(item) }}</span>
             </button>
             <div class="src-result-side">
-              <span v-if="state.previewBookUrl === item.bookUrl" class="src-cur-badge" data-src-cur-badge>
-                {{ currentLabel(item) }}
+              <button v-if="previewStateOf(item) === 'failed'" type="button"
+                class="src-cur-badge is-failed" data-src-preview-failed
+                :title="previewBadgeTitle(item)" :aria-label="'重新解析 ' + item.title"
+                @click.stop="previewBook(item)">解析失败</button>
+              <span v-else-if="previewStateOf(item) || state.previewBookUrl === item.bookUrl" class="src-cur-badge"
+                :class="previewStateOf(item) ? 'is-' + previewStateOf(item) : ''"
+                :title="previewBadgeTitle(item)">
+                {{ previewStateOf(item) === 'pending' ? '解析中…' : previewStateOf(item) === 'ok' ? '解析完成' : currentLabel(item) }}
               </span>
               <!-- 已存书架的标记: 与行高亮叠加, 让"这本我有了"在扫列表时更进一步可读
                    当前行不重复挂(那行已有「在读/预览中」胶囊, 再挂两个太挤) -->

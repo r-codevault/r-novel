@@ -155,6 +155,9 @@ watch(function () {
 
 // ---------------------------------------------------------------- 扩展消息
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
+/** 解析成功后让「解析完成」停留一小会儿再自动收起书源弹窗, 用户能看到状态变化 */
+let previewCloseTimer: ReturnType<typeof setTimeout> | null = null;
+const PREVIEW_DONE_HOLD_MS = 900;
 
 /**
  * 写一条下载任务表记录(按 filePath 键)。
@@ -265,6 +268,73 @@ function clearPreviewPending(): void {
   state.previewPending = null;
 }
 
+function clearPreviewCloseTimer(): void {
+  if (previewCloseTimer) { clearTimeout(previewCloseTimer); previewCloseTimer = null; }
+}
+
+/** 预览解析成功: 行内/顶栏短暂显示「解析完成」, 随后自动收起书源弹窗(阅读页此时已打开) */
+function finishPreviewSuccess(bookUrl: string): void {
+  if (!bookUrl) { return; }
+  if (state.previewResult && state.previewResult.ok && state.previewResult.bookUrl === bookUrl) {
+    return;
+  }
+  const pending = state.previewPending && state.previewPending.bookUrl === bookUrl
+    ? state.previewPending
+    : null;
+  const prev = state.previewResult && state.previewResult.bookUrl === bookUrl ? state.previewResult : null;
+  clearPreviewPending();
+  clearPreviewCloseTimer();
+  state.previewResult = {
+    bookUrl,
+    title: pending ? pending.title : (prev ? prev.title : (state.novel ? state.novel.bookTitle : '')),
+    sourceName: pending ? pending.sourceName : (prev ? prev.sourceName : ''),
+    ok: true,
+    at: Date.now(),
+  };
+  state.onlineError = '';
+  state.previewBookUrl = bookUrl;
+  const dismissed = !!(pending && pending.dismissed);
+  if (dismissed) {
+    state.sourceOpen = false;
+    return;
+  }
+  previewCloseTimer = setTimeout(function () {
+    previewCloseTimer = null;
+    // 期间若开始了新的解析, 不替用户关掉
+    if (state.previewPending) { return; }
+    state.sourceOpen = false;
+  }, PREVIEW_DONE_HOLD_MS);
+}
+
+/** 预览解析失败: 清掉解析中状态, 行内原地挂「解析失败」徽标(可点重试), 面板保持打开显示原因 */
+function failPreview(message: string, bookUrl?: string): void {
+  const pending = state.previewPending;
+  const prev = state.previewResult;
+  const url = bookUrl || (pending && pending.bookUrl) || (prev && prev.bookUrl) || '';
+  if (bookUrl && pending && bookUrl !== pending.bookUrl) { return; }
+  const dismissed = !!(pending && pending.dismissed);
+  const title = pending && pending.bookUrl === url ? pending.title : (prev && prev.bookUrl === url ? prev.title : '');
+  const sourceName = pending && pending.bookUrl === url ? pending.sourceName : (prev && prev.bookUrl === url ? prev.sourceName : '');
+  clearPreviewPending();
+  clearPreviewCloseTimer();
+  state.onlineError = message || '预览失败';
+  state.previewBookUrl = '';
+  if (url) {
+    state.previewResult = {
+      bookUrl: url,
+      title,
+      sourceName,
+      ok: false,
+      message: state.onlineError,
+      at: Date.now(),
+    };
+  }
+  if (!dismissed) {
+    state.sourceView = 'search';
+    state.sourceOpen = true;
+  }
+}
+
 function startPreviewTimer(): void {
   if (previewTimer) { clearTimeout(previewTimer); previewTimer = null; }
   const pending = state.previewPending;
@@ -272,12 +342,7 @@ function startPreviewTimer(): void {
   previewTimer = setTimeout(function () {
     const current = state.previewPending;
     if (!current || current.at !== pending.at) { return; }
-    const dismissed = current.dismissed;
-    clearPreviewPending();
-    state.previewBookUrl = '';
-    state.onlineError = '预览解析超时(>45s)，请重试';
-    state.sourceView = 'search';
-    if (!dismissed) { state.sourceOpen = true; }
+    failPreview('预览解析超时(>45s)，请重试', current.bookUrl);
   }, 45000);
 }
 
@@ -290,6 +355,11 @@ watch(function () { return state.previewPending; }, function (pending) {
 
 // 用户解析中手动关闭弹窗: 失败时不再强行重开
 watch(function () { return state.sourceOpen; }, function (open, old) {
+  if (open) {
+    // 用户主动重新打开书源面板: 取消「解析完成后自动收起」的定时
+    clearPreviewCloseTimer();
+    return;
+  }
   if (old && !open && state.previewPending) { state.previewPending.dismissed = true; }
 });
 
@@ -327,16 +397,18 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
       };
       document.title = (p.bookTitle as string) + ' - 小说阅读';
       state.previewBookUrl = (p.online && (p.online as { bookUrl?: string }).bookUrl) || '';
+      const initOnlineUrl = (p.online as { bookUrl?: string } | undefined)?.bookUrl || '';
       if (state.previewPending) {
-        const initUrl = (p.online as { bookUrl?: string } | undefined)?.bookUrl;
-        if (initUrl && initUrl === state.previewPending.bookUrl) {
-          // init 先于 previewReady 到达: 同样视为成功
-          clearPreviewPending();
-          state.sourceOpen = false;
+        if (initOnlineUrl && initOnlineUrl === state.previewPending.bookUrl) {
+          // init 先于 previewReady 到达: 同样视为成功(稍作停留显示「解析完成」再收起弹窗)
+          finishPreviewSuccess(initOnlineUrl);
         } else {
           // 已经切到别的书(本地书/其他在线书), 放弃这次预览状态
           clearPreviewPending();
         }
+      } else if (state.previewResult && initOnlineUrl !== state.previewResult.bookUrl) {
+        // 打开了别的书: 上一次预览的成功/失败徽标不再保留
+        state.previewResult = null;
       }
       state.chapters = (p.chapters as { index: number; title: string }[]) || [];
       state.catReverse = false;
@@ -430,11 +502,22 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
     }
     case 'previewReady': {
       const m = msg as { bookUrl?: string };
-      if (state.previewPending && m.bookUrl && m.bookUrl === state.previewPending.bookUrl) {
-        clearPreviewPending();
-        state.onlineError = '';
-        state.sourceOpen = false;
-      } else if (!state.previewPending && m.bookUrl) {
+      if (!m.bookUrl) { break; }
+      const matchesPending = !!(state.previewPending && m.bookUrl === state.previewPending.bookUrl);
+      const matchesResult = !!(state.previewResult && m.bookUrl === state.previewResult.bookUrl);
+      if (matchesPending) {
+        finishPreviewSuccess(m.bookUrl);
+      } else if (!state.previewPending && matchesResult) {
+        // 超时清理后迟到的成功回包: 翻成解析完成并收起弹窗(书已打开)
+        if (state.previewResult && !state.previewResult.ok) {
+          state.previewResult = { ...state.previewResult, ok: true, message: undefined, at: Date.now() };
+          state.onlineError = '';
+          clearPreviewCloseTimer();
+          state.previewBookUrl = m.bookUrl;
+          state.sourceOpen = false;
+        }
+        // 已经成功且「解析完成」正在停留展示中: 交给成功计时器收起, 不要提前关
+      } else if (!state.previewPending && !matchesResult) {
         // 超时清理后迟到的成功回包: 书已打开, 同样收起弹窗
         state.previewBookUrl = m.bookUrl;
         state.sourceOpen = false;
@@ -443,6 +526,7 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
     }
     case 'previewSaved':
       state.previewAddPending = false;
+      state.previewResult = null;
       if (state.novel && state.novel.online) {
         state.novel = { ...state.novel, online: { ...state.novel.online, preview: false } };
       }
@@ -477,14 +561,9 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
     case 'previewError': {
       const m = msg as { message?: string; bookUrl?: string };
       if (m.bookUrl && state.previewPending && m.bookUrl !== state.previewPending.bookUrl) { break; }
-      const dismissed = !!(state.previewPending && state.previewPending.dismissed);
-      clearPreviewPending();
-      state.onlineError = m.message || '预览失败';
-      state.previewBookUrl = '';
-      if (!dismissed) {
-        state.sourceView = 'search';
-        state.sourceOpen = true;
-      }
+      if (!state.previewPending && m.bookUrl && state.previewResult
+        && state.previewResult.bookUrl === m.bookUrl && state.previewResult.ok) { break; }
+      failPreview(m.message || '预览失败', m.bookUrl);
       break;
     }
     case 'history': {

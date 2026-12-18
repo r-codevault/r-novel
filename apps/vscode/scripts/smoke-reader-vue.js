@@ -2423,13 +2423,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert($('#sourcePopup').classList.contains('open'), '不匹配的 previewReady 不应关闭弹窗');
   assert(document.querySelector('#sourcePopup [data-src-preview-pending]'), '不匹配时 pending 应保留');
 
-  // 匹配的成功回包 -> 关闭弹窗, 清除解析中
+  // 匹配的成功回包 -> 短暂显示「解析完成」, 随后关闭弹窗
   sendMsg({ type: 'previewReady', bookUrl: previewMsg.item.bookUrl });
   await sleep(30);
-  assert(!$('#sourcePopup').classList.contains('open'), '预览成功后应关闭书源弹窗');
+  assert($('#sourcePopup').classList.contains('open'), '解析成功瞬间应短暂保留面板以展示「解析完成」');
   assert(!document.querySelector('#sourcePopup [data-src-preview-pending]'), '成功后解析中提示应消失');
+  {
+    const doneRow = document.querySelector('#sourcePopup [data-src-result="0"]');
+    assert(doneRow.getAttribute('data-src-preview-done') === '1', '解析成功后行应标记解析完成');
+    assert(doneRow.querySelector('.src-cur-badge').textContent.includes('解析完成'), '解析成功后行内徽标应显示「解析完成」');
+    const doneStrip = document.querySelector('#sourcePopup [data-src-preview-done]');
+    assert(doneStrip && doneStrip.textContent.includes('解析完成'), '顶部提示条应显示「解析完成」');
+  }
+  // 重复的成功回包不能把「解析完成」停留时间截断
+  sendMsg({ type: 'previewReady', bookUrl: previewMsg.item.bookUrl });
+  await sleep(30);
+  assert($('#sourcePopup').classList.contains('open'), '重复 previewReady 不应提前关闭「解析完成」提示');
+  await sleep(950);
+  assert(!$('#sourcePopup').classList.contains('open'), '短暂展示解析完成后应关闭书源弹窗');
 
-  // 失败: 弹窗保持, 清除 pending/高亮, 显示原因
+  // 失败: 弹窗保持, 清除 pending/高亮, 原解析位置显示失败标签, 显示原因
   menuItem('source').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(30);
   document.querySelector('#sourcePopup [data-src-result="0"] .src-result-main').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
@@ -2440,8 +2453,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(!document.querySelector('#sourcePopup [data-src-preview-pending]'), '失败后应清除解析中提示');
   assert(!document.querySelector('#sourcePopup [data-src-result="0"]').classList.contains('cur'),
     '预览失败后应清除高亮');
-  assert(document.querySelector('#sourcePopup [data-src-op-error]').textContent.includes('源「A站」'),
-    '失败提示应带源名/目录页');
+  {
+    const failRow = document.querySelector('#sourcePopup [data-src-result="0"]');
+    assert(failRow.classList.contains('failed') && failRow.getAttribute('data-src-preview-failed') === '1',
+      '失败后行应标记解析失败');
+    const failBadge = failRow.querySelector('.src-cur-badge.is-failed');
+    assert(failBadge && failBadge.textContent.trim() === '解析失败',
+      '原「解析中…」位置应显示「解析失败」标签, 实际: ' + (failBadge && failBadge.textContent));
+    assert((failBadge.getAttribute('title') || '').includes('目录解析结果为空'),
+      '失败标签 title 应带失败原因');
+    assert(document.querySelector('#sourcePopup [data-src-op-error]').textContent.includes('源「A站」'),
+      '失败提示应带源名/目录页');
+    // 点失败标签可直接重试
+    posted.length = 0;
+    failBadge.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(posted.some((m) => m.type === 'previewOnlineBook' && m.item && m.item.bookUrl === previewMsg.item.bookUrl),
+      '点「解析失败」标签应重新发起解析');
+    assert(document.querySelector('#sourcePopup [data-src-result="0"]').getAttribute('data-src-preview-busy') === '1',
+      '重试中行应回到解析中状态');
+  }
 
   // 解析中手动关闭: 失败不应强行重开
   document.querySelector('#sourcePopup [data-src-result="0"] .src-result-main').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
@@ -3270,6 +3301,48 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     '同名但不同组的第二个「第二篇」必须收起');
   console.log('目录同名卷独立开合: 通过');
 
+  // 源站标题笔误: 「第四集 秘密（下）」「第五集 十四章 换命」「第九集…第四集 危机」等不能拆成假卷
+  sendMsg({ type: 'init', payload: {
+    filePath: 'catalog-typo', bookTitle: '错字书', author: '',
+    chapters: [
+      { index: 0, title: '第三章 秘密（上）' },
+      { index: 1, title: '第四集 秘密（下）' },
+      { index: 2, title: '第五章 流星泪（上）' },
+      { index: 3, title: '第五集 第十三章 剧毒' },
+      { index: 4, title: '第五集 十四章 换命' },
+      { index: 5, title: '第五集 第十五章 立儿姑娘' },
+      { index: 6, title: '第五集 第三十三章 九护法' },
+      { index: 7, title: '第四集 第三十四章 新的洞主' },
+      { index: 8, title: '第六集 九煞殿 第一章 九煞之怒' },
+      { index: 9, title: '第六集 九煞殿 第二章 九剑之秘' },
+      { index: 10, title: '第六集 九煞殿 第三章 内乱' },
+      { index: 11, title: '第六集 九煞殿 第四集 青玄老祖' },
+      { index: 12, title: '第六集 九煞殿 第五章 一剑穿喉' },
+    ],
+    chapterIndex: 4, chapterTitle: '第五集 十四章 换命', paragraphs: ['p'], totalChapters: 13,
+    totalWords: 13, scrollRatio: 0, chapterWords: 1, settings: { ...defaults }, shelf: [], libraryPath: '',
+    notes: [], sources: [],
+  } });
+  await sleep(40);
+  menuItem('catalog').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(40);
+  const typoGroups = Array.from(document.querySelectorAll('#catalogPanel .cat-group'));
+  assert(typoGroups.length === 3, '标题笔误应只分 正文/第五集/第六集 3 组, 实际 ' + typoGroups.length
+    + ' ' + JSON.stringify(typoGroups.map((g) => g.querySelector('.cat-group-name').textContent.trim())));
+  assert(typoGroups[0].textContent.includes('正文') && typoGroups[0].textContent.includes('共 3 章'),
+    '正文应包含「第四章 秘密（下）」误写成「第四集」的那一章');
+  assert(typoGroups[1].textContent.includes('第五集') && typoGroups[1].textContent.includes('共 5 章'),
+    '第五集应包含漏写第的「十四章 换命」与写错前缀的「第四集 第三十四章」');
+  assert(typoGroups[2].textContent.includes('第六集') && typoGroups[2].textContent.includes('共 5 章'),
+    '第六集应包含「第四集 青玄老祖」笔误章节');
+  assert(!typoGroups.some((g) => g.textContent.includes('第四集 秘密') || g.textContent.includes('集 共 1 章')),
+    '不应再出现由错字拆出的假卷/单章空卷');
+  assert(document.querySelector('#catalogPanel .cat-sub').textContent.includes('共 13 章'),
+    '总章数不应因错字漏算');
+  assert(document.querySelector('#catalogPanel').textContent.includes('第十四章'),
+    '漏写「第」的章节号应归一显示为「第十四章」');
+  console.log('目录标题笔误容错(第四集/漏写第/错卷前缀): 通过');
+
   // ---------------- 离线下载(目录面板 / 书架标签 / 存储容量) ----------------
   {
     const onlinePath = 'online://src1/abc123';
@@ -3885,6 +3958,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     menuItem('source').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     await sleep(30);
   }
+  assert(/\.src-pending\s*\{[^}]*padding:\s*9px\s+18px/.test(capturedHtml),
+    '解析中/解析完成提示条应带左右 18px 内边距, 不能贴边');
+  assert(/\.src-cur-badge\.is-failed\s*\{[^}]*color:\s*var\(--danger\)/.test(capturedHtml),
+    '解析失败标签应使用危险色');
   console.log('书源管理(三层工具/键盘子菜单/管理模式/危险区/label 与 aria-label): 通过');
 
   // ---------------- 本轮新增的无障碍/键盘语义回归(T02/T03/T05) ----------------

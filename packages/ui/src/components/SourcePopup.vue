@@ -35,6 +35,11 @@ defineExpose({ el: rootRef, handleEscape });
 
 const searchableCount = computed(function () { return searchableSources(state.sources).length; });
 const deadCount = computed(function () { return deadSources(state.sources).length; });
+/** 解析成功后短暂展示「解析完成」(随后自动收起书源面板打开阅读页) */
+const previewDone = computed(function () {
+  const r = state.previewResult;
+  return !state.previewPending && r && r.ok ? r : null;
+});
 
 // 每次打开: 拉最新列表 + 回到搜索视图(管理/失效是次级入口)
 watch(function () { return state.sourceOpen; }, function (open) {
@@ -67,6 +72,9 @@ watch(function () { return state.sourceOpen; }, function (open) {
     </div>
     <div v-if="state.previewPending" class="src-pending" data-src-preview-pending>
       正在解析「{{ state.previewPending.title }}」· {{ state.previewPending.sourceName }}…
+    </div>
+    <div v-else-if="previewDone" class="src-pending src-pending-done" data-src-preview-done>
+      解析完成「{{ previewDone.title }}」<template v-if="previewDone.sourceName"> · {{ previewDone.sourceName }}</template>
     </div>
     <SourceSearchView v-if="state.sourceView === 'search'" />
     <SourceManageView v-else-if="state.sourceView === 'manage'" ref="manageRef" />

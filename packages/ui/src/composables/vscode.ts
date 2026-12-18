@@ -337,6 +337,15 @@ export const state = reactive({
     at: number;
     dismissed: boolean;
   },
+  /** 最近一次预览解析结果: 行内徽标显示「解析完成 / 解析失败」(失败时可直接点徽标重试) */
+  previewResult: null as null | {
+    bookUrl: string;
+    title: string;
+    sourceName: string;
+    ok: boolean;
+    message?: string;
+    at: number;
+  },
   /** 在线章节加载中 */
   chapterLoading: null as null | { index: number; title: string },
   /** 在线章节加载失败 */

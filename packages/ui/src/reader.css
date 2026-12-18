@@ -1316,6 +1316,16 @@
   .src-hint { padding: 8px 18px 2px; font-size: var(--ui-font-sub); color: var(--fg-muted); }
   .src-found { flex: none; margin-left: auto; color: var(--fg-muted); white-space: nowrap; }
   .src-op-error { padding: 6px 18px 2px; font-size: var(--ui-font-sub); color: var(--danger); }
+  /* 预览解析中 / 解析完成提示条: 与面板其他文字保持 18px 左边距, 不再贴边 */
+  .src-pending {
+    flex: none;
+    padding: 9px 18px 3px;
+    font-size: var(--ui-font-sub);
+    line-height: 1.5;
+    color: var(--fg-muted);
+    overflow-wrap: anywhere;
+  }
+  .src-pending-done { color: var(--success); }
   /* 进度行固定高度 + 源名省略: 避免每个源名字长短不同导致面板高度抖动 */
   .src-progress {
     display: flex; align-items: center; gap: 6px;
@@ -1385,6 +1395,13 @@
     font-size: var(--ui-font-sub); color: var(--accent);
     border: 1px solid var(--accent); white-space: nowrap;
   }
+  .src-cur-badge.is-ok { color: var(--success); border-color: var(--success); }
+  .src-cur-badge.is-failed {
+    color: var(--danger); border-color: var(--danger);
+    background: transparent; cursor: pointer; font-family: inherit; line-height: 1.5;
+  }
+  .src-cur-badge.is-failed:hover { background: var(--sp-control-bg); }
+  .src-result.failed { border-left-color: var(--danger); }
   /* 已存书架: 与「在读/预览中」同一套强调色胶囊(用户要求高亮),
      靠文案区分状态, 不再用灰调弱化 */
   .src-added-badge {

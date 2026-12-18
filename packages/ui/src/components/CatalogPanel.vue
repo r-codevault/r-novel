@@ -5,7 +5,7 @@
 import { computed, ref, watch, nextTick } from 'vue';
 import { state, gotoChapter } from '../composables/vscode';
 import { startDownload, pauseDownload, resumeDownload, cancelDownload, exportOfflineTxt, requestOfflineStatus } from '../composables/offline';
-import { chapterParts, buildCatalogGroups, isVolumeTitle } from '../composables/catalog';
+import { chapterParts, buildCatalogGroups, isVolumeHeaderAt } from '../composables/catalog';
 
 interface DisplayItem {
   index: number; no: string; name: string; title: string;
@@ -64,7 +64,7 @@ const noneCount = computed(function () {
 
 // 阅读状态统计(只统计真正的章节, 不含卷/篇标题行)
 const chapterItems = computed(function () {
-  return state.chapters.filter(function (c) { return !isVolumeTitle(c.title); });
+  return state.chapters.filter(function (c, i, arr) { return !isVolumeHeaderAt(arr, i); });
 });
 const chapterTotal = computed(function () { return chapterItems.value.length; });
 const readCount = computed(function () {
