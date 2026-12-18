@@ -1479,6 +1479,38 @@
     border-top: 1px solid var(--sp-border);
   }
 
+  /* 按导入 URL 分层的分组头 */
+  .src-group + .src-group { border-top: 1px solid var(--sp-border); }
+  .src-group-head {
+    display: flex; align-items: center; gap: 8px;
+    min-height: var(--src-row-h); padding: 6px 18px;
+    background: var(--sp-control-bg);
+    border-bottom: 1px solid var(--sp-border);
+    font-size: var(--ui-font-sub); line-height: 1.4;
+  }
+  .src-group-check { flex: none; }
+  .src-group-toggle {
+    flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px;
+    padding: 0; margin: 0; background: none; border: 0; cursor: pointer;
+    color: var(--sp-fg); font-family: inherit; font-size: inherit; text-align: left;
+  }
+  .src-group-toggle:hover .src-group-label { color: var(--accent); }
+  .src-group-caret {
+    flex: none; width: 12px; text-align: center; color: var(--fg-muted);
+    transition: transform .12s ease;
+  }
+  .src-group.collapsed .src-group-caret { transform: rotate(-90deg); }
+  .src-group-label {
+    flex: 0 1 auto; min-width: 0; font-weight: 600;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .src-group-count {
+    flex: none; white-space: nowrap; color: var(--fg-muted); font-variant-numeric: tabular-nums;
+  }
+  /* 分组内的行略缩进, 与组头形成层级 */
+  .src-group .src-row { padding-left: 26px; }
+  .src-group .src-edit { padding-left: 47px; }
+
   /* 紧凑单行: 勾选 + 名称 + 状态 + 分组 + 常驻图标 */
   .src-row {
     display: flex; align-items: center; gap: 8px;

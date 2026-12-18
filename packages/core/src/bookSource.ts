@@ -92,6 +92,11 @@ export interface BookSource {
     deadAt?: number;
     /** 失效原因(最近一次失败信息) */
     deadReason?: string;
+    /**
+     * 导入该书源时使用的地址(「从 URL 导入」填写的完整 URL)。
+     * 用于书源管理按来源仓库分组; 剪贴板/本地文件/历史导入的记录可能为空。
+     */
+    importUrl?: string;
     [extra: string]: unknown;
 }
 
@@ -109,6 +114,8 @@ export interface BookSourceView {
     failStreak: number;
     deadAt?: number;
     deadReason?: string;
+    /** 导入 URL(用于管理页分层; 历史/其它方式导入为空) */
+    importUrl?: string;
 }
 
 export function toSourceView(s: BookSource): BookSourceView {
@@ -125,6 +132,7 @@ export function toSourceView(s: BookSource): BookSourceView {
         failStreak: failStreakOf(s),
         deadAt: isDead(s) ? s.deadAt : undefined,
         deadReason: s.deadReason,
+        importUrl: typeof s.importUrl === 'string' && s.importUrl ? s.importUrl : undefined,
     };
 }
 
@@ -208,6 +216,7 @@ export function normalizeSource(raw: unknown, now = Date.now()): BookSource | nu
         failStreak: failStreakOf({ failStreak: typeof o.failStreak === 'number' ? o.failStreak : 0 }),
         deadAt: typeof o.deadAt === 'number' && o.deadAt > 0 ? (o.deadAt as number) : undefined,
         deadReason: str(o.deadReason).slice(0, 300) || undefined,
+        importUrl: str(o.importUrl).slice(0, 600) || undefined,
     };
     const search = o.ruleSearch;
     source.ruleSearch = search && typeof search === 'object' ? (search as RuleSearch) : undefined;
@@ -466,6 +475,7 @@ export class BookSourceStore {
                     failStreak: old.failStreak,
                     deadAt: old.deadAt,
                     deadReason: old.deadReason,
+                    importUrl: source.importUrl || old.importUrl,
                 };
             } else {
                 items.push(source);
@@ -615,8 +625,11 @@ export class BookSourceStore {
     /**
      * 导入书源文本。
      * 同 URL 视为同一书源: 更新规则但保留 enabled/addedAt/检查结果。
+     * opts.importUrl: 本次「从 URL 导入」的地址; 写入所有本次导入/更新到的书源, 供书源管理分层展示。
+     * 不传 importUrl 时(剪贴板/本地文件/数据包): 保留书源自身已记录的 importUrl。
      */
-    async importText(text: string): Promise<ImportResult> {
+    async importText(text: string, opts?: { importUrl?: string }): Promise<ImportResult> {
+        const importUrl = opts && typeof opts.importUrl === 'string' ? opts.importUrl.trim().slice(0, 600) : '';
         const { raws, errors } = parseSourceText(text);
         const result: ImportResult = { added: 0, updated: 0, skipped: 0, errors, total: raws.length };
         const now = Date.now();
@@ -625,6 +638,7 @@ export class BookSourceStore {
         for (const raw of raws) {
             const normalized = normalizeSource(raw, now);
             if (!normalized) { result.skipped++; continue; }
+            if (importUrl) { normalized.importUrl = importUrl; }
             if (seen.has(normalized.id)) { result.skipped++; continue; }
             seen.add(normalized.id);
             incoming.push(normalized);
@@ -647,6 +661,8 @@ export class BookSourceStore {
                         failStreak: old.failStreak,
                         deadAt: old.deadAt,
                         deadReason: old.deadReason,
+                        // 本次明确从 URL 导入 → 归到新仓库; 否则保留原有来源记录
+                        importUrl: src.importUrl || old.importUrl,
                     });
                     result.updated++;
                 } else {

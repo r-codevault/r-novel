@@ -261,7 +261,7 @@ export type DrawerTab = 'shelf' | 'catalog' | 'notes' | 'storage' | 'source';
 export interface BookSourceApi {
     list(): BookSourceView[];
     /** 导入文本; 弹窗交互(URL/剪贴板/文件)由扩展命令完成, 这里只处理内容 */
-    importText(text: string): Promise<ImportResult>;
+    importText(text: string, opts?: { importUrl?: string }): Promise<ImportResult>;
     remove(id: string): Promise<void>;
     /** 批量删除; 返回实际删除数 */
     removeMany?(ids: string[]): Promise<number>;

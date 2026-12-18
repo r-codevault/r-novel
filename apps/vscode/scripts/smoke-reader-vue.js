@@ -3814,6 +3814,74 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(document.querySelector('#sourcePopup [data-src-edit-url]').getAttribute('aria-label') === '搜索地址',
       '编辑地址输入应有 aria-label');
 
+    // 8) 按导入 URL 分组: 组头/折叠/整组启停(多组可同时启用)/筛选匹配仓库 URL
+    {
+      const repoA = 'https://repo.example/import/a';
+      const repoB = 'https://repo.example/import/b';
+      const repoC = 'https://repo.example/import/c';
+      const repoD = 'https://repo.example/import/d';
+      const items = [
+        { id: 'ga1', name: 'A组1', url: 'https://ga1.com', group: '', enabled: true, searchUrl: '', failStreak: 0, importUrl: repoA },
+        { id: 'ga2', name: 'A组2', url: 'https://ga2.com', group: '', enabled: false, searchUrl: '', failStreak: 0, importUrl: repoA },
+        { id: 'gb1', name: 'B组1', url: 'https://gb1.com', group: '', enabled: false, searchUrl: '', failStreak: 0, importUrl: repoB },
+        { id: 'gc1', name: 'C组1', url: 'https://gc1.com', group: '', enabled: true, searchUrl: '', failStreak: 0, importUrl: repoC },
+        { id: 'gd1', name: 'D组1', url: 'https://gd1.com', group: '', enabled: false, searchUrl: '', failStreak: 0, importUrl: repoD },
+        { id: 'gu1', name: '老源', url: 'https://gu1.com', group: '', enabled: true, searchUrl: '', failStreak: 0 },
+      ];
+      sendMsg({ type: 'sources', items });
+      await sleep(40);
+      const heads = Array.from(document.querySelectorAll('#sourcePopup [data-src-group]'));
+      assert.strictEqual(heads.length, 5, '应有 4 个导入仓库组 + 1 个未记录来源组, 实际 ' + heads.length);
+      assert.deepStrictEqual(heads.map((el) => el.getAttribute('data-src-group')), [repoA, repoB, repoC, repoD, ''],
+        '分组应按导入 URL 排序且未记录来源在最后');
+      const headA = document.querySelector('#sourcePopup [data-src-group="' + repoA + '"]');
+      assert(headA.textContent.includes(repoA) && headA.textContent.includes('1/2 启用'),
+        '组头应显示完整导入 URL 与启用计数, 实际: ' + headA.textContent.trim());
+      const checkA = document.querySelector('#sourcePopup [data-src-group-check="' + repoA + '"]');
+      assert(checkA && checkA.indeterminate === true, '部分启用时组复选框应为半选');
+      const checkC = document.querySelector('#sourcePopup [data-src-group-check="' + repoC + '"]');
+      assert(checkC && checkC.checked === true, '整组启用时组复选框应勾选');
+      assert(checkA.checked === false && checkC.checked === true, '不同仓库组应可分别处于启用状态(可同时启用多组)');
+      // 点 A 组复选框: 补齐未启用的 ga2 -> sourceSetEnabled 只含 ga2=true
+      posted.length = 0;
+      checkA.checked = true;
+      checkA.dispatchEvent(new win.Event('change', { bubbles: true }));
+      await sleep(20);
+      const grpMsg = posted.filter((m) => m.type === 'sourceSetEnabled').pop();
+      assert(grpMsg && grpMsg.patches.length === 1 && grpMsg.patches[0].id === 'ga2' && grpMsg.patches[0].enabled === true,
+        '组复选框应只启用本组未启用书源, 实际 ' + JSON.stringify(grpMsg));
+      // 点 C 组复选框(全启用 -> 全部停用), 只影响 C 组
+      posted.length = 0;
+      checkC.checked = false;
+      checkC.dispatchEvent(new win.Event('change', { bubbles: true }));
+      await sleep(20);
+      const grpMsg2 = posted.filter((m) => m.type === 'sourceSetEnabled').pop();
+      assert(grpMsg2 && grpMsg2.patches.length === 1 && grpMsg2.patches[0].id === 'gc1' && grpMsg2.patches[0].enabled === false,
+        '停用本组不应动到其它组, 实际 ' + JSON.stringify(grpMsg2));
+      // 折叠 A 组: 仅 A 组行隐藏, 组头仍在; 再点展开
+      const rowsA = () => ['ga1', 'ga2'].filter(function (id) { return document.querySelector('#sourcePopup .src-row[data-source-id="' + id + '"]'); });
+      assert.strictEqual(rowsA().length, 2, 'A 组默认应展开');
+      document.querySelector('#sourcePopup [data-src-group-toggle="' + repoA + '"]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      await sleep(20);
+      assert.strictEqual(rowsA().length, 0, '折叠后本组行应隐藏');
+      assert(document.querySelector('#sourcePopup [data-src-group-toggle="' + repoA + '"]').getAttribute('aria-expanded') === 'false',
+        '折叠后 aria-expanded 应为 false');
+      assert(document.querySelector('#sourcePopup .src-row[data-source-id="gb1"]'), '折叠 A 组不应影响其它组');
+      document.querySelector('#sourcePopup [data-src-group-toggle="' + repoA + '"]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      await sleep(20);
+      assert.strictEqual(rowsA().length, 2, '再点应展开本组');
+      // 按导入 URL 筛选: 只显示 B 组
+      const filter = document.querySelector('#sourcePopup [data-src-filter]');
+      filter.value = 'import/b';
+      filter.dispatchEvent(new win.Event('input', { bubbles: true }));
+      await sleep(30);
+      assert.strictEqual(document.querySelectorAll('#sourcePopup [data-src-group]').length, 1, '按仓库 URL 筛选应只剩匹配组');
+      assert(document.querySelector('#sourcePopup .src-row[data-source-id="gb1"]'), '筛选应命中 B 组书源');
+      filter.value = '';
+      filter.dispatchEvent(new win.Event('input', { bubbles: true }));
+      await sleep(30);
+    }
+
     menuItem('source').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     await sleep(30);
   }

@@ -28,13 +28,53 @@ export function enabledSources(sources: BookSourceView[]): BookSourceView[] {
   return sources.filter(function (s) { return s.enabled; });
 }
 
-/** 管理页搜索: 匹配名称/分组/地址(忽略大小写与空白) */
+/** 管理页搜索: 匹配名称/分组/地址/导入仓库地址(忽略大小写与空白) */
 export function filterSources(sources: BookSourceView[], keyword: string): BookSourceView[] {
   const k = (keyword || '').replace(/\s+/g, '').toLowerCase();
   if (!k) { return sources; }
   return sources.filter(function (s) {
-    const hay = (s.name + '|' + s.group + '|' + s.url).replace(/\s+/g, '').toLowerCase();
+    const hay = (s.name + '|' + s.group + '|' + s.url + '|' + (s.importUrl || '')).replace(/\s+/g, '').toLowerCase();
     return hay.indexOf(k) >= 0;
+  });
+}
+
+/** 书源管理分组: 同一导入 URL 的书源归为一组, 未记录导入 URL 的归到最后一组 */
+export interface SourceGroup {
+  key: string;
+  url: string;
+  label: string;
+  sources: BookSourceView[];
+  enabledCount: number;
+  allEnabled: boolean;
+  someEnabled: boolean;
+}
+
+export const UNKNOWN_IMPORT_LABEL = '未记录导入来源';
+
+export function groupSourcesByImportUrl(sources: BookSourceView[]): SourceGroup[] {
+  const buckets = new Map<string, BookSourceView[]>();
+  for (const s of sources) {
+    const key = (s.importUrl || '').trim();
+    const arr = buckets.get(key);
+    if (arr) { arr.push(s); } else { buckets.set(key, [s]); }
+  }
+  const keys = Array.from(buckets.keys()).sort(function (a, b) {
+    if (!a) { return 1; }
+    if (!b) { return -1; }
+    return a.localeCompare(b);
+  });
+  return keys.map(function (key) {
+    const list = buckets.get(key) || [];
+    const enabledCount = list.filter(function (s) { return s.enabled; }).length;
+    return {
+      key,
+      url: key,
+      label: key || UNKNOWN_IMPORT_LABEL,
+      sources: list,
+      enabledCount,
+      allEnabled: list.length > 0 && enabledCount === list.length,
+      someEnabled: enabledCount > 0 && enabledCount < list.length,
+    };
   });
 }
 

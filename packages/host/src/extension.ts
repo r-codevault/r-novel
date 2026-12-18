@@ -1540,6 +1540,7 @@ function openEmptyReader(tab?: DrawerTab): void {
     /** 导入交互: URL / 剪贴板 / 本地文件 -> 存库 -> 刷新面板 */
     async function importSourcesInteractive(mode: 'url' | 'clipboard' | 'file'): Promise<void> {
         let text = '';
+        let importUrl = '';
         if (mode === 'url') {
             const url = await vscode.window.showInputBox({
                 title: '从 URL 导入书源',
@@ -1548,6 +1549,7 @@ function openEmptyReader(tab?: DrawerTab): void {
                 ignoreFocusOut: true,
             });
             if (!url) { return; }
+            importUrl = url.trim();
             try {
                 const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 r-novel-reader' } });
                 if (!res.ok) { throw new Error('HTTP ' + res.status); }
@@ -1577,7 +1579,7 @@ function openEmptyReader(tab?: DrawerTab): void {
                 return;
             }
         }
-        const result = await bookSources.importText(text);
+        const result = await bookSources.importText(text, importUrl ? { importUrl } : undefined);
         ReaderPanel.current?.postSources();
         const summary = '书源导入完成: 新增 ' + result.added + ' 条, 更新 ' + result.updated + ' 条, 跳过 ' + result.skipped + ' 条';
         if (result.errors.length) {
@@ -1786,7 +1788,7 @@ function openEmptyReader(tab?: DrawerTab): void {
 
     ReaderPanel.bookSources = {
         list: () => bookSources.list().map(toSourceView),
-        importText: (text) => bookSources.importText(text),
+        importText: (text, opts) => bookSources.importText(text, opts),
         remove: (id) => bookSources.remove(id),
         removeMany: (ids) => bookSources.removeMany(ids),
         setEnabled: (id, enabled) => bookSources.setEnabled(id, enabled),

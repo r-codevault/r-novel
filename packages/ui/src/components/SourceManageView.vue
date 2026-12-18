@@ -13,7 +13,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { send, state } from '../composables/vscode';
 import type { BookSourceView } from '../composables/vscode';
-import { aliveSources, checkStatus, filterSources, statusText } from '../composables/sourceView';
+import { aliveSources, checkStatus, filterSources, groupSourcesByImportUrl, statusText, type SourceGroup } from '../composables/sourceView';
 
 const keyword = ref('');
 /** 推荐书源仓库(合集页): 浏览器打开后复制合集导入链接, 再用「从 URL 导入」 */
@@ -45,14 +45,34 @@ const importBtnRef = ref<HTMLElement | null>(null);
 const importMenuRef = ref<HTMLElement | null>(null);
 const moreMenuRef = ref<HTMLElement | null>(null);
 
-/** 增量渲染: 几千条书源一次全渲染会卡 */
+/** 增量渲染: 几千条书源一次全渲染会卡(按导入 URL 分组后每组各自增量渲染) */
 const PAGE = 60;
-const limit = ref(PAGE);
 const listRef = ref<HTMLElement | null>(null);
+/** 分组折叠态(默认展开)与各组当前渲染上限(按导入 URL 作 key, 未记录来源用空串) */
+const collapsedGroups = ref<Record<string, boolean>>({});
+const groupLimits = ref<Record<string, number>>({});
 
 const alive = computed(function () { return aliveSources(state.sources); });
 const filtered = computed(function () { return filterSources(alive.value, keyword.value); });
-const list = computed(function () { return filtered.value.slice(0, limit.value); });
+/** 按导入 URL 分组: 同仓库书源收在同一组, 各组可独立折叠与整体启停 */
+const groups = computed(function () { return groupSourcesByImportUrl(filtered.value); });
+
+function groupLimit(key: string): number {
+  return groupLimits.value[key] || PAGE;
+}
+function rowsOf(group: SourceGroup): BookSourceView[] {
+  return group.sources.slice(0, groupLimit(group.key));
+}
+function isGroupCollapsed(key: string): boolean {
+  return !!collapsedGroups.value[key];
+}
+function toggleGroupCollapsed(key: string): void {
+  collapsedGroups.value = { ...collapsedGroups.value, [key]: !collapsedGroups.value[key] };
+}
+function toggleGroupEnabled(group: SourceGroup): void {
+  const next = !group.allEnabled;
+  bulkSet(function () { return next; }, group.sources);
+}
 const enabledCount = computed(function () { return filtered.value.filter(function (s) { return s.enabled; }).length; });
 /** 当前筛选下一条都没启用: 批量按钮从「全部停用」切到「全部启用」 */
 const filteredNoneEnabled = computed(function () {
@@ -72,7 +92,7 @@ const searchUrlNeedsKey = computed(function () {
 const allChecked = computed(function () { return filtered.value.length > 0 && enabledCount.value === filtered.value.length; });
 const someChecked = computed(function () { return enabledCount.value > 0 && enabledCount.value < filtered.value.length; });
 
-watch(keyword, function () { limit.value = PAGE; });
+watch(keyword, function () { groupLimits.value = {}; });
 // 正在编辑的源被判失效移出后, 清掉编辑态
 watch(function () { return state.sources; }, function () {
   const id = state.sourceEditingId;
@@ -312,14 +332,28 @@ function removeSelected(): void {
   send({ type: 'sourceRemoveMany', ids });
 }
 
-/** 触底自动加载: 距底 32px 内追加一页 */
+/** 触底自动加载: 距底 32px 内给「还有未渲染书源」的展开分组各追加一页 */
 function onListScroll(): void {
   const el = listRef.value;
-  if (!el || filtered.value.length <= limit.value) { return; }
+  if (!el) { return; }
+  const hasMore = groups.value.some(function (g) {
+    return !isGroupCollapsed(g.key) && g.sources.length > groupLimit(g.key);
+  });
+  if (!hasMore) { return; }
   // happy-dom 没有真实布局(scrollHeight/clientHeight 常为 0), 此时不自动全量渲染
   if (el.scrollHeight <= el.clientHeight) { return; }
   if (el.scrollTop + el.clientHeight >= el.scrollHeight - 32) {
-    limit.value += PAGE;
+    const next = { ...groupLimits.value };
+    let changed = false;
+    for (const g of groups.value) {
+      if (isGroupCollapsed(g.key)) { continue; }
+      const lim = groupLimit(g.key);
+      if (g.sources.length > lim) {
+        next[g.key] = lim + PAGE;
+        changed = true;
+      }
+    }
+    if (changed) { groupLimits.value = next; }
   }
 }
 
@@ -424,51 +458,72 @@ defineExpose({ handleEscape });
     <div v-else-if="!filtered.length" class="popup-empty src-empty">没有匹配的书源</div>
 
     <div ref="listRef" class="src-list" data-src-list @scroll.passive="onListScroll">
-    <template v-for="s in list" :key="s.id">
-      <div class="src-row" :data-source-id="s.id">
-        <!-- 复选框用 label 包住"勾选框 + 名称": 点名称也能切换, 命中面积覆盖整段文字 -->
-        <label class="src-check-label" :for="'srcChk-' + s.id">
-          <input :id="'srcChk-' + s.id" type="checkbox" class="src-check" :checked="s.enabled"
-            :data-src-toggle="s.id"
-            :aria-label="'启用书源：' + s.name"
-            :title="s.enabled ? '已启用(参与搜索)' : '已停用'" @change="toggle(s)" />
-          <span class="src-row-name" :title="s.name + ' · ' + s.url">{{ s.name }}</span>
-        </label>
-        <span class="src-status" :class="'is-' + checkStatus(s)">{{ statusText(s) }}</span>
-        <span v-if="s.group" class="src-row-group" :title="s.group">{{ s.group }}</span>
-        <span class="src-row-acts">
-          <button class="src-ico" :data-src-check="s.id" title="检查"
-            :aria-label="'检查书源：' + s.name" @click="check(s)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
-          </button>
-          <button class="src-ico" :data-src-edit="s.id" title="编辑"
-            :aria-label="'编辑书源：' + s.name" @click="startEdit(s)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16v4Z"/><path d="M14 6l4 4"/></svg>
-          </button>
-          <button class="src-ico src-ico-del" :class="{ confirming: pendingDeleteId === s.id }"
-            :data-src-del="s.id" :aria-label="'删除书源：' + s.name"
-            :title="pendingDeleteId === s.id ? '再点一次确认删除' : '删除'" @click="askDelete(s)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
-            <span v-if="pendingDeleteId === s.id" class="src-ico-tip">确认</span>
-          </button>
-        </span>
+    <div v-for="g in groups" :key="g.key || '__unknown'" class="src-group"
+      :class="{ collapsed: isGroupCollapsed(g.key) }" :data-src-group="g.key">
+      <div class="src-group-head">
+        <input type="checkbox" class="src-check src-group-check" :checked="g.allEnabled"
+          :indeterminate.prop="g.someEnabled"
+          :data-src-group-check="g.key"
+          :aria-label="'启用或停用本组书源：' + g.label"
+          :title="g.allEnabled ? '停用本组全部书源' : '启用本组全部书源'"
+          @change="toggleGroupEnabled(g)" />
+        <button type="button" class="src-group-toggle" :data-src-group-toggle="g.key"
+          :aria-expanded="isGroupCollapsed(g.key) ? 'false' : 'true'"
+          :title="(isGroupCollapsed(g.key) ? '展开' : '收起') + '：' + g.label"
+          @click="toggleGroupCollapsed(g.key)">
+          <span class="src-group-caret" aria-hidden="true">▾</span>
+          <span class="src-group-label" :title="g.url || '历史导入、剪贴板或本地文件导入的书源'">{{ g.label }}</span>
+        </button>
+        <span class="src-group-count" :title="'已启用 ' + g.enabledCount + ' / 共 ' + g.sources.length + ' 个书源'">{{ g.enabledCount }}/{{ g.sources.length }} 启用</span>
       </div>
-      <div v-if="state.sourceEditingId === s.id" class="src-edit">
-        <label class="sr-only" :for="'srcEditName-' + s.id">书源名称</label>
-        <input :id="'srcEditName-' + s.id" v-model="editName" class="src-input" data-src-edit-name
-          placeholder="书源名称" aria-label="书源名称" />
-        <label class="sr-only" :for="'srcEditUrl-' + s.id">搜索地址</label>
-        <input :id="'srcEditUrl-' + s.id" v-model="editSearchUrl" class="src-input" data-src-edit-url
-          placeholder="搜索地址, 支持 {{key}}" aria-label="搜索地址" />
-        <p v-if="searchUrlNeedsKey" class="src-edit-warn" data-src-edit-warn>
-          地址里没有关键词占位符，搜索时不会跟随输入变化；建议保留形如双花括号 key 的占位符。
-        </p>
-        <div class="src-edit-actions">
-          <button class="popup-primary" data-src-edit-save @click="saveEdit">保存</button>
-          <button class="popup-btn" @click="cancelEdit">取消</button>
+      <template v-if="!isGroupCollapsed(g.key)">
+      <template v-for="s in rowsOf(g)" :key="s.id">
+        <div class="src-row" :data-source-id="s.id">
+          <!-- 复选框用 label 包住"勾选框 + 名称": 点名称也能切换, 命中面积覆盖整段文字 -->
+          <label class="src-check-label" :for="'srcChk-' + s.id">
+            <input :id="'srcChk-' + s.id" type="checkbox" class="src-check" :checked="s.enabled"
+              :data-src-toggle="s.id"
+              :aria-label="'启用书源：' + s.name"
+              :title="s.enabled ? '已启用(参与搜索)' : '已停用'" @change="toggle(s)" />
+            <span class="src-row-name" :title="s.name + ' · ' + s.url">{{ s.name }}</span>
+          </label>
+          <span class="src-status" :class="'is-' + checkStatus(s)">{{ statusText(s) }}</span>
+          <span v-if="s.group" class="src-row-group" :title="s.group">{{ s.group }}</span>
+          <span class="src-row-acts">
+            <button class="src-ico" :data-src-check="s.id" title="检查"
+              :aria-label="'检查书源：' + s.name" @click="check(s)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
+            </button>
+            <button class="src-ico" :data-src-edit="s.id" title="编辑"
+              :aria-label="'编辑书源：' + s.name" @click="startEdit(s)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L20 8l-4-4L4 16v4Z"/><path d="M14 6l4 4"/></svg>
+            </button>
+            <button class="src-ico src-ico-del" :class="{ confirming: pendingDeleteId === s.id }"
+              :data-src-del="s.id" :aria-label="'删除书源：' + s.name"
+              :title="pendingDeleteId === s.id ? '再点一次确认删除' : '删除'" @click="askDelete(s)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
+              <span v-if="pendingDeleteId === s.id" class="src-ico-tip">确认</span>
+            </button>
+          </span>
         </div>
-      </div>
-    </template>
+        <div v-if="state.sourceEditingId === s.id" class="src-edit">
+          <label class="sr-only" :for="'srcEditName-' + s.id">书源名称</label>
+          <input :id="'srcEditName-' + s.id" v-model="editName" class="src-input" data-src-edit-name
+            placeholder="书源名称" aria-label="书源名称" />
+          <label class="sr-only" :for="'srcEditUrl-' + s.id">搜索地址</label>
+          <input :id="'srcEditUrl-' + s.id" v-model="editSearchUrl" class="src-input" data-src-edit-url
+            placeholder="搜索地址, 支持 {{key}}" aria-label="搜索地址" />
+          <p v-if="searchUrlNeedsKey" class="src-edit-warn" data-src-edit-warn>
+            地址里没有关键词占位符，搜索时不会跟随输入变化；建议保留形如双花括号 key 的占位符。
+          </p>
+          <div class="src-edit-actions">
+            <button class="popup-primary" data-src-edit-save @click="saveEdit">保存</button>
+            <button class="popup-btn" @click="cancelEdit">取消</button>
+          </div>
+        </div>
+      </template>
+      </template>
+    </div>
     </div>
 
     <p class="src-risk">勾选 = 启用并参与搜索；连续 2 次失败的书源会自动移到「失效」Tab（可重查恢复）。书源来自第三方，只导入你信任的。</p>

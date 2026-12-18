@@ -120,4 +120,32 @@ const long = 'x'.repeat(80);
 assert.strictEqual(shortReason(long).length, 41, '超长原因应截断到 40 字 + 省略号');
 assert.ok(shortReason(long).endsWith('…'), '截断后应有省略号');
 
-console.log('书源面板纯函数(容量分配/文案分流/错误类别/原因精简): 全部通过 ✔');
+// ---------------------------------------------------------------- 4. 按导入 URL 分组
+const { groupSourcesByImportUrl, filterSources, UNKNOWN_IMPORT_LABEL } = sv;
+{
+  const mk = (id, importUrl, enabled) => ({
+    id, name: '源' + id, url: 'https://' + id + '.com', group: '', enabled, searchUrl: '', failStreak: 0,
+    importUrl,
+  });
+  const srcs = [
+    mk('a1', 'https://repo.example/import/a', true),
+    mk('b1', 'https://repo.example/import/b', false),
+    mk('a2', 'https://repo.example/import/a', false),
+    mk('u1', '', true),
+    mk('u2', undefined, false),
+  ];
+  const groups = groupSourcesByImportUrl(srcs);
+  assert.strictEqual(groups.length, 3, '应分为 A/B/未记录来源 3 组');
+  assert.deepStrictEqual(groups.map((g) => g.url), ['https://repo.example/import/a', 'https://repo.example/import/b', ''], '分组应按 URL 排序且未记录来源在最后');
+  const ga = groups[0];
+  assert.strictEqual(ga.sources.length, 2);
+  assert.strictEqual(ga.enabledCount, 1);
+  assert.strictEqual(ga.allEnabled, false);
+  assert.strictEqual(ga.someEnabled, true);
+  assert.strictEqual(groups[2].label, UNKNOWN_IMPORT_LABEL, '未记录来源应有兜底分组名');
+  assert.strictEqual(groups[2].sources.length, 2);
+  assert.strictEqual(filterSources(srcs, 'import/b').length, 1, '筛选应能匹配导入仓库 URL');
+  assert.strictEqual(filterSources(srcs, 'repo.example/import/a').length, 2, '按仓库 URL 筛选应命中该仓库全部书源');
+}
+
+console.log('书源面板纯函数(容量分配/文案分流/错误类别/原因精简/导入URL分组): 全部通过 ✔');

@@ -114,6 +114,27 @@ const SRC_B = {
     assert.strictEqual(a2.searchUrl, changed.searchUrl, '规则应更新');
     assert.strictEqual(a2.enabled, true, '本地启用状态应保留');
     assert.strictEqual(a2.addedAt, a.addedAt, 'addedAt 应保留');
+    assert.strictEqual(a2.importUrl, undefined, '未传导入 URL 时不应凭空产生 importUrl');
+  }
+
+  // 5b) 按导入 URL 记录来源; 再次从其它 URL 导入会更新归属; 不带 URL 的导入保留原归属
+  {
+    const { store } = await makeStore();
+    const repoA = 'https://repo.example/import/a';
+    const repoB = 'https://repo.example/import/b';
+    await store.importText(JSON.stringify([SRC_A, SRC_B]), { importUrl: repoA });
+    const a = store.list().find((s) => s.bookSourceName === 'A站');
+    assert.strictEqual(a.importUrl, repoA, '从 URL 导入应记录 importUrl');
+    assert.strictEqual(a.importUrl, repoA, '同一批书源都应带同一 importUrl');
+    // 剪贴板导入(SRC_A 更新): 保留原 importUrl
+    await store.importText(JSON.stringify([{ ...SRC_A, searchUrl: 'https://a.com/search3?q={{key}}' }]));
+    assert.strictEqual(store.get(a.id).importUrl, repoA, '不带 URL 的更新不应清掉已有 importUrl');
+    // 从 URL B 导入包含 A站 的合集: 归属切到 B
+    await store.importText(JSON.stringify([SRC_A]), { importUrl: repoB });
+    assert.strictEqual(store.get(a.id).importUrl, repoB, '再次从新 URL 导入应更新归属');
+    // toSourceView 需要把 importUrl 下发给 webview
+    const view = require('@r-novel/core/bookSource').toSourceView(store.get(a.id));
+    assert.strictEqual(view.importUrl, repoB, 'toSourceView 应透传 importUrl');
   }
 
   // 6) enabled() 只返回启用的 + 排序

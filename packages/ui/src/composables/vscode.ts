@@ -197,6 +197,8 @@ export interface BookSourceView {
   /** >0 = 失效(不参与搜索, 只在「失效」Tab 出现) */
   deadAt?: number;
   deadReason?: string;
+  /** 导入 URL(用于管理页分组; 历史/剪贴板等未记录来源时为空) */
+  importUrl?: string;
 }
 
 /** 搜索结果条目 */
