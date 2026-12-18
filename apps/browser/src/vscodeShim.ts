@@ -41,26 +41,31 @@ function disposable(fn: () => void): DisposableLike {
 class Uri {
     readonly scheme: string;
     readonly path: string;
+    readonly authority: string;
+    readonly query: string;
+    readonly fragment: string;
 
-    constructor(scheme: string, p: string) {
+    constructor(scheme: string, p: string, authority = '', query = '', fragment = '') {
         this.scheme = scheme;
         this.path = p;
+        this.authority = authority;
+        this.query = query;
+        this.fragment = fragment;
     }
 
     get fsPath(): string {
         return this.path;
     }
 
-    get authority(): string {
-        return '';
-    }
-
-    get query(): string {
-        return '';
-    }
-
     toString(): string {
-        return this.scheme + ':' + (this.path.startsWith('/') ? '' : '//') + this.path;
+        if (this.scheme === 'file') {
+            const p = this.path.replace(/\\/g, '/');
+            return 'file://' + (p.startsWith('/') ? '' : '/') + p;
+        }
+        let s = this.scheme + '://' + this.authority + this.path;
+        if (this.query) { s += '?' + this.query; }
+        if (this.fragment) { s += '#' + this.fragment; }
+        return s;
     }
 
     static file(p: string): Uri {
@@ -68,13 +73,14 @@ class Uri {
     }
 
     static parse(s: string): Uri {
-        const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):(?:\/\/([^/?#]*))?([^?#]*)/.exec(String(s || ''));
-        if (!m) { return new Uri('file', String(s || '')); }
-        return new Uri(m[1], m[3] || '');
+        const raw = String(s || '');
+        const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):(?:\/\/([^/?#]*))?([^?#]*)(\?[^#]*)?(#.*)?$/.exec(raw);
+        if (!m) { return new Uri('file', raw); }
+        return new Uri(m[1], m[3] || '', m[2] || '', (m[4] || '').slice(1), (m[5] || '').slice(1));
     }
 
     static joinPath(base: Uri, ...parts: string[]): Uri {
-        return new Uri(base.scheme, path.join(base.path, ...parts));
+        return new Uri(base.scheme, path.join(base.path, ...parts), base.authority, base.query, base.fragment);
     }
 }
 
@@ -448,7 +454,10 @@ export function createVscodeShim(bridge: HostBridge, opts: ShimOptions): VscodeA
                 const res = await bridge.dialog({ kind: 'clipboard' });
                 return typeof res === 'string' ? res : '';
             },
-            writeText: async (_text: string): Promise<void> => undefined,
+            // 写剪贴板交给页面: 浏览器里只有页面上下文有 navigator.clipboard 权限(bridge.js 处理 __copy)
+            writeText: async (text: string): Promise<void> => {
+                bridge.send({ type: '__copy', text: String(text == null ? '' : text) });
+            },
         },
     };
 

@@ -5,7 +5,7 @@
  *      - postMessage  → POST /api/msg(消息协议原样)
  *      - 下行消息      ← EventSource /api/events → window.dispatchEvent(new MessageEvent('message'))
  * 2) 宿主交互协议(__dialog): 网页模态框(确认 / 输入 / 列表 / 选文件上传 / 另存文件名 / 剪贴板)
- * 3) 宿主事件: __toast / __download / __title / __focus
+ * 3) 宿主事件: __toast / __copy / __download / __title / __focus
  * 4) 本地服务连接状态 + 「重连」「退出服务」: 通过 window.__rNovelService 暴露给左侧侧边栏(SideMenu)渲染
  *      - 服务断开(后台进程退出/重启/休眠失联)时状态点变红并提示, 此时点界面不会再"没反应也没提示"
  *      - 「重连」/ 服务恢复后自动重连: 重新取 /api/session 的 token、重建 SSE、补发 ready 让宿主重下 init
@@ -42,7 +42,7 @@
   /** 已触发 rnovel:// 协议唤起服务(等待/覆盖 9s) */
   var serviceLaunching = false;
   var autoStartTimer = null;
-  var AUTO_START_WAIT_MS = 12000;
+  var AUTO_START_WAIT_MS = 20000;
   /** 侧边栏(SideMenu)订阅连接状态: cb(conn) */
   var serviceListeners = [];
 
@@ -330,10 +330,39 @@
 
   // ---------------------------------------------------------------- 宿主事件
 
+  /** 写系统剪贴板(宿主 clipboard.writeText → __copy): 优先异步 Clipboard API, 失败回退 execCommand */
+  function copyText(text) {
+    var value = String(text == null ? '' : text);
+    var fallback = function () {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        if (ta.parentNode) { ta.parentNode.removeChild(ta); }
+      } catch (e) { /* ignore */ }
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(value).catch(fallback);
+        return;
+      }
+    } catch (e) { /* ignore */ }
+    fallback();
+  }
+
   function handleHostEvent(msg) {
     switch (msg.type) {
       case '__toast':
         toast(msg.level || 'info', msg.message);
+        break;
+      case '__copy':
+        copyText(msg.text);
         break;
       case '__dialog':
         if (modal) {
@@ -596,6 +625,10 @@
     var now = Date.now();
     if (now - lastHintAt < 2200) { return; }
     lastHintAt = now;
+    if (serviceLaunching) {
+      toast('info', '正在唤起本地服务：请在浏览器弹窗点「打开」（勾选「始终允许」以后不再询问）');
+      return;
+    }
     if (offlineReason === 'exited') {
       toast('warn', '本地服务已退出：在左侧栏底部点「重连」可自动重新启动');
     } else if (offlineReason === 'down') {
@@ -637,20 +670,19 @@
 
   /** 点「重连」且服务未运行: 同步触发协议唤起(保留点击用户手势), 超时仍未起来再给出兜底提示 */
   function requestServiceStart() {
-    if (serviceLaunching) { return; }
     serviceLaunching = true;
     if (!launchLocalService()) {
       serviceLaunching = false;
       toast('warn', '无法自动唤起本地服务：请双击桌面「小说阅读器」图标启动');
       return;
     }
-    toast('info', '正在唤起本地服务…如浏览器弹出「打开小说阅读器」提示，请点「打开」');
+    toast('info', '正在唤起本地服务…请在浏览器弹窗点「打开」（勾选「始终允许」以后不再询问）');
     if (autoStartTimer) { clearTimeout(autoStartTimer); }
     autoStartTimer = setTimeout(function () {
       autoStartTimer = null;
       serviceLaunching = false;
       if (conn === 'online') { return; }
-      toast('warn', '未能自动唤起：请确认点了浏览器弹窗的「打开」，或双击桌面图标启动后再点「重连」');
+      toast('warn', '未能自动唤起：请在浏览器弹窗点「打开」（第一次可勾选「始终允许」），或双击桌面图标启动后再点「重连」');
     }, AUTO_START_WAIT_MS);
   }
 

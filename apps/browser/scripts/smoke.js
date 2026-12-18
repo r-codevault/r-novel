@@ -68,12 +68,38 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
         assert.strictEqual(bridge.status, 200);
         assert(bridge.body.toString().includes('__rNovelService'), 'bridge 应暴露侧栏本地服务接口');
         assert(bridge.body.toString().includes('rnovel://reconnect'), 'bridge 重连应尝试唤起本地服务协议');
+        assert(bridge.body.toString().includes('__copy'), 'bridge 应支持宿主复制剪贴板事件');
+
+        // 2.2) vscodeShim: 打开外部链接必须保留完整 URL(域名+查询参数); 写剪贴板通知页面
+        {
+            const { createVscodeShim } = require(path.join(APP, 'dist', 'vscodeShim.js'));
+            const calls = { openExternal: [], folder: [], sent: [] };
+            const fakeBridge = {
+                send: (m) => calls.sent.push(m),
+                hasClient: () => true,
+                dialog: async () => undefined,
+                openExternal: (t) => calls.openExternal.push(t),
+                openFolder: (d) => calls.folder.push(d),
+                onWebviewMessage: () => undefined,
+                offWebviewMessage: () => undefined,
+            };
+            const shim = createVscodeShim(fakeBridge, { dataDir: DATA_DIR, exportsDir: DATA_DIR });
+            const repo = 'https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20';
+            await shim.env.openExternal(shim.Uri.parse(repo));
+            assert.strictEqual(calls.openExternal[0], repo, 'openExternal 必须收到完整链接(含域名与查询参数), 实际 ' + calls.openExternal[0]);
+            assert.strictEqual(shim.Uri.parse(repo).authority, 'shuyuan.yiove.com', 'Uri.parse 应保留 authority');
+            assert.strictEqual(shim.Uri.parse(repo).query, 'page=1&page_size=20', 'Uri.parse 应保留 query');
+            await shim.env.clipboard.writeText(repo);
+            assert.deepStrictEqual(calls.sent.find((m) => m && m.type === '__copy'), { type: '__copy', text: repo },
+                '浏览器版复制应发 __copy 给页面写剪贴板');
+        }
 
         // 2.5) 重连协议: rnovel:// 处理器命令指向启动器并带 --no-open(只起服务, 不开新页面)
         {
             const proto = require(path.join(APP, 'dist', 'serviceProtocol.js'));
             assert.strictEqual(proto.SERVICE_PROTOCOL, 'rnovel');
             assert.strictEqual(proto.SERVICE_PROTOCOL_URL, 'rnovel://reconnect');
+            assert.strictEqual(proto.SERVICE_APP_NAME, '小说阅读器', '协议弹窗应用名应为中文产品名');
             const cmd = proto.protocolLaunchCommand(path.join(APP));
             assert(/launch\.vbs"?\s+--no-open/.test(cmd), '协议命令应运行 launch.vbs --no-open: ' + cmd);
             assert(cmd.includes('System32'), '协议命令应使用系统脚本宿主绝对路径: ' + cmd);

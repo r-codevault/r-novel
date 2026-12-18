@@ -60,7 +60,11 @@ function openWithOs(target: string): void {
     try {
         let child: ReturnType<typeof spawn>;
         if (process.platform === 'win32') {
-            child = spawn('cmd', ['/c', 'start', '', target], { detached: true, stdio: 'ignore', windowsHide: true });
+            // 经 cmd /c start 打开带 & 的 URL 时, cmd 会把 & 当命令分隔符截断链接;
+            // http(s) 改用 rundll32(ShellExecute) 原样打开完整 URL(含 query)
+            child = /^https?:\/\//i.test(target)
+                ? spawn('rundll32.exe', ['url.dll,FileProtocolHandler', target], { detached: true, stdio: 'ignore', windowsHide: true })
+                : spawn('cmd', ['/c', 'start', '', target], { detached: true, stdio: 'ignore', windowsHide: true });
         } else if (process.platform === 'darwin') {
             child = spawn('open', [target], { detached: true, stdio: 'ignore' });
         } else {
