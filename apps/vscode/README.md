@@ -8,7 +8,7 @@
 | --- | --- |
 | 插件 ID | `local.r-novel-reader` |
 | 显示名称 | 小说阅读器 |
-| 当前版本 | 1.48.36 |
+| 当前版本 | 1.48.37 |
 | 要求 | VS Code 1.85.0+（实测 1.128.0），Node.js 18+（仅打包时需要） |
 | 开源协议 | MIT |
 | 代码仓库 | [Gitee](https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel)（主仓） · [GitHub](https://github.com/r-codevault/r-novel)（同步镜像）· 本插件在 `apps/vscode` |
@@ -182,10 +182,10 @@ npm run build
 
 # 3. 打包成 vsix
 npm run package -w r-novel-reader
-# 生成 apps/vscode/r-novel-reader-1.48.36.vsix
+# 生成 apps/vscode/r-novel-reader-1.48.37.vsix
 
 # 4. 安装到 VS Code
-code --install-extension apps/vscode/r-novel-reader-1.48.36.vsix
+code --install-extension apps/vscode/r-novel-reader-1.48.37.vsix
 ```
 
 安装后**重启 VS Code**（或 `Ctrl+Shift+P` → `Developer: Reload Window`）。
@@ -408,6 +408,7 @@ A：暂不支持，目前仅处理纯文本 `.txt`。
 - 1.48.4 顶部入口文案由「批量」改为「管理」
 - 1.48.5 笔记加上「管理」：多选删除笔记（管理模式下自动展开全部分组、隐藏行内操作按钮），与书架/历史保持一致
 - 1.48.6 笔记管理模式下，书与章的标题行也可勾选（整本 / 整章一键选中，部分选中显示半选）
+- 1.48.37 **「推荐·书源」文案与链接精简**：入口文案改为「推荐·书源」，链接改为 `https://shuyuan.yiove.com/book-source-collections`（去掉查询参数），点击打开与「复制」均为完整地址
 - 1.48.36 **书源管理新增「推荐 · 书源」入口与复制**：管理页顶部显示 Yiove 书源合集完整地址 `https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20`，点击用系统浏览器打开完整链接（含域名与查询参数），右侧「复制」一键复制链接；同时修复浏览器版「从 URL 导入书源」等二级弹窗关闭时把底层书源弹窗一并关掉的问题
 - 1.48.35 **目录阅读状态统一与实时更新**：当前章保留强调色高亮；未读改为正文主色、已读弱化为次要色并加 ✓（不只靠颜色区分），悬浮/聚焦提亮；头部新增已读进度条与「已读 N / 总数」，底部新增状态图例与「只看未读」开关；修复本地 txt 书目录不推已读标记、首屏章节不计已读、切章后目录不实时刷新的问题；书架与历史统一「未开始 / 在读 / 已读完」状态点
 - 1.48.34 **存储改为「缓存路径」主设置项，书库目录不再单独配置**：缓存路径默认 = 共享数据目录 `C:/ProgramData/r-novel`，在其下自动创建并使用 `novel-books/` 存放本地 txt（导入时一律复制进自动书库，不再有「使用原路径不拷贝」），`offline-cache/` 与 `online-cache/` 同步归入缓存路径；`state.json` / `book-sources.json` 固定在共享数据目录不随缓存路径移动。切换缓存路径会弹确认：可选「迁移并切换」（复制现有书籍 + 离线/在线缓存到新目录并更新书架/笔记/历史路径，任何失败自动回滚且不改进制，旧文件保留）或「仅切换不迁移」（旧书仍按原路径可读）；对空路径/同路径/目标是文件/新旧目录互相包含均做了校验。升级后首次打开阅读面板会提示把旧书库目录（legacy `libraryPath`，例如 `D:/.../novel-books`）的书迁入新的自动书库，也可选暂不迁移继续按原路径阅读。数据包导出不再带走缓存路径设置（属本机路径）

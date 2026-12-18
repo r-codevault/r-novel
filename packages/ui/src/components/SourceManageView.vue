@@ -17,7 +17,7 @@ import { aliveSources, checkStatus, filterSources, statusText } from '../composa
 
 const keyword = ref('');
 /** 推荐书源仓库(合集页): 浏览器打开后复制合集导入链接, 再用「从 URL 导入」 */
-const SOURCE_REPO_URL = 'https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20';
+const SOURCE_REPO_URL = 'https://shuyuan.yiove.com/book-source-collections';
 function openSourceRepo(): void {
   send({ type: 'openExternal', url: SOURCE_REPO_URL });
 }
@@ -337,11 +337,11 @@ defineExpose({ handleEscape });
 
 <template>
   <div class="popup-body src-manage-body">
-    <!-- 推荐 · 书源入口: 浏览器打开 Yiove 书源合集页(复制合集导入链接后可用「从 URL 导入」) -->
+    <!-- 推荐·书源入口: 浏览器打开 Yiove 书源合集页(复制合集导入链接后可用「从 URL 导入」) -->
     <div class="src-repo">
       <button type="button" class="src-repo-link" data-src-repo-link
         :title="'在浏览器打开书源仓库：' + SOURCE_REPO_URL" @click="openSourceRepo">
-        <span class="src-repo-tag">推荐 · 书源</span>
+        <span class="src-repo-tag">推荐·书源</span>
         <span class="src-repo-url">{{ SOURCE_REPO_URL }}</span>
         <span class="src-repo-arrow" aria-hidden="true">↗</span>
       </button>

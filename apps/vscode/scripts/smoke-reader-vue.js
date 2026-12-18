@@ -1639,17 +1639,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(30);
   assert(document.querySelector('#sourcePopup .src-filter'), '点「去导入书源」应切到管理视图');
 
-  // 2.4) 推荐 · 书源入口: 展示完整合集地址, 点击通知宿主打开链接; 右侧「复制」复制链接
+  // 2.4) 推荐·书源入口: 展示合集地址, 点击通知宿主打开链接; 右侧「复制」复制链接
   {
     posted.length = 0;
     const repoBtn = document.querySelector('#sourcePopup [data-src-repo-link]');
-    assert(repoBtn, '书源管理页顶部应有「推荐 · 书源」入口');
-    assert(repoBtn.textContent.includes('推荐 · 书源') && repoBtn.textContent.includes('https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20'),
-      '入口应显示「推荐 · 书源」与完整仓库地址, 实际: ' + repoBtn.textContent.trim());
+    assert(repoBtn, '书源管理页顶部应有「推荐·书源」入口');
+    assert(repoBtn.textContent.includes('推荐·书源') && repoBtn.textContent.includes('https://shuyuan.yiove.com/book-source-collections'),
+      '入口应显示「推荐·书源」与完整仓库地址, 实际: ' + repoBtn.textContent.trim());
     repoBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     await sleep(20);
     const repoMsg = posted.find((m) => m.type === 'openExternal');
-    assert(repoMsg && repoMsg.url === 'https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20',
+    assert(repoMsg && repoMsg.url === 'https://shuyuan.yiove.com/book-source-collections',
       '点推荐书源入口应发送 openExternal 完整地址, 实际 ' + JSON.stringify(repoMsg));
     const copyBtn = document.querySelector('#sourcePopup [data-src-repo-copy]');
     assert(copyBtn && copyBtn.textContent.trim() === '复制', '仓库链接右侧应有「复制」按钮');
@@ -1657,7 +1657,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     copyBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     await sleep(20);
     const copyMsg = posted.find((m) => m.type === 'copyText');
-    assert(copyMsg && copyMsg.text === 'https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20',
+    assert(copyMsg && copyMsg.text === 'https://shuyuan.yiove.com/book-source-collections',
       '点复制应发送 copyText 完整地址, 实际 ' + JSON.stringify(copyMsg));
     assert(copyBtn.textContent.trim() === '已复制', '点复制后按钮应短暂显示「已复制」');
   }

@@ -84,11 +84,11 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
                 offWebviewMessage: () => undefined,
             };
             const shim = createVscodeShim(fakeBridge, { dataDir: DATA_DIR, exportsDir: DATA_DIR });
-            const repo = 'https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20';
+            const repo = 'https://shuyuan.yiove.com/book-source-collections';
             await shim.env.openExternal(shim.Uri.parse(repo));
-            assert.strictEqual(calls.openExternal[0], repo, 'openExternal 必须收到完整链接(含域名与查询参数), 实际 ' + calls.openExternal[0]);
+            assert.strictEqual(calls.openExternal[0], repo, 'openExternal 必须收到完整链接(含域名), 实际 ' + calls.openExternal[0]);
             assert.strictEqual(shim.Uri.parse(repo).authority, 'shuyuan.yiove.com', 'Uri.parse 应保留 authority');
-            assert.strictEqual(shim.Uri.parse(repo).query, 'page=1&page_size=20', 'Uri.parse 应保留 query');
+            assert.strictEqual(shim.Uri.parse(repo).path, '/book-source-collections', 'Uri.parse 应保留 path');
             await shim.env.clipboard.writeText(repo);
             assert.deepStrictEqual(calls.sent.find((m) => m && m.type === '__copy'), { type: '__copy', text: repo },
                 '浏览器版复制应发 __copy 给页面写剪贴板');
