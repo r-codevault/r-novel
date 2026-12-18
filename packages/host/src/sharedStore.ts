@@ -386,13 +386,14 @@ async function acquireLock(file: string, timeoutMs = 8000): Promise<() => void> 
         } catch (err) {
             const code = (err as NodeJS.ErrnoException).code;
             if (code !== 'EEXIST') { throw err; }
+            // 锁目录为空: 只接受被外部清理/释放; 清理卡住或删除失败时不要忙等(会吃满 CPU),
+            // 统一走下面的 delay + 超时, 避免把整个进程卡死在同步重试里
             try {
                 const st = fs.statSync(lockDir);
                 if (Date.now() - st.mtimeMs > 6000) {
-                    try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch { /* ignore */ }
-                    continue;
+                    try { fs.rmdirSync(lockDir); continue; } catch { /* 清理失败: 走退避重试 */ }
                 }
-            } catch { continue; /* 锁刚释放 */ }
+            } catch { /* 锁刚释放: 下一轮重试 mkdir */ }
             if (Date.now() - start > timeoutMs) {
                 throw new Error('共享数据文件被占用(锁超时): ' + lockDir);
             }
@@ -415,10 +416,9 @@ function acquireLockSync(file: string, timeoutMs = 5000): () => void {
             try {
                 const st = fs.statSync(lockDir);
                 if (Date.now() - st.mtimeMs > 6000) {
-                    try { fs.rmSync(lockDir, { recursive: true, force: true }); } catch { /* ignore */ }
-                    continue;
+                    try { fs.rmdirSync(lockDir); continue; } catch { /* 清理失败: 走退避重试 */ }
                 }
-            } catch { continue; }
+            } catch { /* 锁刚释放: 下一轮重试 mkdir */ }
             if (Date.now() - start > timeoutMs) {
                 throw new Error('共享数据文件被占用(锁超时): ' + lockDir);
             }

@@ -8,7 +8,7 @@
 | --- | --- |
 | 插件 ID | `local.r-novel-reader` |
 | 显示名称 | 小说阅读器 |
-| 当前版本 | 1.48.37 |
+| 当前版本 | 1.48.38 |
 | 要求 | VS Code 1.85.0+（实测 1.128.0），Node.js 18+（仅打包时需要） |
 | 开源协议 | MIT |
 | 代码仓库 | [Gitee](https://gitee.com/rich-woman-hugs-me-to-sleep/r-novel)（主仓） · [GitHub](https://github.com/r-codevault/r-novel)（同步镜像）· 本插件在 `apps/vscode` |
@@ -182,10 +182,10 @@ npm run build
 
 # 3. 打包成 vsix
 npm run package -w r-novel-reader
-# 生成 apps/vscode/r-novel-reader-1.48.37.vsix
+# 生成 apps/vscode/r-novel-reader-1.48.38.vsix
 
 # 4. 安装到 VS Code
-code --install-extension apps/vscode/r-novel-reader-1.48.37.vsix
+code --install-extension apps/vscode/r-novel-reader-1.48.38.vsix
 ```
 
 安装后**重启 VS Code**（或 `Ctrl+Shift+P` → `Developer: Reload Window`）。
@@ -408,6 +408,7 @@ A：暂不支持，目前仅处理纯文本 `.txt`。
 - 1.48.4 顶部入口文案由「批量」改为「管理」
 - 1.48.5 笔记加上「管理」：多选删除笔记（管理模式下自动展开全部分组、隐藏行内操作按钮），与书架/历史保持一致
 - 1.48.6 笔记管理模式下，书与章的标题行也可勾选（整本 / 整章一键选中，部分选中显示半选）
+- 1.48.38 **修复共享状态锁异常时的空转与重复拉起进程**：陈旧锁清理改用轻量 `rmdir`，清理失败时退避重试并受超时约束，避免锁目录残留时 CPU 空转甚至反复调用外部命令；修复浏览器版后台服务因此卡死后「推荐·书源」点击无反应的问题
 - 1.48.37 **「推荐·书源」文案与链接精简**：入口文案改为「推荐·书源」，链接改为 `https://shuyuan.yiove.com/book-source-collections`（去掉查询参数），点击打开与「复制」均为完整地址
 - 1.48.36 **书源管理新增「推荐 · 书源」入口与复制**：管理页顶部显示 Yiove 书源合集完整地址 `https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20`，点击用系统浏览器打开完整链接（含域名与查询参数），右侧「复制」一键复制链接；同时修复浏览器版「从 URL 导入书源」等二级弹窗关闭时把底层书源弹窗一并关掉的问题
 - 1.48.35 **目录阅读状态统一与实时更新**：当前章保留强调色高亮；未读改为正文主色、已读弱化为次要色并加 ✓（不只靠颜色区分），悬浮/聚焦提亮；头部新增已读进度条与「已读 N / 总数」，底部新增状态图例与「只看未读」开关；修复本地 txt 书目录不推已读标记、首屏章节不计已读、切章后目录不实时刷新的问题；书架与历史统一「未开始 / 在读 / 已读完」状态点

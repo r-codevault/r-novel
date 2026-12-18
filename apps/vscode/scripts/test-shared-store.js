@@ -203,6 +203,20 @@ function shelfBook(filePath, chapterIndex, updatedAt, extra = {}) {
       }
     }
 
+    // ---------------------------------------------------------------- 6.5) 陈旧锁目录应被清理并可正常写入(且写完释放锁)
+    {
+      const file = path.join(root, 'stale-lock-state.json');
+      const lockDir = file + '.lock';
+      fs.mkdirSync(lockDir, { recursive: true });
+      const old = new Date(Date.now() - 10000);
+      fs.utimesSync(lockDir, old, old);
+      const m = new FileMemento(file, { watch: false });
+      openMementos.push(m);
+      await m.update('novelReader.staleLock', 1);
+      assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8'))['novelReader.staleLock'], 1, '陈旧锁清理后应能写入');
+      assert(!fs.existsSync(lockDir), '写入完成后应释放锁目录');
+    }
+
     // ---------------------------------------------------------------- 7) 外部变更监听(跨实例 watcher)
     {
       const file = path.join(root, 'watch-state.json');
