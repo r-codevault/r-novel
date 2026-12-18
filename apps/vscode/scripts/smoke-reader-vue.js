@@ -531,6 +531,31 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(document.documentElement.classList.contains('menu-collapsed'), '收起时应挂 menu-collapsed');
   assert(/html\.menu-collapsed\s*\{[^}]*--menu-w:\s*var\(--menu-w-collapsed\)/.test(capturedHtml),
     'CSS 应有 .menu-collapsed -> 48px 的规则');
+  // 浏览器版快捷键 Ctrl+B: 仅存在 __rNovelService(bridge.js 注入)时生效; VS Code 插件环境不抢编辑器快捷键
+  {
+    const keyB = () => new win.KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true });
+    document.dispatchEvent(keyB());
+    await sleep(20);
+    assert(!menuEl.classList.contains('expanded'), '非浏览器环境 Ctrl+B 不应切换侧栏(VS Code 自带快捷键)');
+    win.__rNovelService = { current: () => 'online', subscribe: () => () => {}, reconnect: () => {}, exit: () => {} };
+    try {
+      const ev1 = keyB();
+      document.dispatchEvent(ev1);
+      await sleep(20);
+      assert(menuEl.classList.contains('expanded') && !document.documentElement.classList.contains('menu-collapsed'),
+        '浏览器版 Ctrl+B 应展开侧栏');
+      assert(ev1.defaultPrevented, '浏览器版 Ctrl+B 应阻止浏览器默认行为');
+      document.dispatchEvent(keyB());
+      await sleep(20);
+      assert(!menuEl.classList.contains('expanded'), '浏览器版再按 Ctrl+B 应收起侧栏');
+      // 按住不放(keydown repeat)不应连续翻转
+      document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'b', ctrlKey: true, repeat: true, bubbles: true, cancelable: true }));
+      await sleep(20);
+      assert(!menuEl.classList.contains('expanded'), 'Ctrl+B 长按 repeat 时不应反复切换');
+    } finally {
+      delete win.__rNovelService;
+    }
+  }
   // 7 个弹窗功能项 + 状态栏开关 + 摸鱼入口(笔记模式已于 v1.48.18 下线)
   assert(
     document.querySelectorAll('.menu-item:not(.menu-toggle-statusbar):not([data-menu="slacker"])').length === 7,

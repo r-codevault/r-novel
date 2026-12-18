@@ -200,7 +200,8 @@ function exitService(): void {
 
 <template>
   <nav class="menu" :class="{ expanded: state.menuExpanded }">
-    <button class="menu-toggle" :title="state.menuExpanded ? '收起菜单' : '展开菜单'"
+    <button class="menu-toggle"
+      :title="(state.menuExpanded ? '收起菜单' : '展开菜单') + (serviceApi ? '（Ctrl+B）' : '')"
       @click="state.menuExpanded = !state.menuExpanded">
       <!-- 品牌 logo(用户提供的锐阅读器图标): 位图小图(米色圆角底+图形留白),
            构建时内联为 data URL, 深色/浅色侧栏下都清晰 -->

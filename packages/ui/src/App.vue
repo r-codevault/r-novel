@@ -983,6 +983,12 @@ function onDocMouseDown(e: MouseEvent): void {
   if (!inside) { closeAllPopups(); }
 }
 
+/** 浏览器版本地服务环境(bridge.js 注入 __rNovelService; VS Code 插件没有) */
+function isBrowserHost(): boolean {
+  return typeof window !== 'undefined'
+    && !!(window as unknown as { __rNovelService?: unknown }).__rNovelService;
+}
+
 /**
  * Esc 分层（PRD R5-05）：从最内层往外逐层消费。
  *
@@ -993,6 +999,15 @@ function onDocMouseDown(e: MouseEvent): void {
  * 而主动 blur 会让键盘用户在关掉浮层后直接掉到 body 上（R5-04 明确禁止）。
  */
 function onKeyDown(e: KeyboardEvent): void {
+  // 浏览器版: Ctrl+B(或 Cmd+B) 切换左侧边栏展开/收起;
+  // VS Code 插件里 Ctrl+B 归编辑器自身(切换主侧边栏), 这里不拦截
+  if (isBrowserHost() && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
+    && (String(e.key || '').toLowerCase() === 'b' || e.code === 'KeyB')) {
+    e.preventDefault();
+    // 按住不放时不连续翻转
+    if (!e.repeat) { state.menuExpanded = !state.menuExpanded; }
+    return;
+  }
   if (e.key === 'Escape') {
     if (state.confirm) {
       e.preventDefault();
