@@ -66,6 +66,18 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
         assert.strictEqual(css.status, 200);
         const bridge = await req('GET', '/assets/bridge.js');
         assert.strictEqual(bridge.status, 200);
+        assert(bridge.body.toString().includes('__rNovelService'), 'bridge 应暴露侧栏本地服务接口');
+        assert(bridge.body.toString().includes('rnovel://reconnect'), 'bridge 重连应尝试唤起本地服务协议');
+
+        // 2.5) 重连协议: rnovel:// 处理器命令指向启动器并带 --no-open(只起服务, 不开新页面)
+        {
+            const proto = require(path.join(APP, 'dist', 'serviceProtocol.js'));
+            assert.strictEqual(proto.SERVICE_PROTOCOL, 'rnovel');
+            assert.strictEqual(proto.SERVICE_PROTOCOL_URL, 'rnovel://reconnect');
+            const cmd = proto.protocolLaunchCommand(path.join(APP));
+            assert(/launch\.vbs"?\s+--no-open/.test(cmd), '协议命令应运行 launch.vbs --no-open: ' + cmd);
+            assert(cmd.includes('System32'), '协议命令应使用系统脚本宿主绝对路径: ' + cmd);
+        }
 
         // 3) 无 token 访问 API 被拒
         const denied = await req('POST', '/api/msg', { body: '{}' });

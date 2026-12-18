@@ -213,7 +213,8 @@ function taskOf(env, chapters, range) {
     });
 
     const run = service.start(taskOf(env, chapters, { start: 0, end: 23 }));
-    await delay(30);
+    // 起来要先写 manifest / 读 done.log, 别用固定 sleep 赌时序
+    for (let i = 0; i < 100 && requests.length === 0; i++) { await delay(10); }
     assert.ok(requests.length > 0, '应已开始请求');
 
     assert.strictEqual(service.pause(env.key), true);

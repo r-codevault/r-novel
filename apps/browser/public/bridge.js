@@ -39,6 +39,10 @@
   var pollTimer = null;
   var reconnecting = null;
   var lastHintAt = 0;
+  /** 已触发 rnovel:// 协议唤起服务(等待/覆盖 9s) */
+  var serviceLaunching = false;
+  var autoStartTimer = null;
+  var AUTO_START_WAIT_MS = 12000;
   /** 侧边栏(SideMenu)订阅连接状态: cb(conn) */
   var serviceListeners = [];
 
@@ -376,6 +380,8 @@
   function onSseOpen() {
     lastSeen = Date.now();
     if (probeTimer) { clearTimeout(probeTimer); probeTimer = null; }
+    if (autoStartTimer) { clearTimeout(autoStartTimer); autoStartTimer = null; }
+    serviceLaunching = false;
     stopPolling();
     var wasOpened = everOpened;
     everOpened = true;
@@ -522,7 +528,7 @@
     startPolling();
     if (!silent && (prev !== 'offline' || prevReason !== reason)) {
       if (reason === 'down') {
-        toast('error', '本地服务已断开（后台服务未运行），在左侧栏底部点「重连」，或从桌面图标重新启动');
+        toast('error', '本地服务已断开（后台服务未运行），在左侧栏底部点「重连」可自动重新启动');
       } else if (reason === 'auth') {
         toast('error', '本地服务重连失败，请刷新页面或重新从桌面图标打开');
       }
@@ -544,7 +550,7 @@
       }, function () { return false; });
   }
 
-  function reconnectNow(manual) {
+  function reconnectNow(manual, autoStartPending) {
     if (reconnecting) { return reconnecting; }
     if (probeTimer) { clearTimeout(probeTimer); probeTimer = null; }
     stopPolling();
@@ -554,7 +560,9 @@
     var p = pingServer().then(function (alive) {
       if (!alive) {
         enterOffline('down', true);
-        if (manual) { toast('warn', '本地服务未运行：请双击桌面「小说阅读器」图标启动，再点「重连」'); }
+        if (manual && !autoStartPending) {
+          toast('warn', '本地服务未运行：在左侧栏底部点「重连」可自动启动，或双击桌面图标');
+        }
         return false;
       }
       return refreshSessionToken().then(function () { return openSSE(); }).then(function (ok) {
@@ -589,17 +597,69 @@
     if (now - lastHintAt < 2200) { return; }
     lastHintAt = now;
     if (offlineReason === 'exited') {
-      toast('warn', '本地服务已退出：双击桌面「小说阅读器」图标重新启动，稍等会自动重连');
+      toast('warn', '本地服务已退出：在左侧栏底部点「重连」可自动重新启动');
     } else if (offlineReason === 'down') {
-      toast('warn', '本地服务未运行：双击桌面「小说阅读器」图标启动，再在左侧栏底部点「重连」');
+      toast('warn', '本地服务未运行：在左侧栏底部点「重连」可自动重新启动（或双击桌面图标）');
     } else {
       toast('warn', '本地服务已断开，请在左侧栏底部点「重连」恢复');
     }
   }
 
+  /**
+   * 用自定义协议 rnovel:// 唤起本地服务。
+   * 网页本身不能起进程, 所以借助 Windows 协议处理器(wscript → launch.vbs --no-open);
+   * 浏览器会弹出「是否打开 小说阅读器」确认, 用户点「打开」后后台服务启动, 页面轮询自动恢复。
+   * 用隐藏 iframe 触发: 协议未注册/被拦截时不会把当前阅读页导航成错误页(顶层跳转有这风险)。
+   */
+  var launchFrame = null;
+  function launchLocalService() {
+    try {
+      if (launchFrame && launchFrame.parentNode) { launchFrame.parentNode.removeChild(launchFrame); }
+      var host = document.createElement('iframe');
+      host.style.display = 'none';
+      host.style.width = '0';
+      host.style.height = '0';
+      host.style.border = '0';
+      host.setAttribute('aria-hidden', 'true');
+      host.tabIndex = -1;
+      document.body.appendChild(host);
+      launchFrame = host;
+      host.src = 'rnovel://reconnect';
+      setTimeout(function () {
+        if (host.parentNode) { host.parentNode.removeChild(host); }
+        if (launchFrame === host) { launchFrame = null; }
+      }, 600);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** 点「重连」且服务未运行: 同步触发协议唤起(保留点击用户手势), 超时仍未起来再给出兜底提示 */
+  function requestServiceStart() {
+    if (serviceLaunching) { return; }
+    serviceLaunching = true;
+    if (!launchLocalService()) {
+      serviceLaunching = false;
+      toast('warn', '无法自动唤起本地服务：请双击桌面「小说阅读器」图标启动');
+      return;
+    }
+    toast('info', '正在唤起本地服务…如浏览器弹出「打开小说阅读器」提示，请点「打开」');
+    if (autoStartTimer) { clearTimeout(autoStartTimer); }
+    autoStartTimer = setTimeout(function () {
+      autoStartTimer = null;
+      serviceLaunching = false;
+      if (conn === 'online') { return; }
+      toast('warn', '未能自动唤起：请确认点了浏览器弹窗的「打开」，或双击桌面图标启动后再点「重连」');
+    }, AUTO_START_WAIT_MS);
+  }
+
   function onReconnectClick() {
-    if (conn === 'reconnecting') { return; }
-    void reconnectNow(true);
+    if (conn === 'reconnecting' || reconnecting) { return; }
+    // 服务已停(非 token 失效): 先同步触发协议唤起, 再走一次重连探测; 服务起来后由轮询自动接管
+    var needStart = (conn === 'offline' || conn === 'exited') && offlineReason !== 'auth';
+    if (needStart) { requestServiceStart(); }
+    void reconnectNow(true, needStart);
   }
 
   function markExited() {
@@ -615,7 +675,7 @@
 
   function onExitClick() {
     if (conn !== 'online') { notifyOfflineHint(); return; }
-    if (!window.confirm('退出小说阅读器本地服务？关闭后本页面将无法继续使用，重新从桌面图标启动即可。')) { return; }
+    if (!window.confirm('退出小说阅读器本地服务？关闭后本页面将无法继续阅读，可在左侧栏底部点「重连」重新启动。')) { return; }
     api('/api/exit', { method: 'POST' }).then(function () {
       markExited();
     }, function () {

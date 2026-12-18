@@ -182,8 +182,8 @@ const serviceTitle = computed(function () {
   switch (serviceState.value) {
     case 'online': return '本地服务已连接';
     case 'reconnecting': return '正在重连本地服务…';
-    case 'offline': return '本地服务已断开，展开左侧栏后可点「重连」';
-    case 'exited': return '本地服务已退出，展开左侧栏后可点「重连」';
+    case 'offline': return '本地服务已断开，展开左侧栏后可点「重连」自动启动';
+    case 'exited': return '本地服务已退出，展开左侧栏后可点「重连」自动启动';
     default: return '正在连接本地服务…';
   }
 });

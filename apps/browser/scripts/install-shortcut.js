@@ -53,3 +53,17 @@ const out = execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', ps
 const lnkPath = out.trim().split(/\r?\n/).pop();
 console.log('[install-shortcut] 桌面快捷方式已创建:', lnkPath);
 console.log('[install-shortcut] 双击图标 → 启动本地服务并打开默认浏览器; 服务已在运行时直接打开浏览器。');
+
+// 4) 注册 rnovel:// 协议: 网页端服务断开后点「重连」可直接唤起本地服务, 不用再回桌面
+try {
+    const proto = require(path.join(APP, 'dist', 'serviceProtocol.js'));
+    if (proto && typeof proto.registerServiceProtocol === 'function') {
+        proto.registerServiceProtocol(APP).then(function (ok) {
+            console.log(ok
+                ? '[install-shortcut] 已注册 rnovel:// 协议(网页「重连」可自动启动本地服务)'
+                : '[install-shortcut] 提示: rnovel:// 协议注册失败，网页重连将退化为提示从桌面图标启动');
+        });
+    }
+} catch (e) {
+    console.log('[install-shortcut] 提示: 跳过 rnovel:// 协议注册(请先 npm run build -w r-novel-browser)');
+}

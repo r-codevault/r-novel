@@ -16,6 +16,7 @@ import { spawn } from 'child_process';
 import { ensureDataDirs } from './dataDir';
 import { FileMemento } from '@r-novel/host/sharedStore';
 import { startServer, type ServerHandle } from './server';
+import { registerServiceProtocol } from './serviceProtocol';
 import { createVscodeShim, createExtensionContext } from './vscodeShim';
 import { setVscode, type VscodeApi } from '@r-novel/host/vscodeRef';
 import { activate, deactivate } from '@r-novel/host/extension';
@@ -129,6 +130,10 @@ function readServerInfo(file: string): ServerInfo | null {
 async function main(): Promise<void> {
     const args = process.argv.slice(2);
     const dirs = ensureDataDirs();
+    // 注册 rnovel:// 协议: 网页端服务断开后点「重连」可由页面直接唤起本地服务(不依赖桌面图标)
+    void registerServiceProtocol(path.join(__dirname, '..')).then((ok) => {
+        if (!ok) { console.warn('[r-novel] rnovel:// 协议注册失败，重连需手动启动服务'); }
+    });
     const wantPort = Number(argValue(args, '--port') || process.env.R_NOVEL_PORT || DEFAULT_PORT) || DEFAULT_PORT;
     const noOpen = args.indexOf('--no-open') >= 0 || process.env.R_NOVEL_NO_OPEN === '1';
 
