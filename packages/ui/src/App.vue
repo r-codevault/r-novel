@@ -952,6 +952,10 @@ function dismissNoteReturn(): void {
 function onDocMouseDown(e: MouseEvent): void {
   const target = e.target as Node;
   const el = e.target as HTMLElement;
+  // 浏览器版宿主的二级模态框(bridge.js 的 .rn-overlay / .rn-card, 如「从 URL 导入书源」输入框):
+  // 它浮在当前浮层之上, 点它(输入/确定/取消/遮罩)不能按「点了浮层外部」把底下的浮层一并关掉。
+  // 否则二级弹窗一关闭, 底下的书源弹窗等一级浮层也会跟着消失。
+  if (el.closest && el.closest('.rn-overlay')) { return; }
   // 确认框是"浮层内的确认层": 层内点击交给按钮自己处理, 不能继续走到 closeAllPopups。
   // 否则 mousedown 早于 click, 用户按下「删除」的瞬间就会先关掉发起操作的浮窗。
   if (state.confirm) {

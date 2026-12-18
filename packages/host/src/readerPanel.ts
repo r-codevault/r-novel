@@ -128,6 +128,8 @@ type WebviewMessage =
     | { type: 'previewAddToShelf' }
     | { type: 'retryChapter'; index: number }
     | { type: 'sourceImport'; mode: 'url' | 'clipboard' | 'file' }
+    /** 外部链接(书源仓库等): 宿主校验 http/https 后用系统浏览器打开 */
+    | { type: 'openExternal'; url: string }
     | { type: 'sourceToggle'; id: string; enabled: boolean }
     | { type: 'sourceRemove'; id: string }
     | { type: 'sourceRemoveMany'; ids: string[] }
@@ -1309,6 +1311,13 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
             case 'sourceImport':
                 void ReaderPanel.bookSources?.importInteractive?.(msg.mode);
                 break;
+            case 'openExternal': {
+                const url = String(msg.url || '');
+                if (/^https?:\/\//i.test(url)) {
+                    void Promise.resolve(vscode.env.openExternal(vscode.Uri.parse(url))).catch(() => undefined);
+                }
+                break;
+            }
             case 'sourceToggle':
                 void ReaderPanel.bookSources?.setEnabled(msg.id, msg.enabled).then(() => this.postSources());
                 break;

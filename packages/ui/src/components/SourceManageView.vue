@@ -16,6 +16,11 @@ import type { BookSourceView } from '../composables/vscode';
 import { aliveSources, checkStatus, filterSources, statusText } from '../composables/sourceView';
 
 const keyword = ref('');
+/** 书源仓库(合集页): 浏览器打开后复制合集导入链接, 再用「从 URL 导入」 */
+const SOURCE_REPO_URL = 'https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20';
+function openSourceRepo(): void {
+  send({ type: 'openExternal', url: SOURCE_REPO_URL });
+}
 const pendingDeleteId = ref('');
 const editName = ref('');
 const editSearchUrl = ref('');
@@ -321,6 +326,15 @@ defineExpose({ handleEscape });
 
 <template>
   <div class="popup-body src-manage-body">
+    <!-- 书源仓库入口: 在浏览器打开 Yiove 书源合集页(复制合集导入链接后可用「从 URL 导入」) -->
+    <div class="src-repo">
+      <button type="button" class="src-repo-link" data-src-repo-link
+        :title="'在浏览器打开书源仓库：' + SOURCE_REPO_URL" @click="openSourceRepo">
+        <span class="src-repo-tag">书源仓库</span>
+        <span class="src-repo-url">{{ SOURCE_REPO_URL }}</span>
+        <span class="src-repo-arrow" aria-hidden="true">↗</span>
+      </button>
+    </div>
     <!-- 工具区三层: 主操作(导入) / 次操作(检查全部) / 更多(低频) -->
     <div class="src-tools">
       <button ref="importBtnRef" class="popup-primary" data-src-import-toggle

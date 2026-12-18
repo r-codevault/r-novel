@@ -1614,6 +1614,55 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(30);
   assert(document.querySelector('#sourcePopup .src-filter'), '点「去导入书源」应切到管理视图');
 
+  // 2.4) 书源仓库入口: 展示 Yiove 书源合集地址, 点击通知宿主用系统浏览器打开
+  {
+    posted.length = 0;
+    const repoBtn = document.querySelector('#sourcePopup [data-src-repo-link]');
+    assert(repoBtn, '书源管理页顶部应有「书源仓库」入口');
+    assert(repoBtn.textContent.includes('书源仓库') && repoBtn.textContent.includes('shuyuan.yiove.com/book-source-collections'),
+      '入口应显示书源仓库地址, 实际: ' + repoBtn.textContent.trim());
+    repoBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    const repoMsg = posted.find((m) => m.type === 'openExternal');
+    assert(repoMsg && repoMsg.url === 'https://shuyuan.yiove.com/book-source-collections?page=1&page_size=20',
+      '点书源仓库入口应发送 openExternal 地址, 实际 ' + JSON.stringify(repoMsg));
+  }
+
+  // 2.5) 浏览器版二级弹窗(.rn-overlay, 如「从 URL 导入书源」输入框)内点击不得把底层书源弹窗一并关掉
+  {
+    const hostModal = document.createElement('div');
+    hostModal.className = 'rn-overlay';
+    const card = document.createElement('div');
+    card.className = 'rn-card';
+    const input = document.createElement('input');
+    input.type = 'text';
+    card.appendChild(input);
+    hostModal.appendChild(card);
+    document.body.appendChild(hostModal);
+    input.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    await sleep(20);
+    assert($('#sourcePopup').classList.contains('open'), '二级宿主弹窗内 mousedown 不得关闭书源弹窗');
+    hostModal.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    await sleep(20);
+    assert($('#sourcePopup').classList.contains('open'), '点二级宿主弹窗遮罩不得关闭书源弹窗');
+    hostModal.remove();
+    // 对照: 点真正的一级浮层外部仍应关闭
+    const outside2 = document.createElement('div');
+    document.body.appendChild(outside2);
+    outside2.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    await sleep(20);
+    assert(!$('#sourcePopup').classList.contains('open'), '点一级浮层外部仍应关闭书源弹窗');
+    outside2.remove();
+    // 重新打开书源弹窗并回到管理视图(后续用例继续)
+    menuItem('source').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(30);
+    const goManage = document.querySelector('#sourcePopup [data-src-open-manage]');
+    if (goManage) {
+      goManage.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      await sleep(30);
+    }
+  }
+
   // 3) 三 Tab + 失效源从「书源」列表移出
   sendMsg({ type: 'sources', items: [
     { id: 's1', name: 'A站', url: 'https://a.com', group: '玄幻', enabled: true, searchUrl: 'https://a.com/s?q={{key}}', lastCheckOk: true, lastCheckMessage: '命中 3 条', failStreak: 0 },
