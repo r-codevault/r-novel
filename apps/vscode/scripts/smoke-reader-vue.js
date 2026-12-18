@@ -1088,6 +1088,64 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert($('#shelfPopup').classList.contains('open'), '成功后应保留书架浮窗');
   }
 
+  // 书架分类 Tab: 全部 / 本地 / 在线 + 管理模式下切 Tab 清空已选
+  {
+    sendMsg({ type: 'shelf', items: [
+      { filePath: 'A:/l1.txt', title: '本地一', author: '', chapterIndex: 0, totalChapters: 3, current: false },
+      { filePath: 'online://s1/o1', title: '在线一', author: '作者', chapterIndex: -1, totalChapters: 9, current: false, online: true, sourceName: '测试站' },
+      { filePath: 'A:/l2.txt', title: '本地二', author: '', chapterIndex: 0, totalChapters: 4, current: false },
+    ] });
+    await sleep(30);
+    const tabs = () => Array.from(document.querySelectorAll('#shelfPopup [data-shelf-tab]'));
+    assert(tabs().length === 3, '书架应有 全部/本地/在线 3 个分类 Tab');
+    assert(tabs().map((t) => t.getAttribute('data-shelf-tab')).join(',') === 'all,local,online', 'Tab 顺序应为 全部/本地/在线');
+    assert(tabs()[0].classList.contains('on') && tabs()[0].getAttribute('aria-selected') === 'true', '默认应选中「全部」');
+    assert(tabs()[0].textContent.replace(/\s+/g, '').includes('全部3'), '全部 Tab 应显示总数 3, 实际 ' + tabs()[0].textContent);
+    assert(tabs()[1].textContent.replace(/\s+/g, '').includes('本地2'), '本地 Tab 应显示 2');
+    assert(tabs()[2].textContent.replace(/\s+/g, '').includes('在线1'), '在线 Tab 应显示 1');
+    assert(document.querySelectorAll('#shelfPopup .bk').length === 3, '「全部」应显示 3 本');
+
+    // 切到 在线: 只剩在线书
+    tabs()[2].dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(document.querySelectorAll('#shelfPopup .bk').length === 1, '「在线」应只显示 1 本');
+    assert(document.querySelector('#shelfPopup .bk .bk-title').textContent === '在线一', '「在线」应显示在线书');
+    assert(tabs()[2].classList.contains('on') && !tabs()[0].classList.contains('on'), '选中态应切到「在线」');
+
+    // 切到 本地: 只剩本地书
+    tabs()[1].dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(document.querySelectorAll('#shelfPopup .bk').length === 2, '「本地」应只显示 2 本');
+
+    // 管理模式: 在「本地」下全选只选 2 本, 切 Tab 后已选清零
+    document.querySelector('#shelfPopup [data-shelf-batch]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    document.querySelector('#shelfPopup [data-shelf-select-all]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(document.querySelector('#shelfPopup [data-shelf-sel-count]').textContent.includes('已选 2'), '本地 Tab 全选应只选 2 本');
+    tabs()[2].dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(document.querySelector('#shelfPopup [data-shelf-sel-count]').textContent.includes('已选 0'), '切换 Tab 应清空已选');
+    assert(document.querySelectorAll('#shelfPopup [data-shelf-check]').length === 1, '切 Tab 后管理模式应显示当前 Tab 的勾选框');
+    document.querySelector('#shelfPopup [data-shelf-select-all]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(document.querySelector('#shelfPopup [data-shelf-sel-count]').textContent.includes('已选 1'), '在线 Tab 全选应只选 1 本');
+    document.querySelector('#shelfPopup [data-shelf-batch]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+
+    // 某分类为空: 显示对应空态提示
+    sendMsg({ type: 'shelf', items: [
+      { filePath: 'A:/only.txt', title: '仅本地', author: '', chapterIndex: 0, totalChapters: 2, current: false },
+    ] });
+    await sleep(30);
+    assert(document.querySelector('#shelfPopup [data-shelf-tab-empty]'), '「在线」分类为空时应显示空态提示');
+    assert(document.querySelector('#shelfPopup [data-shelf-tab-empty]').textContent.includes('在线'), '空态提示应说明是在线分类');
+    // 恢复「全部」, 避免影响后续用例
+    document.querySelector('#shelfPopup [data-shelf-tab="all"]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(document.querySelectorAll('#shelfPopup .bk').length === 1, '切回「全部」应显示全部 1 本');
+  }
+
   console.log('书架弹窗(渲染/打开/移除/添加/管理): 通过');
 
   // 历史记录弹窗: 本地/在线分栏、点击打开、15 行滚动

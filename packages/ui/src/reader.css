@@ -764,6 +764,19 @@
   .popup-btn:hover { background: var(--sp-hover); }
   .popup-tip { margin: 10px 0 0; font-size: var(--ui-font-sub); line-height: 1.7; color: var(--fg-muted); }
 
+  /* 书架分类 Tab(全部 / 本地 / 在线): 与书源面板 Tab 同一视觉语言 */
+  .shelf-tabs { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 18px 0; }
+  .shelf-tab {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 11px; cursor: pointer; font-family: inherit; font-size: var(--ui-font-sub);
+    background: none; color: var(--fg-muted);
+    border: 1px solid transparent; border-radius: 999px;
+  }
+  .shelf-tab:hover { color: var(--fg); }
+  .shelf-tab.on { color: var(--accent); border-color: var(--accent); background: var(--sp-control-bg); }
+  .shelf-tab-num { font-size: var(--ui-font-xs); font-variant-numeric: tabular-nums; opacity: .75; }
+  .shelf-tab.on .shelf-tab-num { opacity: 1; }
+
   /* 书架条目(弹窗内) */
   .bk {
     display: flex; align-items: center; gap: 10px;

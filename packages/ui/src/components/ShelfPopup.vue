@@ -19,6 +19,37 @@ defineExpose({ el: rootRef, handleEscape: () => false });
 
 const shelfHas = computed(function () { return state.shelf.length > 0; });
 
+/** 书架分类 Tab: 全部 / 本地 / 在线(默认全部, 保持原有"打开即见全部"行为) */
+type ShelfTab = 'all' | 'local' | 'online';
+const tab = ref<ShelfTab>('all');
+const localCount = computed(function () { return state.shelf.filter(function (b) { return !b.online; }).length; });
+const onlineCount = computed(function () { return state.shelf.filter(function (b) { return !!b.online; }).length; });
+const shelfTabs = computed(function () {
+  return [
+    { key: 'all' as ShelfTab, label: '全部', count: state.shelf.length },
+    { key: 'local' as ShelfTab, label: '本地', count: localCount.value },
+    { key: 'online' as ShelfTab, label: '在线', count: onlineCount.value },
+  ];
+});
+/** 当前 Tab 下实际展示的书 */
+const visibleShelf = computed(function () {
+  if (tab.value === 'local') { return state.shelf.filter(function (b) { return !b.online; }); }
+  if (tab.value === 'online') { return state.shelf.filter(function (b) { return !!b.online; }); }
+  return state.shelf;
+});
+/** 切 Tab: 管理模式先清空已选, 避免隐藏 Tab 里的勾选被误删/数量对不上 */
+function setTab(next: ShelfTab): void {
+  if (tab.value === next) { return; }
+  tab.value = next;
+  if (selected.value.length) { selected.value = []; }
+}
+/** 某 Tab 为空时的提示 */
+const tabEmptyText = computed(function () {
+  if (tab.value === 'local') { return '还没有本地书籍。点下方「＋ 添加书籍」导入本地 txt。'; }
+  if (tab.value === 'online') { return '还没有在线书籍。先导入书源在线搜书，找到后加入书架。'; }
+  return '还没有书。先导入书源在线搜书，或添加本地 txt。';
+});
+
 /** 批量模式(局部状态: 关弹窗就退出, 不必跨会话保留) */
 const selecting = ref(false);
 const selected = ref<string[]>([]);
@@ -50,12 +81,13 @@ watch(function () { return state.lastOp; }, function (op) {
 });
 
 const allSelected = computed(function () {
-  return state.shelf.length > 0 && selected.value.length === state.shelf.length;
+  return visibleShelf.value.length > 0 && visibleShelf.value.every(function (b) { return isSelected(b); });
 });
 
 /** 半选(部分选中): 原生 checkbox 的 indeterminate 只能走 property */
 const someSelected = computed(function () {
-  return selected.value.length > 0 && selected.value.length < state.shelf.length;
+  const picked = visibleShelf.value.filter(function (b) { return isSelected(b); }).length;
+  return picked > 0 && picked < visibleShelf.value.length;
 });
 
 function toggleSelecting(): void {
@@ -75,8 +107,16 @@ function toggleOne(b: ShelfItemView): void {
   }
 }
 
+/** 全选/取消全选: 只作用于当前 Tab 可见的书(隐藏 Tab 的选择不参与) */
 function selectAll(): void {
-  selected.value = allSelected.value ? [] : state.shelf.map(function (b) { return b.filePath; });
+  const visible = visibleShelf.value.map(function (b) { return b.filePath; });
+  if (allSelected.value) {
+    selected.value = selected.value.filter(function (p) { return visible.indexOf(p) < 0; });
+  } else {
+    const merged = selected.value.slice();
+    visible.forEach(function (p) { if (merged.indexOf(p) < 0) { merged.push(p); } });
+    selected.value = merged;
+  }
 }
 
 /** 批量移除: 先走统一确认框，用户确认后才发请求（带 opId） */
@@ -182,11 +222,23 @@ function openTaskList(): void {
       </button>
       <button class="popup-close" @click="state.shelfOpen = false">关闭</button>
     </div>
+    <!-- 分类 Tab: 全部 / 本地 / 在线(带数量), 管理模式下切换会清空已选 -->
+    <div v-show="shelfHas" class="shelf-tabs" role="tablist" aria-label="书架分类" data-shelf-tabs>
+      <button v-for="t in shelfTabs" :key="t.key" type="button" class="shelf-tab"
+        :class="{ on: tab === t.key }" role="tab"
+        :aria-selected="tab === t.key ? 'true' : 'false'"
+        :data-shelf-tab="t.key" @click="setTab(t.key)">
+        {{ t.label }}<span class="shelf-tab-num">{{ t.count }}</span>
+      </button>
+    </div>
     <div class="popup-body">
       <div v-if="!shelfHas" class="popup-empty" data-shelf-empty>
         还没有书。先导入书源在线搜书，或添加本地 txt。
       </div>
-      <div v-for="b in state.shelf" :key="b.filePath" class="bk"
+      <div v-else-if="!visibleShelf.length" class="popup-empty" data-shelf-tab-empty>
+        {{ tabEmptyText }}
+      </div>
+      <div v-for="b in visibleShelf" :key="b.filePath" class="bk"
         :class="{ cur: b.current && !selecting, sel: selecting && isSelected(b) }"
         :data-bk-path="b.filePath">
         <!-- 批量勾选: 原生 checkbox（自带 role/键盘/indeterminate） -->
@@ -223,7 +275,7 @@ function openTaskList(): void {
       <label class="bk-check-label">
         <input type="checkbox" class="bk-check" data-shelf-select-all
           :checked="allSelected" :indeterminate.prop="someSelected"
-          aria-label="全选书架里的书" @change="selectAll" />
+          aria-label="全选当前分类里的书" @change="selectAll" />
         <span>{{ allSelected ? '取消全选' : '全选' }}</span>
       </label>
       <span class="sel-count" data-shelf-sel-count>已选 {{ selected.length }} 本</span>
