@@ -25,6 +25,31 @@ export const CONTENT_WIDTH = {
   ratios: [0.3333, 0.5555, 0.6666, 0.7777],
 };
 
+/**
+ * 阅读方式:
+ *  - scroll 上下滚动(默认, 沿用原有行为)
+ *  - reel   仿真卷轴(上轴固定在视口顶, 底轴长在纸末尾, 触底才进入视口)
+ *  - paged  左右平移分页(一页一屏, 段落不拆页)
+ *  - flip3d 左右 3D 翻页(在分页引擎上加单页绕左缘翻的 3D 变换)
+ *
+ * 只走 globalState(不暴露 settings.json), 与 uiFontSize / showStatusBar 同一类。
+ * 明确不做「横向连续滚动」。
+ */
+export type ReadMode = "scroll" | "reel" | "paged" | "flip3d";
+
+/** 阅读方式白名单(sanitize 与 UI 共用, 避免两处各写一份字面量) */
+export const READ_MODES: ReadMode[] = ["scroll", "reel", "paged", "flip3d"];
+
+/** 是否分页类阅读方式(paged / flip3d): 共用一套分页引擎, 都是「一页一屏」 */
+export function isPagedReadMode(mode: string | undefined): boolean {
+  return mode === "paged" || mode === "flip3d";
+}
+
+/** 是否纵向连续方式(scroll / reel): 卷轴只在这两种下生效 */
+export function isFlowReadMode(mode: string | undefined): boolean {
+  return !isPagedReadMode(mode);
+}
+
 export interface ReadingSettings {
   /** 正文字号(px) */
   fontSize: number;
@@ -69,6 +94,8 @@ export interface ReadingSettings {
   term: string;
   /** 传统节日主题: 节日 id(见 festivals.ts, 含 -night 后缀), theme=festival 时生效 */
   festival: string;
+  /** 阅读方式(见 ReadMode); 缺省按 scroll 处理 */
+  readMode: ReadMode;
 }
 
 export interface ThemeDef {
@@ -321,6 +348,8 @@ export const DEFAULT_SETTINGS: ReadingSettings = {
   province: DEFAULT_PROVINCE_CODE,
   term: DEFAULT_TERM_ID,
   festival: DEFAULT_FESTIVAL_ID,
+  // 默认保持上下滚动: 卷轴是可选的仿真效果, 不改变现有默认体验
+  readMode: "scroll",
 };
 
 const STORAGE_KEY = "novelReader.settings";
@@ -397,6 +426,8 @@ function configDefaults(read?: ConfigReader): ReadingSettings {
     province: DEFAULT_SETTINGS.province,
     term: DEFAULT_SETTINGS.term,
     festival: DEFAULT_SETTINGS.festival,
+    // 阅读方式只走 globalState(不进 settings.json), 默认值直接取常量
+    readMode: DEFAULT_SETTINGS.readMode,
   };
 }
 
@@ -478,6 +509,10 @@ function sanitize(s: Partial<ReadingSettings>): Partial<ReadingSettings> {
   }
   if (typeof s.shortcutNext === "string") {
     out.shortcutNext = s.shortcutNext;
+  }
+  // 阅读方式白名单: 漏放行会导致"设置静默不生效"(与 theme 同一类历史踩坑点)
+  if (typeof s.readMode === "string" && (READ_MODES as string[]).indexOf(s.readMode) >= 0) {
+    out.readMode = s.readMode as ReadMode;
   }
   return out;
 }

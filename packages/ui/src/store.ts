@@ -100,8 +100,7 @@ export function applyThemeVars(s: ReadingSettings): void {
   root.style.setProperty('--vscode-scrollbarSlider-hoverBackground', t.accent);
   root.style.setProperty('--vscode-scrollbarSlider-activeBackground', t.accent);
   // 阅读排版
-  root.style.setProperty('--font-size', s.fontSize + 'px');
-  root.style.setProperty('--font-family', FONT_STACKS[s.fontFamily] || FONT_STACKS.system);
+  root.style.setProperty('--font-size', s.fontSize + 'px');  root.style.setProperty('--font-family', FONT_STACKS[s.fontFamily] || FONT_STACKS.system);
   root.style.setProperty('--line-height', String(s.lineHeight));
   root.style.setProperty('--para-spacing', s.paragraphSpacing + 'em');
   // 界面(功能面板)字号: 与上面的 --font-size 完全独立, 两者互不推导（R4-01 边界）。
@@ -111,7 +110,48 @@ export function applyThemeVars(s: ReadingSettings): void {
   root.style.setProperty('--ui-font-sub', ui.sub);
   root.style.setProperty('--ui-font-title', ui.title);
   root.style.setProperty('--ui-font-xs', ui.xs);
+  applyReelVars(t);
   applyContentWidth(s);
+}
+
+/**
+ * 卷轴的木料与光影(按主题分治)。
+ *
+ * 亮色纸: 强高光 + 弱暗部, 木料用原木色。
+ * 暗色纸: 必须反过来 —— 实测暗色底上叠 14% 白会把卷身抬到亮度 66(纸面基准仅 34),
+ *         正文直接被糊掉。所以卷底色比纸面略暗、高光压到 6% 并收窄成一道细边缘光,
+ *         体积感交给下半部的暗部梯度; 木料整体压暗一档, 免得发亮的木轴抢视线。
+ */
+function applyReelVars(t: ThemeDef): void {
+  const root = document.documentElement;
+  if (t.isDark) {
+    root.style.setProperty('--reel-wood-hi', '#8a6b43');
+    root.style.setProperty('--reel-wood-mid', '#5a4326');
+    root.style.setProperty('--reel-wood-lo', '#372816');
+    root.style.setProperty('--reel-wood-deep', '#17100a');
+    root.style.setProperty('--reel-cap-hi', '#846540');
+    root.style.setProperty('--reel-cap-mid', '#4d3820');
+    root.style.setProperty('--reel-cap-lo', '#140d07');
+    root.style.setProperty('--reel-roll', `color-mix(in srgb, ${t.bg} 88%, #000000)`);
+    root.style.setProperty('--reel-cyl', 'linear-gradient(180deg,rgba(0,0,0,.72) 0%,rgba(0,0,0,.30) 4%,rgba(255,255,255,.09) 9%,rgba(255,255,255,.03) 16%,rgba(0,0,0,.06) 30%,rgba(0,0,0,.34) 72%,rgba(0,0,0,.74) 100%)');
+    root.style.setProperty('--reel-seam', 'linear-gradient(180deg,rgba(0,0,0,.52) 0 2px,rgba(255,255,255,.13) 2px 3px)');
+    root.style.setProperty('--reel-layer-hi', 'rgba(255,255,255,.028)');
+    root.style.setProperty('--reel-glint', 'rgba(214,224,210,.46)');
+    return;
+  }
+  root.style.setProperty('--reel-wood-hi', '#e0b87e');
+  root.style.setProperty('--reel-wood-mid', '#a67c49');
+  root.style.setProperty('--reel-wood-lo', '#6b4a26');
+  root.style.setProperty('--reel-wood-deep', '#33210f');
+  root.style.setProperty('--reel-cap-hi', '#d9b578');
+  root.style.setProperty('--reel-cap-mid', '#8a6233');
+  root.style.setProperty('--reel-cap-lo', '#2a1c0c');
+  // 亮色纸: 卷底色比纸面略深一档, 让卷与纸分得开
+  root.style.setProperty('--reel-roll', `color-mix(in srgb, ${t.bg} 88%, ${t.fg})`);
+  root.style.setProperty('--reel-cyl', 'linear-gradient(180deg,rgba(0,0,0,.66) 0%,rgba(0,0,0,.30) 12%,rgba(255,255,255,.42) 31%,rgba(255,255,255,.16) 44%,rgba(0,0,0,.04) 60%,rgba(0,0,0,.34) 85%,rgba(0,0,0,.68) 100%)');
+  root.style.setProperty('--reel-seam', 'linear-gradient(180deg,rgba(0,0,0,.38) 0 2px,rgba(255,255,255,.30) 2px 3px)');
+  root.style.setProperty('--reel-layer-hi', 'rgba(255,255,255,.055)');
+  root.style.setProperty('--reel-glint', 'rgba(255,242,214,.8)');
 }
 
 /**
@@ -153,11 +193,12 @@ export function persistSettings(patch: Partial<ReadingSettings>): void {
   state.nextCombo = parseShortcut(state.settings.shortcutNext);
   pendingPatch = Object.assign(pendingPatch, patch);
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  // 主题切换 / 状态栏显隐 / 栏宽档位 / 两侧箭头模式 是离散操作 -> 立即提交, 不吃防抖延迟
+  // 主题切换 / 状态栏显隐 / 栏宽档位 / 两侧箭头模式 / 阅读方式 是离散操作 -> 立即提交, 不吃防抖延迟
   const immediate =
     Object.prototype.hasOwnProperty.call(patch, 'theme') ||
     Object.prototype.hasOwnProperty.call(patch, 'showStatusBar') ||
     Object.prototype.hasOwnProperty.call(patch, 'sideNavMode') ||
+    Object.prototype.hasOwnProperty.call(patch, 'readMode') ||
     Object.prototype.hasOwnProperty.call(patch, 'widthRatio') ||
     Object.prototype.hasOwnProperty.call(patch, 'contentWidth');
   if (immediate) {
@@ -229,6 +270,15 @@ export function peekSuppressParaClick(): boolean {
 
 /** 进度上报(600ms 节流 / immediate 立即) */
 let progressTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * 分页类阅读方式(paged / flip3d)的进度读取器。
+ * 由 ReaderArea 在挂载时注册: 分页模式下 window.scrollY 恒为 0, scrollRatio 没有意义,
+ * 必须改报「当前页首段下标」; 这里用回调注入避免 store <-> ReaderArea 循环依赖。
+ */
+let pagedProgressReader: (() => { paragraphIndex: number; page: number; total: number }) | null = null;
+export function setPagedProgressReader(fn: (() => { paragraphIndex: number; page: number; total: number }) | null): void {
+  pagedProgressReader = fn;
+}
 function postProgressNow(): void {
   // 定时器可能晚于抑制窗口结束才触发, 触发点再判一次
   if (!state.chapter || progressSuppressed()) { return; }
@@ -236,7 +286,14 @@ function postProgressNow(): void {
   const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
   // 同步回state, 供切章时作为章内位置使用
   state.chapter.scrollRatio = ratio;
-  send({ type: 'saveProgress', chapterIndex: state.chapter.index, scrollRatio: ratio });
+  // 分页模式: 额外带上"当前页首段下标"(段落不拆页, 段落下标不随窗口/字号变化)
+  const paged = pagedProgressReader ? pagedProgressReader() : null;
+  const paragraphIndex = paged ? paged.paragraphIndex : undefined;
+  if (paged) {
+    // 分页时把段落下标也同步回 chapter, 切章/切模式时能续上位置
+    (state.chapter as { paragraphIndex?: number }).paragraphIndex = paragraphIndex;
+  }
+  send({ type: 'saveProgress', chapterIndex: state.chapter.index, scrollRatio: ratio, paragraphIndex });
   // 同步写"窗口重开恢复信息"(webview state); 注意这只是辅助来源,
   // 真正可靠的是扩展主进程按saveProgress 写入的书架进度(见 readerPanel.restore)
   if (state.novel && state.novel.filePath) {

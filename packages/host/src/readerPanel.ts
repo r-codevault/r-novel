@@ -52,6 +52,8 @@ interface InitPayload {
     totalWords: number;
     /** 恢复章内滚动位置(0~1) */
     scrollRatio: number;
+    /** 分页模式: 恢复章内段落下标(段落不拆页, 比比例稳定) */
+    paragraphIndex?: number;
     /** 当前章字数 */
     chapterWords: number;
     settings: ReadingSettings;
@@ -87,7 +89,7 @@ type WebviewMessage =
     | { type: 'getChapter'; index: number; dir?: 'prev' | 'next' | 'jump'; /** 发消息时的章内滚动位置(用于记住当前章) */ curRatio?: number; /** 精确恢复位置(笔记跳转返回用), 优先级最高 */ exactRatio?: number }
     | { type: 'updateSettings'; patch: Partial<ReadingSettings> }
     | { type: 'resetSettings' }
-    | { type: 'saveProgress'; chapterIndex: number; scrollRatio: number }
+    | { type: 'saveProgress'; chapterIndex: number; scrollRatio: number; paragraphIndex?: number; /** 分页模式: 当前页首段下标 */ }
     | { type: 'openFile' }
     | { type: 'slackerStart' }
     // 左抽屉(书架/目录/存储)动作
@@ -160,6 +162,8 @@ export interface ReaderPanelState {
     title: string;
     chapterIndex: number;
     scrollRatio: number;
+    /** 分页模式的段落下标(可选; 老状态没有) */
+    paragraphIndex?: number;
 }
 
 /** 书架条目(抽屉「书架」页渲染用) */
@@ -334,7 +338,12 @@ export class ReaderPanel {
  * (未经过 loadNovel, 扩展侧的 currentNovel 未必是同一本书),
  * 只靠章节号无法判断该写进哪本书的记录。
  */
-public static onProgress?: (filePath: string, chapterIndex: number, scrollRatio: number) => void;
+public static onProgress?: (
+    filePath: string,
+    chapterIndex: number,
+    scrollRatio: number,
+    paragraphIndex?: number,
+) => void;
     /**
      * 「这一章已送到读者眼前」回调 —— 目录已读的落点。
      * 与 onProgress 分开: 后者只在滚动后才有, 靠「下一章」翻过去的那一章永远不会上报,
@@ -353,6 +362,8 @@ public static onProgress?: (filePath: string, chapterIndex: number, scrollRatio:
     public static historyProvider?: () => HistoryPayload;
     /** 章节位置记忆查询(书架 chapterRatios): 返回 undefined = 该章没有记忆, 从顶部读 */
     public static getChapterRatio?: (filePath: string, chapterIndex: number) => number | undefined;
+    /** 章节分页位置记忆查询(书架 chapterParagraphs): 段落下标, 无记录返回 undefined */
+    public static getChapterParagraph?: (filePath: string, chapterIndex: number) => number | undefined;
     /** 笔记存储(插件入口注入): init 时下发全量, 增删改后回推增量 */
     public static notes?: NotesApi;
     /** 书源存储与搜索(插件入口注入) */
@@ -381,8 +392,12 @@ public static onProgress?: (filePath: string, chapterIndex: number, scrollRatio:
     private _chapterIndex: number;
     private _settings: ReadingSettings;
     private _scrollRatio = 0;
+    /** 当前章的段落下标(分页进度; 未用分页方式时可为 undefined) */
+    private _paragraphIndex: number | undefined;
     /** 本会话内的章节位置记忆(章节序号 -> 0~1), 切走再切回时恢复原位置 */
     private readonly _ratios = new Map<number, number>();
+    /** 分页模式位置记忆(章节序号 -> 当前页首段下标); 段落不拆页, 比比例稳定 */
+    private readonly _paragraphs = new Map<number, number>();
     private _ready = false;
     /** webview 未就绪时暂存的预览成功/失败回包 */
     private _pendingPreviewReady: string | null = null;
@@ -519,6 +534,7 @@ public static onProgress?: (filePath: string, chapterIndex: number, scrollRatio:
             title: this._novel.bookTitle,
             chapterIndex: this._chapterIndex,
             scrollRatio: this._scrollRatio,
+            paragraphIndex: this._paragraphIndex,
         };
     }
 
@@ -710,6 +726,10 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
     get scrollRatio(): number {
         return this._scrollRatio;
     }
+    /** 当前章的段落下标(分页进度; 无则 undefined) */
+    get paragraphIndex(): number | undefined {
+        return this._paragraphIndex;
+    }
 
     /** 书籍标题(窗口恢复后补登记书架时用) */
     get bookTitle(): string {
@@ -876,14 +896,23 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
                     // 如实记录当前位置(含顶部 0): 滚回顶部后离开也应回到顶部;
                     // 切章瞬间的旧位置上报已由 webview 侧抑制, 不会污染新章
                     this._ratios.set(msg.chapterIndex, ratio);
+                    // 分页进度(段落下标): 可选字段, 有就一并记下
+                    const para = typeof msg.paragraphIndex === 'number' && Number.isFinite(msg.paragraphIndex)
+                        ? Math.max(0, Math.round(msg.paragraphIndex))
+                        : undefined;
+                    if (para !== undefined) {
+                        this._paragraphs.set(msg.chapterIndex, para);
+                    }
                     // 只接受当前章的进度: 迟到的旧章回包不能覆盖当前位置
                     if (msg.chapterIndex === this._chapterIndex) {
                         this._scrollRatio = ratio;
+                        if (para !== undefined) { this._paragraphIndex = para; }
                     }
                     ReaderPanel.onProgress?.(
                         this._novel.filePath,
                         msg.chapterIndex,
-                        ratio
+                        ratio,
+                        para
                     );
                 }
                 break;
@@ -1659,6 +1688,8 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
         reqId: number
     ): ChapterPayload {
         const ch = novel.chapters[index];
+        // 分页进度(段落下标): 本会话记忆或书架记忆；无则不带(调用方退回 scrollRatio)
+        const para = this._paragraphs.get(index) ?? ReaderPanel.getChapterParagraph?.(novel.filePath, index);
         return {
             index,
             title: ch ? ch.title : '',
@@ -1666,6 +1697,7 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
             totalChapters: novel.chapters.length,
             chapterWords: ch ? ch.wordCount : 0,
             scrollRatio,
+            paragraphIndex: typeof para === 'number' ? para : undefined,
             // I5 归属必填: 每条异步回包都要能自证"属于哪本书 / 哪一轮"
             filePath: novel.filePath,
             reqId,
@@ -1687,6 +1719,7 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
             totalChapters: this._novel.chapters.length,
             totalWords: this._novel.totalWords,
             scrollRatio: Math.min(1, Math.max(0, this._scrollRatio)),
+            paragraphIndex: this._paragraphIndex,
             chapterWords: this._novel.chapters[this._chapterIndex]?.wordCount ?? 0,
             settings: this._settings,
             openSettings: this._openSettingsOnLoad,

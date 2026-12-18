@@ -39,6 +39,11 @@ export interface ChapterPayload extends Owned {
     chapterWords: number;
     /** 章内滚动位置 0~1 */
     scrollRatio: number;
+    /**
+     * 章内位置(段落下标, 0 起始): 分页模式下的进度载体(段落不拆页, 不随窗口/字号漂移)。
+     * 可选: 老宿主 / 滚动模式可能不带, 缺省时退回 scrollRatio。
+     */
+    paragraphIndex?: number;
 }
 
 export interface ChapterLoadingPayload extends Owned {

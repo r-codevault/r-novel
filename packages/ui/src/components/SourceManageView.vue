@@ -1,19 +1,25 @@
 <script setup lang="ts">
 /**
- * SourceManageView.vue — 书源管理(紧凑单行 + 批量勾选 + 常驻图标操作)
+ * SourceManageView.vue — 书源管理(开关 = 启用 / 批量模式才有勾选框 / 常驻图标操作)
  *
- * 勾选框 = 是否启用(参与搜索)。失效书源不在这里出现, 统一去「失效」Tab。
+ * 语义拆分(v1.48.42):
+ *  - **开关** `.src-switch` = 启用并参与搜索(常驻每行, 拨动有滑动动画);
+ *  - **勾选框** `.src-check` = 「选中」(只在批量模式出现, 与启用无关, 选中后批量启用/停用/删除);
+ *  - 停用的行整行变灰, 不看开关也能扫出哪些源没在参与搜索;
+ *  - 组头开关三态: 全启用 / 部分启用(圆点居中) / 全停用。
+ *
+ * 失效书源不在这里出现, 统一去「失效」Tab。
  *
  * 信息层级（PRD R11-01/02）：
- *  - 工具区三层: 唯一主操作「导入书源 ▾」｜次操作「检查全部」｜「更多 ▾」(导出 / 全部停用)；
- *  - 批量操作条 `.src-bulk` **只在管理模式**出现，危险动作（删除所选）用 `.src-danger-zone`
+ *  - 工具区三层: 唯一主操作「导入书源 ▾」｜次操作「检查全部」｜「更多 ▾」(导出 / 全部停用);
+ *  - 批量操作条 `.src-bulk` **只在批量模式**出现，危险动作（删除所选）用 `.src-danger-zone`
  *    与普通操作分隔，避免"全选"和"删光"挨在一起被误点；
  *  - 每个图标按钮与输入都有含**具体源名**的可访问名称（R12-03/04/05）。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { send, state } from '../composables/vscode';
 import type { BookSourceView } from '../composables/vscode';
-import { aliveSources, checkStatus, filterSources, groupSourcesByImportUrl, statusText, type SourceGroup } from '../composables/sourceView';
+import { aliveSources, checkStatus, filterSources, groupSourcesByImportUrl, splitImportUrl, statusText, type SourceGroup } from '../composables/sourceView';
 
 const keyword = ref('');
 /** 推荐书源仓库(合集页): 浏览器打开后复制合集导入链接, 再用「从 URL 导入」 */
@@ -36,8 +42,13 @@ const pendingDeleteId = ref('');
 const editName = ref('');
 const editSearchUrl = ref('');
 
-/** 管理模式: 批量条与危险区只在此模式出现 */
+/** 批量模式: 批量条与危险区只在此模式出现 */
 const managing = ref(false);
+/**
+ * 批量「选中」集(与启用无关, 只在批量模式有意义)。
+ * 语义拆分的核心: 开关管启用, 勾选框管选中 —— 之前两者挤在同一个复选框上。
+ */
+const selected = ref<Set<string>>(new Set());
 /** 导入子菜单 / 更多子菜单 */
 const importOpen = ref(false);
 const moreOpen = ref(false);
@@ -89,10 +100,54 @@ const searchUrlNeedsKey = computed(function () {
   if (/^@js:/i.test(u) || /^<js>/i.test(u)) { return false; }
   return true;
 });
-const allChecked = computed(function () { return filtered.value.length > 0 && enabledCount.value === filtered.value.length; });
-const someChecked = computed(function () { return enabledCount.value > 0 && enabledCount.value < filtered.value.length; });
+
+// ---------------------------------------------------------------- 批量选中
+/** 只统计当前筛选结果里的选中项(筛选外的选中不参与批量动作, 免得误伤看不见的源) */
+const selectedInView = computed(function () {
+  return filtered.value.filter(function (s) { return selected.value.has(s.id); });
+});
+const selectedCount = computed(function () { return selectedInView.value.length; });
+const allSelected = computed(function () {
+  return filtered.value.length > 0 && selectedCount.value === filtered.value.length;
+});
+const someSelected = computed(function () {
+  return selectedCount.value > 0 && selectedCount.value < filtered.value.length;
+});
+
+function isSelected(id: string): boolean { return selected.value.has(id); }
+
+function toggleSelected(s: BookSourceView): void {
+  const next = new Set(selected.value);
+  if (next.has(s.id)) { next.delete(s.id); } else { next.add(s.id); }
+  selected.value = next;
+}
+
+/** 全选 / 取消全选(只覆盖当前筛选结果) */
+function toggleAllSelected(): void {
+  selected.value = allSelected.value ? new Set() : new Set(filtered.value.map(function (s) { return s.id; }));
+}
+
+/** 反选(同样只在当前筛选结果内) */
+function invertSelected(): void {
+  const next = new Set<string>();
+  for (const s of filtered.value) {
+    if (!selected.value.has(s.id)) { next.add(s.id); }
+  }
+  selected.value = next;
+}
 
 watch(keyword, function () { groupLimits.value = {}; });
+// 源列表变化(删除 / 失效移出 / 重新导入)后, 选中集里已不存在的 id 要清掉
+watch(function () { return state.sources; }, function () {
+  const aliveIds = new Set(alive.value.map(function (s) { return s.id; }));
+  let changed = false;
+  for (const id of selected.value) {
+    if (!aliveIds.has(id)) { changed = true; break; }
+  }
+  if (changed) {
+    selected.value = new Set(Array.from(selected.value).filter(function (id) { return aliveIds.has(id); }));
+  }
+});
 // 正在编辑的源被判失效移出后, 清掉编辑态
 watch(function () { return state.sources; }, function () {
   const id = state.sourceEditingId;
@@ -103,7 +158,8 @@ watch(function () { return state.sources; }, function () {
 // ---------------------------------------------------------------- 菜单开合
 function toggleManaging(): void {
   managing.value = !managing.value;
-  if (!managing.value) { pendingDeleteId.value = ''; }
+  // 退出批量模式: 清掉待确认删除与选中集(下次进入是干净状态)
+  if (!managing.value) { pendingDeleteId.value = ''; selected.value = new Set(); }
 }
 
 function closeMenus(): void {
@@ -263,22 +319,13 @@ function bulkSet(valueOf: (s: BookSourceView) => boolean, scope?: BookSourceView
   if (patches.length) { send({ type: 'sourceSetEnabled', patches }); }
 }
 
-function toggleAll(): void {
-  const next = !allChecked.value;
-  bulkSet(function () { return next; });
-}
-
-function invertAll(): void {
-  bulkSet(function (s) { return !s.enabled; });
-}
-
-function disableAll(): void {
-  closeMenus();
-  bulkSet(function () { return false; });
+/** 启用所选 / 停用所选: 只作用于批量模式下勾选的条目 */
+function setSelectedEnabled(next: boolean): void {
+  bulkSet(function () { return next; }, selectedInView.value);
 }
 
 /**
- * 批量启停：当前筛选已全停用时切到「全部启用」。
+ * 全库批量启停：当前筛选已全停用时切到「全部启用」。
  * 用户明确选择“全库可用书源”范围：启用时忽略筛选，但不动已失效(source deadAt)的源。
  * 停用方向仍只处理当前筛选，避免在筛选态下误伤全库。
  */
@@ -325,9 +372,11 @@ function askDelete(s: BookSourceView): void {
   pendingDeleteId.value = s.id;
 }
 
-/** 删除所选: 当前勾选(=启用)的书源; 扩展侧二次确认后批量删除 */
+/** 删除所选: 批量模式下勾选的书源(与启用状态无关); 扩展侧二次确认后批量删除 */
 function removeSelected(): void {
-  const ids = filtered.value.filter(function (s) { return s.enabled; }).map(function (s) { return s.id; });
+  // 必须用 Array.from 重建普通数组: selectedInView 是 computed, 其派生数组在部分宿主里
+  // 仍是 Vue Proxy, postMessage 结构化克隆会抛 DataCloneError
+  const ids: string[] = Array.from(selectedInView.value, function (s) { return s.id; });
   if (!ids.length) { return; }
   send({ type: 'sourceRemoveMany', ids });
 }
@@ -400,15 +449,20 @@ defineExpose({ handleEscape });
           @click="importBy('file')">本地文件</button>
       </div>
 
-      <button class="popup-secondary" data-src-check-all @click="toggleCheckAll">{{ checkAllLabel }}</button>
+      <button class="popup-secondary" data-src-check-all @click="toggleCheckAll">
+        <Transition name="src-swap" mode="out-in"><span :key="checkAllLabel" class="src-swap-text">{{ checkAllLabel }}</span></Transition>
+      </button>
       <button v-if="checkAllRunning && checkState.paused" class="popup-btn" data-src-check-cancel
         @click="cancelCheckAll">取消</button>
 
       <span class="spacer"></span>
 
-      <button class="popup-btn" data-src-manage-toggle :aria-pressed="managing ? 'true' : 'false'"
-        :title="managing ? '退出管理模式' : '管理模式（批量启用/停用/删除）'"
-        @click="toggleManaging">{{ managing ? '完成' : '管理' }}</button>
+      <button class="popup-btn src-mode-btn" :class="{ on: managing }" data-src-manage-toggle
+        :aria-pressed="managing ? 'true' : 'false'"
+        :title="managing ? '退出批量模式' : '批量模式（勾选后可批量启用 / 停用 / 删除）'"
+        @click="toggleManaging">
+        <Transition name="src-swap" mode="out-in"><span :key="managing ? 'done' : 'manage'" class="src-swap-text">{{ managing ? '完成' : '批量' }}</span></Transition>
+      </button>
       <button class="popup-btn" data-src-more-toggle
         aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'"
         aria-controls="srcMoreMenu" @click="openMore" @keydown="onImportKey">更多 ▾</button>
@@ -427,26 +481,28 @@ defineExpose({ handleEscape });
       <span class="src-progress-name" :title="checkState.sourceName">{{ checkState.sourceName }}</span>
     </div>
 
-    <!-- 批量条只在管理模式出现; 危险动作单独成区(分隔线隔开) -->
+    <!-- 批量条只在批量模式出现; 勾选 = 选中(与启用无关); 危险动作单独成区(分隔线隔开) -->
+    <Transition name="src-slide">
     <div v-if="managing" class="src-bulk" data-src-bulk>
-      <input type="checkbox" class="src-check" id="srcBulkAll" data-src-all :checked="allChecked"
-        :indeterminate.prop="someChecked" @change="toggleAll" />
+      <input type="checkbox" class="src-check" id="srcBulkAll" data-src-all :checked="allSelected"
+        :indeterminate.prop="someSelected" @change="toggleAllSelected" />
       <label class="src-check-label" for="srcBulkAll">
         <span class="src-bulk-label">全选</span>
       </label>
-      <span class="src-bulk-count">{{ enabledCount }} / {{ filtered.length }} 启用</span>
+      <span class="src-bulk-count">已选 {{ selectedCount }} / {{ filtered.length }}</span>
       <span class="spacer"></span>
-      <button class="src-bulk-btn" data-src-invert @click="invertAll">反选</button>
-      <button class="src-bulk-btn" data-src-clear
-        :data-src-bulk-mode="filteredNoneEnabled ? 'enable' : 'disable'"
-        :disabled="!filtered.length"
-        :title="filteredNoneEnabled ? '启用全部可用书源（忽略当前筛选）' : '停用当前筛选结果中的书源'"
-        @click="toggleAllAlive">{{ bulkToggleLabel }}</button>
+      <button class="src-bulk-btn" data-src-invert :disabled="!filtered.length"
+        title="反选当前筛选结果" @click="invertSelected">反选</button>
+      <button class="src-bulk-btn" data-src-enable-selected :disabled="!selectedCount"
+        :title="'启用已选中的 ' + selectedCount + ' 个书源'" @click="setSelectedEnabled(true)">启用所选</button>
+      <button class="src-bulk-btn" data-src-disable-selected :disabled="!selectedCount"
+        :title="'停用已选中的 ' + selectedCount + ' 个书源'" @click="setSelectedEnabled(false)">停用所选</button>
       <span class="src-danger-zone">
-        <button class="src-bulk-btn src-bulk-danger" data-src-remove-selected :disabled="!enabledCount"
-          title="删除当前勾选的 N 个书源" @click="removeSelected">删除所选</button>
+        <button class="src-bulk-btn src-bulk-danger" data-src-remove-selected :disabled="!selectedCount"
+          :title="'删除已选中的 ' + selectedCount + ' 个书源'" @click="removeSelected">删除所选</button>
       </span>
     </div>
+    </Transition>
 
     <label class="sr-only" for="srcFilterInput">筛选书源</label>
     <input id="srcFilterInput" v-model="keyword" class="src-input src-filter" type="text"
@@ -461,32 +517,45 @@ defineExpose({ handleEscape });
     <div v-for="g in groups" :key="g.key || '__unknown'" class="src-group"
       :class="{ collapsed: isGroupCollapsed(g.key) }" :data-src-group="g.key">
       <div class="src-group-head">
-        <input type="checkbox" class="src-check src-group-check" :checked="g.allEnabled"
-          :indeterminate.prop="g.someEnabled"
-          :data-src-group-check="g.key"
-          :aria-label="'启用或停用本组书源：' + g.label"
-          :title="g.allEnabled ? '停用本组全部书源' : '启用本组全部书源'"
-          @change="toggleGroupEnabled(g)" />
+        <label class="src-switch-wrap" :title="g.allEnabled ? '停用本组全部书源' : '启用本组全部书源'">
+          <input type="checkbox" class="src-switch src-group-switch" :checked="g.allEnabled"
+            :indeterminate.prop="g.someEnabled"
+            :data-src-group-check="g.key"
+            :aria-label="'启用或停用本组书源：' + g.label"
+            @change="toggleGroupEnabled(g)" />
+        </label>
         <button type="button" class="src-group-toggle" :data-src-group-toggle="g.key"
           :aria-expanded="isGroupCollapsed(g.key) ? 'false' : 'true'"
           :title="(isGroupCollapsed(g.key) ? '展开' : '收起') + '：' + g.label"
           @click="toggleGroupCollapsed(g.key)">
           <span class="src-group-caret" aria-hidden="true">▾</span>
-          <span class="src-group-label" :title="g.url || '历史导入、剪贴板或本地文件导入的书源'">{{ g.label }}</span>
+          <!-- 域名加重 + 路径弱化: 整串 URL 被省略号截断时同仓库多组长得一模一样 -->
+          <span v-if="g.url" class="src-group-label" :title="g.url"><span class="src-group-host">{{ splitImportUrl(g.url).host }}</span><span class="src-group-path">{{ splitImportUrl(g.url).path }}</span></span>
+          <span v-else class="src-group-label" title="历史导入、剪贴板或本地文件导入的书源">{{ g.label }}</span>
         </button>
         <span class="src-group-count" :title="'已启用 ' + g.enabledCount + ' / 共 ' + g.sources.length + ' 个书源'">{{ g.enabledCount }}/{{ g.sources.length }} 启用</span>
       </div>
       <template v-if="!isGroupCollapsed(g.key)">
       <template v-for="s in rowsOf(g)" :key="s.id">
-        <div class="src-row" :data-source-id="s.id">
-          <!-- 复选框用 label 包住"勾选框 + 名称": 点名称也能切换, 命中面积覆盖整段文字 -->
-          <label class="src-check-label" :for="'srcChk-' + s.id">
-            <input :id="'srcChk-' + s.id" type="checkbox" class="src-check" :checked="s.enabled"
+        <div class="src-row" :class="{ off: !s.enabled }" :data-source-id="s.id">
+          <!-- 批量模式才出现勾选框: 勾选 = 选中, 与启用无关 -->
+          <Transition name="src-slide-x">
+            <label v-if="managing" class="src-check-label src-sel" :for="'srcSel-' + s.id">
+              <input :id="'srcSel-' + s.id" type="checkbox" class="src-check" :checked="isSelected(s.id)"
+                :data-src-select="s.id"
+                :aria-label="'选中书源：' + s.name"
+                :title="isSelected(s.id) ? '取消选中' : '选中'" @change="toggleSelected(s)" />
+            </label>
+          </Transition>
+          <!-- 开关 = 启用并参与搜索(常驻) -->
+          <label class="src-switch-wrap" :for="'srcSw-' + s.id"
+            :title="s.enabled ? '已启用(参与搜索)' : '已停用'">
+            <input :id="'srcSw-' + s.id" type="checkbox" class="src-switch" :checked="s.enabled"
               :data-src-toggle="s.id"
               :aria-label="'启用书源：' + s.name"
-              :title="s.enabled ? '已启用(参与搜索)' : '已停用'" @change="toggle(s)" />
-            <span class="src-row-name" :title="s.name + ' · ' + s.url">{{ s.name }}</span>
+              @change="toggle(s)" />
           </label>
+          <span class="src-row-name" :title="s.name + ' · ' + s.url">{{ s.name }}</span>
           <span class="src-status" :class="'is-' + checkStatus(s)">{{ statusText(s) }}</span>
           <span v-if="s.group" class="src-row-group" :title="s.group">{{ s.group }}</span>
           <span class="src-row-acts">
@@ -526,6 +595,6 @@ defineExpose({ handleEscape });
     </div>
     </div>
 
-    <p class="src-risk">勾选 = 启用并参与搜索；连续 2 次失败的书源会自动移到「失效」Tab（可重查恢复）。书源来自第三方，只导入你信任的。</p>
+    <p class="src-risk">开关 = 启用并参与搜索；连续 2 次失败的书源会自动移到「失效」Tab（可重查恢复）。书源来自第三方，只导入你信任的。</p>
   </div>
 </template>

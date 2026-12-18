@@ -377,6 +377,33 @@ const shortcutHintText = computed(function () {
           @click="persistSettings({ sideNavMode: 'hidden' })">隐藏</button>
       </div>
     </div>
+    <!-- 阅读方式: 默认上下滚动; 卷轴是仿真效果(上轴固定, 底轴触底才出现);
+         左右平移 / 3D 翻页走同一套分页引擎(一页一屏, 段落不拆页) -->
+    <div class="sp-row">
+      <span class="sp-label">阅读方式</span>
+      <div class="sp-seg" role="radiogroup" aria-label="阅读方式">
+        <button class="sp-seg-btn" role="radio" data-read-mode="scroll"
+          :class="{ active: !settings || settings.readMode !== 'reel' && settings.readMode !== 'paged' && settings.readMode !== 'flip3d' }"
+          :aria-checked="!settings || settings.readMode !== 'reel' && settings.readMode !== 'paged' && settings.readMode !== 'flip3d' ? 'true' : 'false'"
+          title="默认：正文上下滚动"
+          @click="persistSettings({ readMode: 'scroll' })">上下滚动</button>
+        <button class="sp-seg-btn" role="radio" data-read-mode="reel"
+          :class="{ active: settings && settings.readMode === 'reel' }"
+          :aria-checked="settings && settings.readMode === 'reel' ? 'true' : 'false'"
+          title="仿真卷轴：上轴固定在顶部，纸从轴下展开；底轴长在纸末尾，读到底才出现"
+          @click="persistSettings({ readMode: 'reel' })">卷轴</button>
+        <button class="sp-seg-btn" role="radio" data-read-mode="paged"
+          :class="{ active: settings && settings.readMode === 'paged' }"
+          :aria-checked="settings && settings.readMode === 'paged' ? 'true' : 'false'"
+          title="左右平移分页：一页一屏，← → 或点两侧翻页"
+          @click="persistSettings({ readMode: 'paged' })">左右平移</button>
+        <button class="sp-seg-btn" role="radio" data-read-mode="flip3d"
+          :class="{ active: settings && settings.readMode === 'flip3d' }"
+          :aria-checked="settings && settings.readMode === 'flip3d' ? 'true' : 'false'"
+          title="3D 翻页：单页绕左缘翻，带透视动画"
+          @click="persistSettings({ readMode: 'flip3d' })">3D 翻页</button>
+      </div>
+    </div>
     <!-- 页面宽度: 与「阅读主题」同构 —— 第一行比例档, 第二行自定义输入(标签只占第一行) -->
     <div class="sp-row sp-row-stack">
       <span class="sp-label">页面宽度</span>

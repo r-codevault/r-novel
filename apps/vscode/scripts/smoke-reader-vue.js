@@ -1559,8 +1559,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const panelSrc = fs.readFileSync(path.join(HOST, 'src', 'readerPanel.ts'), 'utf8');
     const extSrc4 = fs.readFileSync(path.join(HOST, 'src', 'extension.ts'), 'utf8');
     // 1) onProgress 签名带 filePath(窗口恢复的面板不经loadNovel, currentNovel 未必同书)
+    //    第 4 个参数是分页进度的段落下标(可选, 老逻辑不传时为 undefined)
     assert(
-      /onProgress\?: \(filePath: string, chapterIndex: number, scrollRatio: number\)/.test(panelSrc),
+      /onProgress\?: \([\s\S]{0,200}?filePath: string[\s\S]{0,60}?chapterIndex: number[\s\S]{0,60}?scrollRatio: number/.test(panelSrc),
       'onProgress 必须携带 filePath —— 恢复出来的面板不能用 currentNovel 判断是哪本书'
     );
     assert(
@@ -1568,7 +1569,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       'saveProgress 应把本面板的 filePath 一并上报'
     );
     assert(
-      /onProgress = \(filePath: string/.test(extSrc4) && /shelf\.updateProgress\(filePath,/.test(extSrc4),
+      /onProgress = \([\s\S]{0,60}?filePath: string/.test(extSrc4) && /shelf\.updateProgress\(filePath,/.test(extSrc4),
       '扩展侧应按消息里的 filePath 写入进度'
     );
     // 2) 章节号不能取较大值 —— 旧快照会覆盖更新的进度
@@ -1767,24 +1768,39 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert($('#sourcePopup .popup-sub').textContent.includes('2 个可搜'), '头部应显示可搜数量');
   assert(document.querySelectorAll('#sourcePopup .src-row[data-source-id]').length === 2, '「书源」列表不应包含失效源');
   assert(document.querySelector('#sourcePopup .src-status.is-ok'), '可用源应显示绿色状态');
-  // 批量条只在管理模式出现(危险动作与普通工具分离, R11-02)
-  assert(!document.querySelector('#sourcePopup .src-bulk'), '非管理模式不应渲染批量勾选条');
-  assert(!document.querySelector('#sourcePopup .src-danger-zone'), '非管理模式不应渲染危险区');
+  // 语义拆分(v1.48.42): 开关 = 启用(常驻每行); 勾选框 = 选中(只在批量模式出现)
+  assert(document.querySelectorAll('#sourcePopup .src-row .src-switch').length === 2, '每个存活源行内应有一个启用开关');
+  assert(document.querySelectorAll('#sourcePopup .src-row .src-check').length === 0, '非批量模式行内不应渲染勾选框');
+  // 批量条只在批量模式出现(危险动作与普通工具分离, R11-02)
+  assert(!document.querySelector('#sourcePopup .src-bulk'), '非批量模式不应渲染批量勾选条');
+  assert(!document.querySelector('#sourcePopup .src-danger-zone'), '非批量模式不应渲染危险区');
   document.querySelector('#sourcePopup [data-src-manage-toggle]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(30);
-  assert(document.querySelector('#sourcePopup .src-bulk'), '进入管理模式后应出现批量勾选条');
-  assert(document.querySelector('#sourcePopup .src-danger-zone'), '管理模式应有独立危险区');
+  assert(document.querySelector('#sourcePopup .src-bulk'), '进入批量模式后应出现批量勾选条');
+  assert(document.querySelector('#sourcePopup .src-danger-zone'), '批量模式应有独立危险区');
+  assert(document.querySelectorAll('#sourcePopup .src-row .src-check').length === 2, '批量模式行内应出现 2 个勾选框');
+  assert(document.querySelectorAll('#sourcePopup .src-bulk .src-check').length === 1, '批量条应有 1 个全选框');
   assert(document.querySelectorAll('#sourcePopup .src-ico').length === 6, '两个存活源各 3 个图标按钮');
 
-  // 4) 勾选启停(checkbox change) -> sourceToggle
+  // 4) 拨开关启停(checkbox change) -> sourceToggle
   posted.length = 0;
   const toggleS2 = document.querySelector('#sourcePopup input[data-src-toggle="s2"]');
-  assert(toggleS2 && toggleS2.checked, 'B站默认应勾选');
+  assert(toggleS2 && toggleS2.checked, 'B站默认应开启');
   toggleS2.checked = false;
   toggleS2.dispatchEvent(new win.Event('change', { bubbles: true }));
   await sleep(20);
   assert(posted.some((m) => m.type === 'sourceToggle' && m.id === 's2' && m.enabled === false),
-    '取消勾选应发送 sourceToggle(enabled=false)');
+    '关掉开关应发送 sourceToggle(enabled=false)');
+  // 停用的行整行变灰
+  sendMsg({ type: 'sources', items: [
+    { id: 's1', name: 'A站', url: 'https://a.com', group: '玄幻', enabled: true, searchUrl: 'https://a.com/s?q={{key}}', lastCheckOk: true, failStreak: 0 },
+    { id: 's2', name: 'B站', url: 'https://b.com', group: '', enabled: false, searchUrl: 'https://b.com/s?q={{key}}', failStreak: 0 },
+  ] });
+  await sleep(30);
+  assert(document.querySelector('#sourcePopup .src-row[data-source-id="s2"]').classList.contains('off'),
+    '停用的行应带 off 类(整行变灰)');
+  assert(!document.querySelector('#sourcePopup .src-row[data-source-id="s1"]').classList.contains('off'),
+    '启用的行不应带 off 类');
 
   // 5) 批量: 全选/反选/全部停用 -> sourceSetEnabled(一次批量)
   //    (冒烟里没有扩展回推, 批量后手动回推一次状态, 模拟扩展刷新)
@@ -1796,12 +1812,70 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   sendMsg({ type: 'sources', items: baseItems });
   await sleep(30);
 
-  posted.length = 0;
-  if (!document.querySelector('#sourcePopup [data-src-clear]')) {
+  // 5a) 批量模式: 勾选 = 选中(与启用无关), 启用所选/停用所选 -> sourceSetEnabled
+  if (!document.querySelector('#sourcePopup [data-src-bulk]')) {
     document.querySelector('#sourcePopup [data-src-manage-toggle]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     await sleep(30);
   }
-  document.querySelector('#sourcePopup [data-src-clear]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  assert(document.querySelector('#sourcePopup [data-src-bulk]'), '应处于批量模式');
+  // 默认未选: 批量按钮禁用, 全选框不勾
+  assert(document.querySelector('#sourcePopup [data-src-all]').checked === false, '默认应未全选');
+  assert(document.querySelector('#sourcePopup [data-src-remove-selected]').disabled === true, '未选中时删除所选应禁用');
+  assert(document.querySelector('#sourcePopup .src-bulk-count').textContent.includes('已选 0'),
+    '默认应显示已选 0, 实际: ' + document.querySelector('#sourcePopup .src-bulk-count').textContent);
+  // 先只选 1 项: 全选框应为半选(证明半选态接的是「选中」而不是「启用」)
+  document.querySelector('#sourcePopup input[data-src-select="s1"]').dispatchEvent(new win.Event('change', { bubbles: true }));
+  await sleep(20);
+  assert(document.querySelector('#sourcePopup .src-bulk-count').textContent.includes('已选 1'),
+    '勾选一项后应显示已选 1, 实际: ' + document.querySelector('#sourcePopup .src-bulk-count').textContent);
+  assert(document.querySelector('#sourcePopup [data-src-all]').indeterminate === true, '部分选中时全选框应为半选');
+  assert(document.querySelector('#sourcePopup [data-src-all]').checked === false, '部分选中时全选框不应为全选');
+  // 再选已停用的 s2: 勾选与启用状态无关, 计数照常 +1
+  document.querySelector('#sourcePopup input[data-src-select="s2"]').dispatchEvent(new win.Event('change', { bubbles: true }));
+  await sleep(20);
+  assert(document.querySelector('#sourcePopup .src-bulk-count').textContent.includes('已选 2'),
+    '勾选两项后应显示已选 2, 实际: ' + document.querySelector('#sourcePopup .src-bulk-count').textContent);
+  assert(document.querySelector('#sourcePopup [data-src-all]').checked === true, '全部选中时全选框应勾选');
+  posted.length = 0;
+  document.querySelector('#sourcePopup [data-src-disable-selected]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(20);
+  const disMsg = posted.filter((m) => m.type === 'sourceSetEnabled').pop();
+  assert(disMsg && disMsg.patches.length === 1 && disMsg.patches[0].id === 's1' && disMsg.patches[0].enabled === false,
+    '「停用所选」应只把仍启用的 s1 置为 false(s2 本就停用), 实际: ' + JSON.stringify(disMsg));
+  // 反选: 只剩 s3 失效源不在列表, 选中集应落到 s1/s2 之外 -> 当前筛选内全部选中
+  posted.length = 0;
+  document.querySelector('#sourcePopup [data-src-invert]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(20);
+  assert(document.querySelector('#sourcePopup .src-bulk-count').textContent.includes('已选 0'),
+    '反选后应清空选择, 实际: ' + document.querySelector('#sourcePopup .src-bulk-count').textContent);
+  // 全选 -> 删除所选带全部 id
+  document.querySelector('#sourcePopup [data-src-all]').dispatchEvent(new win.Event('change', { bubbles: true }));
+  await sleep(20);
+  assert(document.querySelector('#sourcePopup [data-src-all]').checked === true, '点全选后全选框应勾选');
+  assert(document.querySelector('#sourcePopup .src-bulk-count').textContent.includes('已选 2'),
+    '全选应覆盖当前筛选全部存活源');
+  posted.length = 0;
+  document.querySelector('#sourcePopup [data-src-remove-selected]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(20);
+  const rmSelMsg = posted.filter((m) => m.type === 'sourceRemoveMany').pop();
+  assert(rmSelMsg && rmSelMsg.ids.length === 2 && rmSelMsg.ids.sort().join(',') === 's1,s2',
+    '「删除所选」应带选中的 2 个 id, 实际: ' + JSON.stringify(rmSelMsg));
+  // 退出批量模式应清空选中集
+  document.querySelector('#sourcePopup [data-src-manage-toggle]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(30);
+  document.querySelector('#sourcePopup [data-src-manage-toggle]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(30);
+  assert(document.querySelector('#sourcePopup .src-bulk-count').textContent.includes('已选 0'),
+    '重新进入批量模式应是干净状态');
+
+  // 5a-2) 全库「全部停用 / 全部启用」在「更多」菜单里(不再占批量条)
+  posted.length = 0;
+  document.querySelector('#sourcePopup [data-src-more-toggle]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(30);
+  const disableAllBtn = document.querySelector('#sourcePopup [data-src-disable-all]');
+  assert(disableAllBtn && disableAllBtn.textContent.trim() === '全部停用',
+    '「更多」里应有「全部停用」, 实际: ' + (disableAllBtn && disableAllBtn.textContent.trim()));
+  disableAllBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(20);
   const clearMsg = posted.filter((m) => m.type === 'sourceSetEnabled').pop();
   assert(clearMsg && clearMsg.patches.length === 1 && clearMsg.patches[0].id === 's1' && clearMsg.patches[0].enabled === false,
@@ -1809,18 +1883,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   sendMsg({ type: 'sources', items: baseItems.map(function (x) { return { ...x, enabled: false }; }) });
   await sleep(30);
-  const clearBtn = document.querySelector('#sourcePopup [data-src-clear]');
+  document.querySelector('#sourcePopup [data-src-more-toggle]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(30);
+  const clearBtn = document.querySelector('#sourcePopup [data-src-disable-all]');
   assert(clearBtn.textContent.trim() === '全部启用',
-    '全库可用源已全停用时, 批量按钮应变为「全部启用」, 实际: ' + clearBtn.textContent.trim());
+    '全库可用源已全停用时, 菜单项应变为「全部启用」, 实际: ' + clearBtn.textContent.trim());
   // 加一个只命中 A 站的筛选: 启用动作仍应覆盖筛选外的可用源, 但排除失效源
   const srcFilter = document.querySelector('#sourcePopup [data-src-filter]');
   srcFilter.value = 'A';
   srcFilter.dispatchEvent(new win.Event('input', { bubbles: true }));
   await sleep(30);
-  assert(clearBtn.textContent.trim() === '全部启用',
+  // 菜单仍是上一步展开的状态(输入事件不是 mousedown, 不会触发"点外部关闭"), 这里不能再点开关
+  assert(document.querySelector('#sourcePopup [data-src-disable-all]').textContent.trim() === '全部启用',
     '筛选后当前列表全停用时仍应显示「全部启用」');
   posted.length = 0;
-  clearBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  document.querySelector('#sourcePopup [data-src-disable-all]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(20);
   const allMsg = posted.filter((m) => m.type === 'sourceSetEnabled').pop();
   assert(allMsg && allMsg.patches.length === 2 &&
@@ -1830,10 +1907,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   sendMsg({ type: 'sources', items: baseItems.map(function (x) { return { ...x, enabled: x.id !== 's3' }; }) });
   await sleep(30);
-  assert(document.querySelector('#sourcePopup [data-src-all]').checked === true,
-    '全部启用回推后当前筛选列表应呈全选状态');
-  assert(clearBtn.textContent.trim() === '全部停用',
-    '全部启用后按钮应恢复为「全部停用」');
+  document.querySelector('#sourcePopup [data-src-more-toggle]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(30);
+  assert(document.querySelector('#sourcePopup [data-src-disable-all]').textContent.trim() === '全部停用',
+    '全部启用后菜单项应恢复为「全部停用」');
+  document.querySelector('#sourcePopup [data-src-more-toggle]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(20);
   srcFilter.value = '';
   srcFilter.dispatchEvent(new win.Event('input', { bubbles: true }));
   await sleep(30);
@@ -3920,13 +3999,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(30);
     assert(!document.querySelector('#sourcePopup .src-bulk'), '退出管理模式后批量条应消失');
 
-    // 5) 复选框 label 关联 + 点击名称可切换
+    // 5) 开关 label 关联 + 命中区(开关只管启用, 名称不再包在 label 里)
     const row = document.querySelector('#sourcePopup .src-row');
-    const chk = row.querySelector('input[type="checkbox"]');
-    const label = row.querySelector('label.src-check-label');
-    assert(chk.id && label && label.getAttribute('for') === chk.id, '复选框应有 for 关联的 label');
-    assert(chk.getAttribute('aria-label').indexOf('A站') >= 0, '复选框 aria-label 应含源名');
-    assert(label.textContent.indexOf('A站') >= 0, 'label 内应包含源名(点击名称即可切换)');
+    const sw = row.querySelector('input.src-switch');
+    const label = row.querySelector('label.src-switch-wrap');
+    assert(sw && sw.id && label && label.getAttribute('for') === sw.id, '开关应有 for 关联的 label');
+    assert(sw.getAttribute('aria-label').indexOf('A站') >= 0, '开关 aria-label 应含源名');
+    assert(row.querySelector('.src-row-name').textContent.indexOf('A站') >= 0, '行内应显示源名');
+    assert(row.querySelectorAll('input[type="checkbox"]').length === 1, '非批量模式行内只应有开关一个 checkbox');
 
     // 6) 图标按钮 aria-label 含源名且彼此唯一
     const icons = Array.from(row.querySelectorAll('.src-ico'));
@@ -3968,8 +4048,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const headA = document.querySelector('#sourcePopup [data-src-group="' + repoA + '"]');
       assert(headA.textContent.includes(repoA) && headA.textContent.includes('1/2 启用'),
         '组头应显示完整导入 URL 与启用计数, 实际: ' + headA.textContent.trim());
+      // 域名 + 路径两段式: 拼回去必须逐字等于原 URL(否则同仓库多组截断后认不出谁是谁)
+      const hostEl = headA.querySelector('.src-group-host');
+      const pathEl = headA.querySelector('.src-group-path');
+      assert(hostEl && pathEl && (hostEl.textContent + pathEl.textContent) === repoA,
+        '组头域名 + 路径拼回应等于原 URL, 实际: ' + (hostEl ? hostEl.textContent : '') + '|' + (pathEl ? pathEl.textContent : ''));
+      assert(hostEl.textContent === 'https://repo.example', '域名段应只含协议 + 域名, 实际: ' + hostEl.textContent);
       const checkA = document.querySelector('#sourcePopup [data-src-group-check="' + repoA + '"]');
-      assert(checkA && checkA.indeterminate === true, '部分启用时组复选框应为半选');
+      assert(checkA && checkA.classList.contains('src-switch'), '组头应是开关(整组启停)');
+      assert(checkA && checkA.indeterminate === true, '部分启用时组开关应为半选');
       const checkC = document.querySelector('#sourcePopup [data-src-group-check="' + repoC + '"]');
       assert(checkC && checkC.checked === true, '整组启用时组复选框应勾选');
       assert(checkA.checked === false && checkC.checked === true, '不同仓库组应可分别处于启用状态(可同时启用多组)');
@@ -4106,12 +4193,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     menuItem('settings').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     await sleep(30);
 
-    // 控件基线: 书源复选框 24×24 + 粗指针 40×40(样式在 CSS 里, 这里断言**该选择器**的声明)
+    // 控件基线: 书源勾选框 24×24 + 粗指针 40×40(样式在 CSS 里, 这里断言**该选择器**的声明)
     // 注: 原来写的是 `cssText.indexOf('width:24px') >= 0` —— 任意元素有 24px 就通过, 属于空转断言(QA 修正)
     const cssText2 = capturedHtml;
     assert(/\.src-check\s*\{[^}]*width:\s*24px/.test(cssText2), '.src-check 应为 24×24(选择器级断言)');
     assert(/\.src-check\s*\{[^}]*height:\s*24px/.test(cssText2), '.src-check 高度应为 24px');
     assert(cssText2.indexOf('pointer:coarse') >= 0 || cssText2.indexOf('pointer: coarse') >= 0, '应有粗指针媒体查询(40×40 目标)');
+    // 语义拆分(v1.48.42): 勾选框必须是全站同一套描边语言, 不能再是原生 accent-color 实心块
+    assert(!/\.src-check\s*\{[^}]*accent-color/.test(cssText2), '.src-check 不应再用原生 accent-color(与主题不搭)');
+    assert(/\.src-check\s*\{[^}]*appearance:\s*none/.test(cssText2), '.src-check 应自绘(appearance:none)');
+    assert(/\.src-check:checked::?after/.test(cssText2), '.src-check 选中应画强调色对勾');
+    // 开关 = 启用: 轨道 + 圆点位移过渡(拨动有动画, 不是硬切)
+    assert(/\.src-switch\s*\{[^}]*width:\s*26px/.test(cssText2), '.src-switch 轨道宽应为 26px');
+    assert(/\.src-switch::?after\s*\{[^}]*transition:[^}]*transform/.test(cssText2), '开关圆点位移应有 transition');
+    assert(/\.src-switch:checked::?after\s*\{[^}]*translate\(11px/.test(cssText2), '开关开启时圆点应右移 11px');
+    assert(/\.src-switch:indeterminate::?after/.test(cssText2), '组头开关应有半选态(圆点居中)');
 
     // 浮层宽度模型: 取消固定 min-width(320px 视口会溢出), 上限由 min() 承担
     // 注: 原来只查全文是否有 `min-width: 0;` —— 任何一处写了就通过, 于是 #notesPopup/#sourcePopup

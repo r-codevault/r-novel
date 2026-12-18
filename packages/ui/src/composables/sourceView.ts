@@ -51,6 +51,22 @@ export interface SourceGroup {
 
 export const UNKNOWN_IMPORT_LABEL = '未记录导入来源';
 
+/**
+ * 导入 URL 拆成「协议+域名」与「路径」两段。
+ *
+ * 组头原先整串 URL 被省略号截断, 同一仓库下多个分组会长得一模一样;
+ * 拆开后域名加重、路径弱化, 至少域名一眼可辨（样例 B 的组头两段式）。
+ *
+ * 拼回去必须逐字等于原串（模板里两个 span 相邻无空白, 冒烟测试按 textContent 断言完整 URL）。
+ */
+export function splitImportUrl(url: string): { host: string; path: string } {
+  const raw = (url || '').trim();
+  if (!raw) { return { host: '', path: '' }; }
+  const m = /^([a-z][a-z0-9+.-]*:\/\/[^/?#]+)([\s\S]*)$/i.exec(raw);
+  if (!m) { return { host: raw, path: '' }; }
+  return { host: m[1], path: m[2] };
+}
+
 export function groupSourcesByImportUrl(sources: BookSourceView[]): SourceGroup[] {
   const buckets = new Map<string, BookSourceView[]>();
   for (const s of sources) {

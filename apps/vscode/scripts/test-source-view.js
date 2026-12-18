@@ -148,4 +148,27 @@ const { groupSourcesByImportUrl, filterSources, UNKNOWN_IMPORT_LABEL } = sv;
   assert.strictEqual(filterSources(srcs, 'repo.example/import/a').length, 2, '按仓库 URL 筛选应命中该仓库全部书源');
 }
 
+// ---------------------------------------------------------------- 5. 导入 URL 拆域名 + 路径
+{
+  const { splitImportUrl } = sv;
+  const cases = [
+    'https://repo.example/import/a',
+    'https://shuyuan.yiove.com/book-source-collections',
+    'http://a.b.c:8080/x/y?z=1#f',
+    'https://repo.example',
+    'https://repo.example/',
+  ];
+  for (const url of cases) {
+    const parts = splitImportUrl(url);
+    assert.strictEqual(parts.host + parts.path, url, '域名 + 路径拼回必须逐字等于原 URL: ' + url);
+  }
+  assert.deepStrictEqual(splitImportUrl('https://repo.example/import/a'),
+    { host: 'https://repo.example', path: '/import/a' }, '应拆成协议域名 + 路径');
+  assert.deepStrictEqual(splitImportUrl('https://repo.example'), { host: 'https://repo.example', path: '' },
+    '无路径时路径段为空');
+  assert.deepStrictEqual(splitImportUrl(''), { host: '', path: '' }, '未记录来源应返回空两段');
+  assert.deepStrictEqual(splitImportUrl('not-a-url'), { host: 'not-a-url', path: '' },
+    '非 URL 原样放域名段(不丢字)');
+}
+
 console.log('书源面板纯函数(容量分配/文案分流/错误类别/原因精简/导入URL分组): 全部通过 ✔');

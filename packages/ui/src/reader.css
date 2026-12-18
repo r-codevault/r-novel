@@ -909,13 +909,60 @@
   .popup-danger:disabled { opacity: .45; cursor: default; filter: none; }
   .popup-foot .popup-danger, .hist-foot .popup-danger { flex: none; width: auto; padding-left: 16px; padding-right: 16px; }
 
-  /* 弹窗入场 */
-  #catalogPanel.open, #settingsPanel.open, #shelfPopup.open, #storagePopup.open, #notesPopup.open {
-    animation: popup-pop .16s ease;
+  /* 弹窗入场 + 退场。
+     为什么原来只有入场: 关闭走的是 `display:none`, 而 display 不可过渡 —— 类一摘就瞬时消失。
+     现在用 `transition-behavior: allow-discrete` 让 display 参与过渡, 退场时元素
+     保持 display 到动画播完才真正移除; 入场靠 `@starting-style` 提供"从哪来"的起始态。
+     终态 transform 必须是 none: .note-preview 是弹窗内的 position:fixed 子元素,
+     任何非 none 的 transform 都会给它创建包含块, 把视口坐标变成相对弹窗而跳位。 */
+  #catalogPanel, #settingsPanel, #shelfPopup, #storagePopup, #notesPopup, #sourcePopup, #historyPopup {
+    opacity: 0;
+    transform: translateY(-8px) scale(.985);
+    transform-origin: top left;
+    transition:
+      opacity .15s ease,
+      transform .2s cubic-bezier(.2, .8, .2, 1),
+      display .15s allow-discrete;
+  }
+  #catalogPanel.open, #settingsPanel.open, #shelfPopup.open, #storagePopup.open,
+  #notesPopup.open, #sourcePopup.open, #historyPopup.open {
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    #catalogPanel.open, #settingsPanel.open, #shelfPopup.open, #storagePopup.open,
+    #notesPopup.open, #sourcePopup.open, #historyPopup.open {
+      opacity: 0;
+      transform: translateY(-8px) scale(.985);
+    }
+  }
+  /* 退场期间不接受点击: 类已摘但元素还在淡出, 避免点到"正在消失"的控件 */
+  #catalogPanel:not(.open), #settingsPanel:not(.open), #shelfPopup:not(.open),
+  #storagePopup:not(.open), #notesPopup:not(.open), #sourcePopup:not(.open),
+  #historyPopup:not(.open) {
+    pointer-events: none;
+  }
+  /* 老内核(VS Code 1.85 = Chromium 114, 无 @starting-style / allow-discrete)兜底:
+     整块不支持时退回原来的关键帧入场, 退场仍是硬切 —— 现状不回归。 */
+  @supports not (transition-behavior: allow-discrete) {
+    #catalogPanel.open, #settingsPanel.open, #shelfPopup.open, #storagePopup.open,
+    #notesPopup.open, #sourcePopup.open, #historyPopup.open {
+      animation: popup-pop .16s ease;
+    }
   }
   @keyframes popup-pop {
     from { opacity: 0; transform: translateY(-6px); }
     to { opacity: 1; transform: translateY(0); }
+  }
+  /* 系统要求减少动效: 浮层直接显隐, 不做位移/淡入 */
+  @media (prefers-reduced-motion: reduce) {
+    #catalogPanel, #settingsPanel, #shelfPopup, #storagePopup, #notesPopup,
+    #sourcePopup, #historyPopup {
+      transition: none;
+      transform: none;
+    }
+    #catalogPanel.open, #settingsPanel.open, #shelfPopup.open, #storagePopup.open,
+    #notesPopup.open, #sourcePopup.open, #historyPopup.open { animation: none; }
   }
 
   /* ---------- 正文两侧: 上/下一章箭头(垂直居中, 跟随正文左右边缘; 阅读设置可切 常驻/悬浮显示) ---------- */
@@ -1478,6 +1525,24 @@
     font-size: var(--ui-font-sub); color: var(--fg-muted);
     background: var(--sp-control-bg); border: 1px solid var(--sp-border); border-radius: 6px;
   }
+  /* 批量条进出场: 高度 + 透明度一起过渡, 面板不会被"啪"地顶开一截 */
+  .src-slide-enter-active, .src-slide-leave-active {
+    transition: opacity .18s ease, transform .18s cubic-bezier(.4, 0, .2, 1);
+  }
+  .src-slide-enter-from, .src-slide-leave-to { opacity: 0; transform: translateY(-6px); }
+  /* 行首勾选框进出场: 横向展开, 不挤动后面的名称 */
+  .src-slide-x-enter-active, .src-slide-x-leave-active {
+    transition: opacity .16s ease, width .18s cubic-bezier(.4, 0, .2, 1), margin-right .18s cubic-bezier(.4, 0, .2, 1);
+  }
+  .src-slide-x-enter-from, .src-slide-x-leave-to { opacity: 0; width: 0; margin-right: -8px; }
+  /* 按钮文字切换(检查全部↔暂停↔继续 / 批量↔完成): 旧字淡出、新字淡入, 宽度不跳 */
+  .src-swap-text { display: inline-block; }
+  .src-swap-enter-active, .src-swap-leave-active { transition: opacity .14s ease, transform .14s ease; }
+  .src-swap-enter-from { opacity: 0; transform: translateY(4px); }
+  .src-swap-leave-to { opacity: 0; transform: translateY(-4px); }
+  /* 批量模式按钮本身也给一点状态反馈 */
+  .src-mode-btn { transition: border-color .16s ease, color .16s ease, background-color .16s ease; }
+  .src-mode-btn.on { border-color: var(--accent); color: var(--accent); }
   .src-bulk .spacer { flex: 1 1 auto; }
   .src-bulk-count { font-variant-numeric: tabular-nums; }
   .src-bulk-btn {
@@ -1518,7 +1583,7 @@
     border-bottom: 1px solid var(--sp-border);
     font-size: var(--ui-font-sub); line-height: 1.4;
   }
-  .src-group-check { flex: none; }
+  .src-group-switch { flex: none; }
   .src-group-toggle {
     flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px;
     padding: 0; margin: 0; background: none; border: 0; cursor: pointer;
@@ -1527,13 +1592,17 @@
   .src-group-toggle:hover .src-group-label { color: var(--accent); }
   .src-group-caret {
     flex: none; width: 12px; text-align: center; color: var(--fg-muted);
-    transition: transform .12s ease;
+    transition: transform .16s ease;
   }
   .src-group.collapsed .src-group-caret { transform: rotate(-90deg); }
   .src-group-label {
     flex: 0 1 auto; min-width: 0; font-weight: 600;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  /* 域名加重、路径弱化: 整串 URL 被省略号截断时同仓库多组长得一模一样 */
+  .src-group-host { font-weight: 600; }
+  .src-group-path { font-weight: 400; color: var(--fg-muted); }
+  .src-group-toggle:hover .src-group-path { color: var(--accent); }
   .src-group-count {
     flex: none; white-space: nowrap; color: var(--fg-muted); font-variant-numeric: tabular-nums;
   }
@@ -1541,20 +1610,89 @@
   .src-group .src-row { padding-left: 26px; }
   .src-group .src-edit { padding-left: 47px; }
 
-  /* 紧凑单行: 勾选 + 名称 + 状态 + 分组 + 常驻图标 */
+  /* 紧凑单行: [批量模式: 勾选框] + 开关 + 名称 + 状态 + 分组 + 常驻图标 */
   .src-row {
     display: flex; align-items: center; gap: 8px;
     /* min-height 而非固定 height: 窄屏下名称换行时不裁字(R4-03) */
     min-height: var(--src-row-h); padding: 6px 18px; line-height: 1.4;
     border-top: 1px solid var(--sp-border);
+    transition: background-color .16s ease, opacity .18s ease;
   }
   .src-row:first-of-type { border-top: none; }
   .src-row:hover { background: var(--sp-hover); }
-  /* 24×24 命中面积(R12-01): 13px 的复选框在 4K 屏上几乎点不中 */
-  .src-check { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  /* 停用的行整行变灰: 不看开关也能一眼扫出哪些源没在参与搜索 */
+  .src-row.off .src-row-name,
+  .src-row.off .src-row-group,
+  .src-row.off .src-status { color: var(--fg-muted); opacity: .72; }
+  .src-row.off .src-ico { opacity: .6; }
+  .src-row.off .src-ico:hover { opacity: 1; }
+
+  /* 24×24 命中面积(R12-01): 13px 的复选框在 4K 屏上几乎点不中。
+     勾选框 = 「选中」(只在批量模式出现), 与启用无关 —— 启用交给下面的开关。
+     视觉与全站 `.bk-check` 同一套语言: 纸面底 + 1px 描边 + 强调色对勾, 不再是原生实心金块。 */
+  .src-check {
+    flex: none; appearance: none; -webkit-appearance: none;
+    width: 24px; height: 24px; margin: 0; padding: 0;
+    box-sizing: border-box; position: relative; cursor: pointer;
+    background: var(--page-bg);
+    border: 1px solid var(--input-border); border-radius: 5px;
+    transition: border-color .14s ease, background-color .14s ease;
+  }
+  .src-check:hover { border-color: var(--accent); }
+  .src-check:checked { border-color: var(--accent); }
+  /* 对勾: 描两条边再旋转; 百分比宽高让 24px 框与粗指针 40px 框共用同一套几何 */
+  .src-check:checked::after {
+    content: ''; position: absolute; left: 50%; top: 50%;
+    width: 28%; height: 52%;
+    border: solid var(--accent); border-width: 0 2px 2px 0;
+    transform: translate(-50%, -58%) rotate(45deg);
+  }
+  /* 半选: 强调色横杠(必须写在 :checked 之后, 同特异性靠次序压过对勾) */
+  .src-check:indeterminate { border-color: var(--accent); }
+  .src-check:indeterminate::after {
+    content: ''; position: absolute; left: 50%; top: 50%;
+    width: 52%; height: 2px; border-radius: 1px;
+    background: var(--accent);
+    transform: translate(-50%, -50%);
+  }
+  .src-check:disabled { opacity: .45; cursor: default; }
+  .src-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* 开关 = 启用并参与搜索(常驻每行)。
+     拨动有滑动动画: 圆点位移 + 轨道底色一起过渡, 不再是"啪"地跳过去。 */
+  .src-switch-wrap {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 24px; cursor: pointer; user-select: none;
+  }
+  .src-switch {
+    appearance: none; -webkit-appearance: none; position: relative;
+    width: 26px; height: 15px; margin: 0; padding: 0; border-radius: 999px;
+    box-sizing: border-box; cursor: pointer;
+    background: var(--page-bg); border: 1px solid var(--sp-border-strong);
+    transition: background-color .2s cubic-bezier(.4, 0, .2, 1), border-color .2s cubic-bezier(.4, 0, .2, 1);
+  }
+  .src-switch::after {
+    content: ''; position: absolute; top: 50%; left: 2px;
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--fg-muted);
+    transform: translate(0, -50%);
+    transition: transform .2s cubic-bezier(.34, 1.4, .64, 1), background-color .2s ease;
+  }
+  .src-switch:hover { border-color: var(--accent); }
+  .src-switch:checked { background: var(--accent); border-color: var(--accent); }
+  .src-switch:checked::after { transform: translate(11px, -50%); background: var(--chrome-bg); }
+  /* 组头三态: 部分启用 = 圆点居中 + 强调色描边(比方框里的横杠更像"一半") */
+  .src-switch:indeterminate { border-color: var(--accent); }
+  .src-switch:indeterminate::after { transform: translate(5.5px, -50%); background: var(--accent); }
+  .src-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* 按下时圆点略微拉长: 给"正在拨"一个触觉反馈 */
+  .src-switch:active::after { width: 11px; }
+  .src-switch:disabled { opacity: .45; cursor: default; }
+
   .src-row-name {
     flex: 1 1 auto; min-width: 0; font-size: var(--ui-font-sub);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    transition: color .18s ease, opacity .18s ease;
   }
   .src-row-group {
     flex: none; max-width: 130px; font-size: var(--ui-font-sub); color: var(--fg-muted);
@@ -1610,6 +1748,15 @@
 
   .src-risk { margin: 10px 18px 4px; font-size: var(--ui-font-sub); color: var(--fg-muted); line-height: 1.6; }
   .src-load-more { display: block; margin: 10px 18px 2px; width: calc(100% - 36px); }
+
+  /* 系统要求减少动效时: 开关/勾选框/批量条/文字切换全部瞬时完成 */
+  @media (prefers-reduced-motion: reduce) {
+    .src-switch, .src-switch::after, .src-check, .src-row, .src-row-name,
+    .src-group-caret, .src-mode-btn,
+    .src-slide-enter-active, .src-slide-leave-active,
+    .src-slide-x-enter-active, .src-slide-x-leave-active,
+    .src-swap-enter-active, .src-swap-leave-active { transition: none; }
+  }
 
   /* 空状态 */
   .nt-empty { text-align: center; padding: 34px 20px 30px; }
@@ -2057,11 +2204,18 @@
 
   /* ---------------- 4. 控件基线与可访问名称 (T03: R12-01 ~ R12-06) ---------------- */
   .src-ico { width: 24px; height: 24px; }
-  .src-check-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  /* 批量模式的勾选框 label 只包勾选框: 24×24 命中区, 不参与文字排版 */
+  .src-check-label {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; cursor: pointer; user-select: none;
+  }
   /* 粗指针(触屏/手写笔): 所有小目标放大到 40×40 */
   @media (pointer: coarse) {
     .src-check { width: 40px; height: 40px; }
     .src-ico { width: 40px; height: 40px; }
+    .src-check-label { width: 40px; height: 40px; }
+    /* 开关本体保持 26×15(放大只会把行高顶开), 命中区靠外层 wrap 撑到 44×40 */
+    .src-switch-wrap { width: 44px; height: 40px; }
     .nt-act, .src-bulk-btn, .popup-ghost, .popup-close, .cat-btn { min-height: 40px; }
     /* 勾选框: 放大命中区, 视觉框仍保持 16px(40px 的方框会把行高顶开) */
     .bk > .bk-check-label, #historyPopup .hist-row > .bk-check-label { width: 40px; height: 40px; }
@@ -2170,9 +2324,8 @@
     border-left: 1px solid var(--sp-border);
     margin-left: 8px; padding-left: 8px;
   }
-  /* 行内复选框 + 名称的 label 承担剩余宽度, 名称仍要能省略 */
-  .src-row .src-check-label { flex: 1 1 auto; min-width: 0; }
-  .src-row .src-check-label .src-row-name { flex: 1 1 auto; min-width: 0; }
+  /* 行内勾选框 label 只当命中区, 名称自己承担剩余宽度并省略 */
+  .src-row .src-row-name { flex: 1 1 auto; min-width: 0; }
   /* 笔记条目动作组常显（定位原文/编辑/删除），不再有「更多/收起」开关 */
 
   /* 组头三件套(展开按钮 + 原生复选框 + 删除按钮) */
@@ -2194,3 +2347,282 @@
   }
   .nt-head-check { flex: none; width: 16px; height: 16px; margin: 0; }
 
+
+  /* ================================================================
+     仿真卷轴(readMode = reel)
+     上轴固定在视口顶, 底轴长在纸末尾 —— 纸没读完时底轴在视口外, 触底才随纸升上来。
+     滚动驱动见 composables/reel.ts: 每帧只写 CSS 变量, 不改布局属性。
+
+     关键约束(样例实测):
+       - 木纹/纸层纹理必须靠 background-position 跟随; 放进纸面背景会掉到 30fps。
+       - 纸层透明度量化到 0.1 一档; 逐帧写小数会把触底段拖到 56fps。
+       - 暗色主题不能靠叠白塑形: 卷底色要略暗于纸面, 高光收窄成一道细边缘光,
+         否则会把深色纸面抬成灰白、正文被糊掉。
+     ================================================================ */
+  :root {
+    --reel-rod: 12px;        /* 木轴直径 = 纸卷直径下限(纸层厚度 0) */
+    --reel-cap-w: 15px;      /* 柄头宽度 */
+    --reel-axis: 18px;       /* 上轴轴心到视口顶的距离 */
+    --reel-axis-b: 6px;      /* 底轴轴心到纸末尾的距离 = 木轴半径(轴下不漏纸) */
+    --reel-side: 30px;       /* 上轴伸出纸外的长度 */
+    --th: 12px;              /* 上纸卷直径(由 reel.ts 按进度改写) */
+    --th-b: 40px;            /* 下纸卷直径 */
+    --wrap-ob: 1;            /* 底轴纸层透明度(触底归零 -> 只剩光杆) */
+    --reel-shift: 0;         /* 纸面位移 px */
+    --cy: 0px; --cs: 1; --co: 1;          /* 上轴轴头高光公转 */
+    --cyb: 0px; --csb: 1; --cob: 1;       /* 底轴轴头高光公转 */
+    --sy: 0px; --ss: 1; --so: 1;          /* 上卷纸边 */
+    --syb: 0px; --ssb: 1; --sob: 1;       /* 下卷纸边 */
+
+    /* 木料与光影: 默认按亮色纸给值, 暗色主题由 applyThemeVars 覆盖 */
+    --reel-wood-hi: #e0b87e; --reel-wood-mid: #a67c49;
+    --reel-wood-lo: #6b4a26; --reel-wood-deep: #33210f;
+    --reel-cap-hi: #d9b578; --reel-cap-mid: #8a6233; --reel-cap-lo: #2a1c0c;
+    --reel-roll: color-mix(in srgb, var(--bg) 88%, var(--fg));
+    --reel-cyl: linear-gradient(180deg,
+      rgba(0,0,0,.66) 0%, rgba(0,0,0,.30) 12%,
+      rgba(255,255,255,.42) 31%, rgba(255,255,255,.16) 44%,
+      rgba(0,0,0,.04) 60%, rgba(0,0,0,.34) 85%, rgba(0,0,0,.68) 100%);
+    --reel-seam: linear-gradient(180deg, rgba(0,0,0,.38) 0 2px, rgba(255,255,255,.30) 2px 3px);
+    --reel-layer-hi: rgba(255,255,255,.055);
+    --reel-glint: rgba(255,242,214,.8);
+  }
+
+  /* 卷轴模式下纸面顶/底留出轴的落位(否则正文被轴压住) */
+  #reader.reel-mode #content {
+    padding-top: calc(var(--reel-axis) + 34px);
+    padding-bottom: calc(var(--reel-axis-b) + 46px);
+  }
+  /* 上轴固定在视口顶, 纸面却从文档顶部开始 —— 滚动时文字会从轴下方露出半行。
+     做法: 让正文区整体在"轴底"以下才可见 —— 上轴自身带留白底遮挡,
+     轴底再向下留一行高度, 保证任何滚动位置露出的都是完整一行。 */
+  #reader.reel-mode #content > *:first-child { margin-top: 0; }
+
+  /* ---------- 轴的公共结构 ---------- */
+  .reel { pointer-events: none; }
+  .reel-body { position: absolute; inset: 0; }
+  /* 木轴: 贯穿全长, 只有两端露出纸卷 */
+  .reel-rod {
+    position: absolute; left: 0; right: 0;
+    top: calc(var(--reel-axis) - var(--reel-rod) / 2);
+    height: var(--reel-rod);
+    border-radius: 2px;
+    background:
+      /* 木纹: 沿轴向的细纹, 随转动上下平移 */
+      repeating-linear-gradient(180deg,
+        rgba(0,0,0,.22) 0 1px, transparent 1px 4px,
+        rgba(255,255,255,.09) 4px 5px, transparent 5px 9px),
+      linear-gradient(180deg,
+        var(--reel-wood-deep) 0%, var(--reel-wood-lo) 16%,
+        var(--reel-wood-hi) 36%, var(--reel-wood-mid) 58%,
+        var(--reel-wood-lo) 84%, var(--reel-wood-deep) 100%);
+    background-position: 0 calc(var(--reel-shift) * -1px), 0 0;
+  }
+  /* 纸卷: 圆柱体, 直径随阅读进度变化 */
+  .reel-wrap {
+    position: absolute; left: var(--reel-side); right: var(--reel-side);
+    top: calc(var(--reel-axis) - var(--th) / 2);
+    height: var(--th);
+    border-radius: 3px;
+    background:
+      /* 纸层: 卷起来能看到的层理, 随转动平移 */
+      repeating-linear-gradient(180deg,
+        rgba(0,0,0,.06) 0 1px, transparent 1px 3px,
+        var(--reel-layer-hi) 3px 4px, transparent 4px 7px),
+      var(--reel-cyl),
+      linear-gradient(var(--reel-roll), var(--reel-roll));
+    background-position: 0 calc(var(--reel-shift) * -1px), 0 0, 0 0;
+  }
+  /* 纸卷上的纸边: 随卷转动, 正面可见、转到背面消失 */
+  .reel-seam {
+    position: absolute; left: 0; right: 0; top: 50%;
+    height: 3px; margin-top: -1.5px;
+    background: var(--reel-seam);
+    transform: translateY(var(--sy)) scaleY(var(--ss));
+    opacity: var(--so);
+  }
+  /* 柄头: 比轴略粗的收口 */
+  .reel-cap {
+    position: absolute; top: calc(var(--reel-axis) - 10px);
+    width: var(--reel-cap-w); height: 20px;
+    border-radius: 4px;
+    background: linear-gradient(180deg,
+      var(--reel-cap-lo) 0%, var(--reel-cap-mid) 20%, var(--reel-cap-hi) 38%,
+      var(--reel-cap-mid) 62%, var(--reel-cap-lo) 100%);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.38), inset 0 2px 2px rgba(255,255,255,.18);
+  }
+  .reel-cap.l { left: -4px; }
+  .reel-cap.r { right: -4px; }
+  /* 柄头高光: 绕轴心公转, 转到背面消失 */
+  .reel-cap::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 9px; height: 3px; margin: -1.5px 0 0 -4.5px; border-radius: 2px;
+    background: var(--reel-glint);
+    transform: translateY(var(--cy)) scaleY(var(--cs));
+    opacity: var(--co);
+  }
+
+  /* ---------- 上轴: 固定在视口顶, 纸从它下面展开 ----------
+     水平位置由 ReaderArea 按 #content 实测 rect 写入(左侧有侧栏, 不能按视口居中)。
+     遮挡区必须盖到"轴心 + 纸卷半径"以下, 否则卷变粗后会在轴下方露出半行字。 */
+  .reel-top {
+    position: fixed; top: 0; z-index: 6;
+    height: calc(var(--reel-axis) + var(--th) / 2 + 6px);
+  }
+  /* 轴心线以上用留白底遮住: 文字滚到这里就"卷进轴后面", 看不见。
+     不用渐隐遮罩 —— 那会吞字。 */
+  .reel-top::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0;
+    height: calc(var(--reel-axis) - var(--th) / 2);
+    background: var(--page-bg);
+  }
+  /* 轴心线以下的纸卷本体是实心的(卷起来的纸), 文字滚到它后面自然被挡住。
+     但轴底到遮挡区底之间还有 6px 空隙会漏半行字 —— 用一段同色纸面填实,
+     让"轴底"成为纸面的可见起点。 */
+  .reel-top::after {
+    content: ""; position: absolute; left: var(--reel-side); right: var(--reel-side);
+    top: calc(var(--reel-axis) + var(--th) / 2);
+    height: 6px;
+    background: var(--bg);
+  }
+
+  /* ---------- 底轴: 长在纸末尾, 随纸滚动 ----------
+     轴心距纸末尾 --reel-axis-b(=木轴半径, 轴下不漏纸);
+     纸面 padding-bottom 已留出轴的落位, 不压正文与底部导航 */
+  .reel-bot {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    height: calc(var(--reel-axis-b) + 40px);
+  }
+  .reel-bot .reel-rod {
+    top: calc(100% - var(--reel-axis-b) - var(--reel-rod) / 2);
+  }
+  .reel-bot .reel-wrap {
+    /* 木轴只到纸边为止(纸外那一截已去掉), 纸卷与纸同宽 */
+    left: 0; right: 0;
+    top: calc(100% - var(--reel-axis-b) - var(--th-b) / 2);
+    height: var(--th-b);
+    /* 纸层厚度趋近 0 时淡出, 只留光杆 */
+    opacity: var(--wrap-ob, 1);
+  }
+  .reel-bot .reel-seam {
+    transform: translateY(var(--syb)) scaleY(var(--ssb));
+    opacity: var(--sob);
+  }
+  /* 底轴柄头整个在纸外侧、紧贴纸边(零重叠) */
+  .reel-bot .reel-cap { top: calc(100% - var(--reel-axis-b) - 10px); }
+  .reel-bot .reel-cap.l { left: calc(var(--reel-cap-w) * -1); }
+  .reel-bot .reel-cap.r { right: calc(var(--reel-cap-w) * -1); }
+  .reel-bot .reel-cap::after {
+    transform: translateY(var(--cyb)) scaleY(var(--csb));
+    opacity: var(--cob);
+  }
+
+  /* 减少动态效果: 卷的转动标记不参与动画 */
+  @media (prefers-reduced-motion: reduce) {
+    .reel-seam, .reel-cap::after { transition: none; }
+  }
+
+  /* ================================================================
+     按住拖动滚动(dragScroll.ts)
+     进入拖动时才挂 html.drag-scrolling —— 直接拖选文字走原生行为, 不受影响。
+     ================================================================ */
+  /* 拖动中: 禁止拖出选区, 光标给"抓取中"手型 */
+  html.drag-scrolling, html.drag-scrolling #reader, html.drag-scrolling #content,
+  html.drag-scrolling #content * {
+    user-select: none; -webkit-user-select: none;
+    cursor: grabbing;
+  }
+  /* 平板触屏: 手指按住拖动本来就能滚, 这里只保证纵向手势不被当成缩放/横向滑动 */
+  @media (pointer: coarse) {
+    #content { touch-action: pan-y; }
+  }
+
+
+  /* ================================================================
+     分页阅读(左右平移 paged / 3D 翻页 flip3d) —— 单页模式
+     共用分页引擎(core/src/paging.ts): 一页一屏, 段落不拆页。
+     舞台 = 底页(base, 静止) + 翻动页(leaf, 按住拖动才出现并跟手):
+       3D : leaf 绕左缘 rotateY(0 ↔ -90), 翻走后露出静止的底页;
+       平移: leaf 横移(0 ↔ -W), 底页跟着滑入(轮播式)。
+     页码指示器放在正文纸面内底部(用户要求, 不再挂在页外)。
+     ================================================================ */
+  /* 分页纸面: 上下外边距一致(各 24px, 与 #reader 上内边距相同; 状态栏显示时再让出它的高度,
+     由 ReaderArea 实测后写入 --pg-status-h)。内容纵向 flex: 上面翻页舞台, 下面页码器独占一行 */
+  #reader.paged-mode { padding-bottom: 0; }
+  #reader.paged-mode #content.paged {
+    min-height: 0;
+    height: calc(100vh - 24px - 24px - var(--pg-status-h, 0px));
+    max-height: calc(100vh - 24px - 24px - var(--pg-status-h, 0px));
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    perspective: 2200px;
+    perspective-origin: 50% 46%;
+    /* 舞台铺满整张纸: 内边距交给每一页自己(见 .pg-base/.pg-leaf), 这样翻动页才能盖住标题与纸边 */
+    padding: 0;
+  }
+  /* 单页舞台: 底页 + 翻动页叠在同一块纸面上; 占满页码行以外的全部高度 */
+  .pg-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  .pg-base, .pg-leaf {
+    position: absolute; left: 0; right: 0; top: 0;
+    width: 100%; height: 100%;
+    box-sizing: border-box;
+    /* 页内边距与未分页时 #content 一致(1.6em / 2.1em), 上下对称(页码在舞台外的独立一行) */
+    padding: 1.6em 2.1em;
+    will-change: transform;
+    backface-visibility: hidden;
+  }
+  /* 底页: 静止在舞台上(3D 时被 leaf 的背面露出; 平移时跟着滑) */
+  .pg-base { z-index: 1; }
+  /* 翻动页: 盖在底页上; 3D 时绕左缘翻转, 平移时整页横移。
+     必须有纸面色底 —— 否则翻转时两页文字会叠在一起(透明叠加) */
+  .pg-leaf { z-index: 2; transform-origin: left center; background: var(--bg); }
+  .pg-leaf-3d { transform-style: preserve-3d; }
+  /* 3D 翻页的纸背暗影: 翻动页底缘那层渐变(不额外加 DOM) */
+  .pg-leaf-3d::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+    background: linear-gradient(90deg, rgba(0,0,0,.18), transparent 26%);
+    pointer-events: none;
+  }
+  /* 减少动态效果: 翻页动画不要(松手直接落定) */
+  @media (prefers-reduced-motion: reduce) {
+    .pg-base, .pg-leaf { transition: none !important; }
+  }
+
+  /* 分页模式: 隐藏底部「上一章/下一章」按钮(页码指示器已在正文内) */
+  #reader.paged-mode .ch-nav { display: none; }
+
+  /* 归档: 旧的分页/3D 规则已移除(改单页舞台), 保留热区与指示器的位置约定 */
+  .pg-edge { display: none; }
+
+  /* 页码指示器(分页模式): 独占纸面底部一行(在翻页舞台之外, 不覆盖正文; 不再固定到视口底) */
+  .pg-indicator {
+    position: static; flex: none;
+    align-self: center;
+    margin: 0 0 10px;
+    display: flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px;
+    background: var(--chrome-bg); color: var(--fg-muted);
+    border: 1px solid var(--chrome-border);
+    font-size: var(--ui-font-sub); font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 8px var(--shadow-color, rgba(0, 0, 0, .12));
+    z-index: 6;
+  }
+  .pg-ind-text { min-width: 46px; text-align: center; }
+  .pg-ind-btn {
+    width: 22px; height: 22px; padding: 0; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent; color: var(--fg-muted);
+    border: 0; border-radius: 999px; cursor: pointer; font-size: 16px;
+  }
+  .pg-ind-btn:hover:not(:disabled) { color: var(--accent); background: var(--sp-hover); }
+  .pg-ind-btn:disabled { opacity: .3; cursor: default; }
+
+  /* 按住拖动翻页: 进入"抓页"态时的指针(手型)与禁选区 */
+  html.paged-grabbing, html.paged-grabbing #content, html.paged-grabbing #content * {
+    cursor: grab;
+    user-select: none; -webkit-user-select: none;
+  }
+  html.paged-grabbing.paged-dragging, html.paged-grabbing.paged-dragging #content,
+  html.paged-grabbing.paged-dragging #content * { cursor: grabbing; }

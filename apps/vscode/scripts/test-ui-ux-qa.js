@@ -266,6 +266,9 @@ check('R12-01 .src-check / .src-ico 达 24×24，粗指针下 40×40', function 
     assert.strictEqual(baseValue('.src-check', 'height'), '24px', '.src-check 基础 height = ' + baseValue('.src-check', 'height'));
     assert.strictEqual(baseValue('.src-ico', 'width'), '24px', '.src-ico 基础 width = ' + baseValue('.src-ico', 'width'));
     assert.strictEqual(baseValue('.src-ico', 'height'), '24px', '.src-ico 基础 height = ' + baseValue('.src-ico', 'height'));
+    // 开关(v1.48.42): 外层 wrap 承担 24 高命中区, 轨道本身保持 26×15
+    assert.strictEqual(baseValue('.src-switch-wrap', 'height'), '24px', '.src-switch-wrap 基础 height = ' + baseValue('.src-switch-wrap', 'height'));
+    assert.strictEqual(baseValue('.src-switch', 'width'), '26px', '.src-switch 轨道宽 = ' + baseValue('.src-switch', 'width'));
     const coarse = rules.filter(function (r) { return r.media && /pointer:\s*coarse/.test(r.media); });
     const coarseCheck = coarse.some(function (r) {
         return r.selectors.indexOf('.src-check') >= 0 && r.decls.some(function (d) {
@@ -273,6 +276,12 @@ check('R12-01 .src-check / .src-ico 达 24×24，粗指针下 40×40', function 
         });
     });
     assert(coarseCheck, '缺少 .src-check 在 pointer:coarse 下的 40px 目标');
+    const coarseSwitch = coarse.some(function (r) {
+        return r.selectors.indexOf('.src-switch-wrap') >= 0 && r.decls.some(function (d) {
+            return d.prop === 'height' && d.value === '40px';
+        });
+    });
+    assert(coarseSwitch, '缺少 .src-switch-wrap 在 pointer:coarse 下的 40px 目标');
 });
 
 // A9. R3-06：长名称省略/换行策略

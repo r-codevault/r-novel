@@ -141,6 +141,9 @@ export function activate(context: VSCode.ExtensionContext): void {
     // 章节位置记忆(书架 chapterRatios): 目录切走再切回时恢复原阅读位置
     ReaderPanel.getChapterRatio = (filePath: string, chapterIndex: number) =>
         shelf.getRatio(filePath, chapterIndex);
+    // 分页位置记忆(书架 chapterParagraphs): 段落下标, 分页/翻页恢复用
+    ReaderPanel.getChapterParagraph = (filePath: string, chapterIndex: number) =>
+        shelf.getParagraph(filePath, chapterIndex);
 
     /**
      * 离线下载区与临时读缓存**分目录**:
@@ -2769,14 +2772,19 @@ function openEmptyReader(tab?: DrawerTab): void {
         });
     };
 
-    ReaderPanel.onProgress = (filePath: string, chapterIndex: number, scrollRatio: number) => {
+    ReaderPanel.onProgress = (
+        filePath: string,
+        chapterIndex: number,
+        scrollRatio: number,
+        paragraphIndex?: number
+    ) => {
         // 空态占位面板(filePath 为空)没有真实书籍: 不写书架、不记阅读历史
         if (!filePath) {
             return;
         }
         // 用消息里带的 filePath, 而不是 currentNovel ——
         // 窗口恢复出来的面板不会经过 loadNovel, currentNovel 可能为空或指向别的书
-        void shelf.updateProgress(filePath, chapterIndex, scrollRatio).then(refreshShelfView);
+        void shelf.updateProgress(filePath, chapterIndex, scrollRatio, paragraphIndex).then(refreshShelfView);
         // 只推进已有条目: 章内滚动不置顶、不刷新时间, 否则历史列表会一直跳
         history.updateProgress(filePath, chapterIndex);
     };
