@@ -60,6 +60,18 @@ export interface ChapterCachedPayload extends Owned {
     index: number;
 }
 
+/**
+ * 相邻章预览正文(跨章拖动跟手用):
+ * 与 ChapterPayload 同形但不切换宿主当前章、不记已读/不进恢复位置。
+ */
+export interface ChapterPeekPayload extends Owned {
+    index: number;
+    title: string;
+    paragraphs: string[];
+    totalChapters: number;
+    chapterWords: number;
+}
+
 /** 预览成功：保留 bookUrl 过滤（既有语义），补 reqId 供"超时后迟到成功"判定 */
 export interface PreviewReadyPayload extends Owned {
     bookUrl: string;

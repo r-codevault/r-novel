@@ -29,7 +29,7 @@ export const CONTENT_WIDTH = {
  * 阅读方式:
  *  - scroll 上下滚动(默认, 沿用原有行为)
  *  - reel   仿真卷轴(上轴固定在视口顶, 底轴长在纸末尾, 触底才进入视口)
- *  - paged  左右平移分页(一页一屏, 段落不拆页)
+ *  - paged  层叠翻页(一页一屏, 段落不拆页; 堆叠式: 下一页新页从右滑入盖住旧页, 上一页当前页滑开露出上一页)
  *  - flip3d 左右 3D 翻页(在分页引擎上加单页绕左缘翻的 3D 变换)
  *
  * 只走 globalState(不暴露 settings.json), 与 uiFontSize / showStatusBar 同一类。

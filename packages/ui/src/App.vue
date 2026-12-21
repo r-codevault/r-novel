@@ -378,6 +378,7 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
       const p = msg.payload as Record<string, unknown>;
       state.chapterLoading = null;
       state.chapterError = null;
+      state.chapterPeek = null;
       // 协议协商: 宿主声明 protocolVersion>=2 才开严格归属校验(见 src/protocol.ts)
       state.ownershipStrict = ((p.protocolVersion as number) || 0) >= 2;
       state.slackerAvailable = (p.slackerAvailable as boolean | undefined) !== false;
@@ -486,6 +487,19 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
     case 'openSettings':
       openOnly('settingsOpen');
       break;
+    case 'chapterPeek': {
+      const p = msg.payload as { index: number; title?: string; paragraphs?: string[]; totalChapters?: number; chapterWords?: number; filePath?: string };
+      if (!ownedBy(p, 'chapterPeek')) { break; }
+      state.chapterPeek = {
+        index: p.index,
+        title: p.title || '',
+        paragraphs: Array.isArray(p.paragraphs) ? p.paragraphs : [],
+        totalChapters: typeof p.totalChapters === 'number' ? p.totalChapters : 0,
+        chapterWords: typeof p.chapterWords === 'number' ? p.chapterWords : 0,
+        filePath: p.filePath,
+      };
+      break;
+    }
     case 'chapterLoading': {
       const p = msg.payload as { index: number; title?: string; filePath?: string; reqId?: number };
       if (!acceptChapter(p, 'chapterLoading')) { break; }
@@ -1209,7 +1223,7 @@ onMounted(function () {
       <NoteComposer />
       <ConfirmDialog ref="confirmRef" />
       <ReaderArea ref="readerRef" />
-      <StatusBar v-show="statusBarVisible()" />
+      <StatusBar v-show="statusBarVisible()" @prev-page="readerRef?.flipPage(-1)" @next-page="readerRef?.flipPage(1)" />
       <!-- 搜索进度播报: 可见进度区 aria-live=off, 由这个 sr-only 区统一播报(节流) -->
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ state.searchAnnounce }}</span>
       <div v-if="state.noteReturn" class="note-return">

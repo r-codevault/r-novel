@@ -5,6 +5,29 @@
 import { computed } from 'vue';
 import { state } from '../composables/vscode';
 import { thousand } from '../composables/catalog';
+import { isPagedReadMode } from '../../../core/src/settings';
+import { pagedState } from '../composables/pagedView';
+
+const emit = defineEmits<{
+  (e: 'prev-page'): void;
+  (e: 'next-page'): void;
+}>();
+
+/** 分页模式(层叠翻页 / 3D 翻页)且已分页出页数: 在状态栏正中间显示分页器 */
+const showPager = computed(function () {
+  return !!(state.settings && isPagedReadMode(state.settings.readMode)) && pagedState.total > 0;
+});
+const pageNo = computed(() => pagedState.page + 1);
+const pageCount = computed(() => pagedState.total);
+const pagerPrevDisabled = computed(function () {
+  const firstChapter = !state.chapter || state.chapter.index <= 0;
+  return (pagedState.page <= 0 && firstChapter) || !!state.chapterLoading;
+});
+const pagerNextDisabled = computed(function () {
+  const total = state.novel ? state.novel.totalChapters : 0;
+  const lastChapter = !state.chapter || (total > 0 && state.chapter.index >= total - 1);
+  return (pagedState.page >= pagedState.total - 1 && lastChapter) || !!state.chapterLoading;
+});
 
 const bookInfoText = computed(function () {
   const n = state.novel;
@@ -40,7 +63,14 @@ const progressPct = computed(function () {
     <div class="progress-track"><div class="progress-fill" :style="{ width: progressPct + '%' }"></div></div>
     <div class="status-row">
       <span id="bookInfo">{{ bookInfoText }}</span>
-      <span class="spacer"></span>
+      <!-- 分页器(层叠翻页/3D 翻页): 放在状态栏正中间 -->
+      <div class="status-pager" data-paged-indicator-host>
+        <div v-if="showPager" class="pg-indicator pg-indicator-in" data-paged-indicator aria-live="polite">
+          <button class="pg-ind-btn" type="button" :disabled="pagerPrevDisabled" aria-label="上一页" @click="emit('prev-page')">‹</button>
+          <span class="pg-ind-text">{{ pageNo }} / {{ pageCount }}</span>
+          <button class="pg-ind-btn" type="button" :disabled="pagerNextDisabled" aria-label="下一页" @click="emit('next-page')">›</button>
+        </div>
+      </div>
       <!-- 右侧三段用 · 分隔, 与左侧书信息保持一致的视觉语言(此前只靠 gap, 挤在一起读不出层次) -->
       <span class="status-parts">
         <span id="chapterTitle" class="status-title" :title="chapterTitleText">{{ chapterTitleText }}</span>

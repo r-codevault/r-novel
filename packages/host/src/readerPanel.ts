@@ -30,6 +30,7 @@ import {
     type ChapterErrorPayload,
     type ChapterLoadingPayload,
     type ChapterPayload,
+    type ChapterPeekPayload,
     type DownloadDonePayload,
     type DownloadProgressPayload,
     type DownloadTaskView,
@@ -87,6 +88,10 @@ interface InitPayload {
 type WebviewMessage =
     | { type: 'ready' }
     | { type: 'getChapter'; index: number; dir?: 'prev' | 'next' | 'jump'; /** 发消息时的章内滚动位置(用于记住当前章) */ curRatio?: number; /** 精确恢复位置(笔记跳转返回用), 优先级最高 */ exactRatio?: number }
+    /** 预取相邻章正文(仅在线书需要异步加载): 载入内存但不切章/不记已读/不回包 */
+    | { type: 'prefetchChapter'; index: number }
+    /** 取相邻章预览正文(跨章拖动跟手): 不切章/不记已读, 回 chapterPeek */
+    | { type: 'peekChapter'; index: number }
     | { type: 'updateSettings'; patch: Partial<ReadingSettings> }
     | { type: 'resetSettings' }
     | { type: 'saveProgress'; chapterIndex: number; scrollRatio: number; paragraphIndex?: number; /** 分页模式: 当前页首段下标 */ }
@@ -865,6 +870,71 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
                     this._postChapter();
                     ReaderPanel.onDidChangeChapter?.(index);
                 }
+                break;
+            }
+            case 'peekChapter': {
+                // 相邻章预览(长按拖动跨章跟手用): 只是读取正文, 不切章/不记已读/不动进度。
+                // 在线章未缓存时复用在线加载(与 prefetchChapter 同锁), 加载完再回 chapterPeek。
+                const novel = this._novel;
+                const index = Math.min(Math.max(0, msg.index | 0), Math.max(0, novel.chapters.length - 1));
+                const ch = novel.chapters[index];
+                if (!ch) { break; }
+                const gen = this._bookGen;
+                const postPeek = (): void => {
+                    if (gen !== this._bookGen || this._novel !== novel || ReaderPanel.current !== this) { return; }
+                    const payload: ChapterPeekPayload = {
+                        index,
+                        title: ch.title,
+                        paragraphs: ch.content ? ch.content.split('\n') : [],
+                        totalChapters: novel.chapters.length,
+                        chapterWords: ch.wordCount || (ch.content ? ch.content.length : 0),
+                        filePath: novel.filePath,
+                    };
+                    void this._panel.webview.postMessage({ type: 'chapterPeek', payload });
+                };
+                if (ch.content || !novel.online || !ReaderPanel.onlineChapterLoader) {
+                    postPeek();
+                    break;
+                }
+                const key = gen + ':' + index;
+                if (!this._chapterLocks.has(key)) {
+                    const reqId = ++this._reqSeq;
+                    this._chapterLocks.set(key, reqId);
+                    this._inflight.set(reqId, { gen, index });
+                    void this._loadOnlineChapter({ novel, gen, index, reqId });
+                }
+                let tries = 0;
+                const timer = setInterval(() => {
+                    if (gen !== this._bookGen || this._novel !== novel || ReaderPanel.current !== this) {
+                        clearInterval(timer);
+                        return;
+                    }
+                    if (ch.content) {
+                        clearInterval(timer);
+                        postPeek();
+                        return;
+                    }
+                    tries += 1;
+                    if (tries > 60) { clearInterval(timer); }
+                }, 50);
+                break;
+            }
+            case 'prefetchChapter': {
+                // 预取相邻章正文到内存, 让后续 getChapter 同步回包(消除跨章动画等待)。
+                // 本地书 content 已在内存, 只需处理在线书; 不切章/不记已读/不回包/不占位 _liveChapter。
+                const index = msg.index | 0;
+                const novel = this._novel;
+                const ch = novel.chapters[index];
+                if (!ch || ch.content || !novel.online || !ReaderPanel.onlineChapterLoader) { break; }
+                const gen = this._bookGen;
+                const key = gen + ':' + index;
+                if (this._chapterLocks.has(key)) { break; }
+                const reqId = ++this._reqSeq;
+                this._chapterLocks.set(key, reqId);
+                this._inflight.set(reqId, { gen, index });
+                // 复用在线章加载: 写 content 到捕获的 novel 对象;
+                // 因 _liveChapter 仍是当前章(reqId 不匹配), _deliverable 为 false → 不会向 webview 回包。
+                void this._loadOnlineChapter({ novel, gen, index, reqId });
                 break;
             }
             case 'updateSettings':

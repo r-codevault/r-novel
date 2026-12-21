@@ -568,12 +568,17 @@
     border-radius: 0 2px 2px 0;
     transition: width .18s ease;
   }
-  .statusbar .status-row { display: flex; gap: 16px; align-items: center; padding: 4px 14px; }
-  .statusbar .status-row .spacer { flex: 1; }
+  /* 状态栏三列: 左书信息 1fr / 中间分页器 auto(严格居中) / 右章节信息 1fr */
+  .statusbar .status-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 12px; align-items: center; padding: 4px 14px;
+  }
+  .statusbar .status-row #bookInfo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .statusbar .status-pager { display: inline-flex; align-items: center; justify-content: center; min-width: 0; }
   /* 右侧章节信息组: 段与段之间用 · 分隔(与左侧书信息一致), 而不是纯靠 gap 撑开 */
   .statusbar .status-parts {
     display: inline-flex; align-items: center; gap: 6px;
-    min-width: 0; white-space: nowrap;
+    justify-self: end; min-width: 0; white-space: nowrap;
   }
   .statusbar .status-sep { color: var(--fg-muted); }
 
@@ -2539,15 +2544,16 @@
 
 
   /* ================================================================
-     分页阅读(左右平移 paged / 3D 翻页 flip3d) —— 单页模式
+     分页阅读(层叠翻页 paged / 3D 仿真卷页 flip3d) —— 单页模式
      共用分页引擎(core/src/paging.ts): 一页一屏, 段落不拆页。
-     舞台 = 底页(base, 静止) + 翻动页(leaf, 按住拖动才出现并跟手):
-       3D : leaf 绕左缘 rotateY(0 ↔ -90), 翻走后露出静止的底页;
-       平移: leaf 横移(0 ↔ -W), 底页跟着滑入(轮播式)。
-     页码指示器放在正文纸面内底部(用户要求, 不再挂在页外)。
+     层叠翻页: 舞台 = 静止底页(base) + 顶层翻动页(leaf, 按住拖动/翻页才出现):
+             下一页叠上一层(新页从右滑入盖住旧页); 上一页顶层当前页向右滑开露出底部上一页。
+     3D 仿真卷页: 底页(露出的目标页) + 裁切前页(front) + 卷带/折角背面层(背面透字 + 圆柱受光) + 投影,
+             下一页从右向左卷起, 上一页从左向右舒展; 角部折页用 2D 反射矩阵跟手掀起。
+     分页器(pg-indicator)已挪到页面底部状态栏正中间(不再占用纸面内部的行)。
      ================================================================ */
   /* 分页纸面: 上下外边距一致(各 24px, 与 #reader 上内边距相同; 状态栏显示时再让出它的高度,
-     由 ReaderArea 实测后写入 --pg-status-h)。内容纵向 flex: 上面翻页舞台, 下面页码器独占一行 */
+     由 ReaderArea 实测后写入 --pg-status-h)。纸面内部只剩翻页舞台(页码行不在纸面里) */
   #reader.paged-mode { padding-bottom: 0; }
   #reader.paged-mode #content.paged {
     min-height: 0;
@@ -2557,38 +2563,145 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    perspective: 2200px;
-    perspective-origin: 50% 46%;
     /* 舞台铺满整张纸: 内边距交给每一页自己(见 .pg-base/.pg-leaf), 这样翻动页才能盖住标题与纸边 */
     padding: 0;
   }
-  /* 单页舞台: 底页 + 翻动页叠在同一块纸面上; 占满页码行以外的全部高度 */
-  .pg-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+  /* 单页舞台: 底页 + 翻动页(层叠) / 卷页图层(3D) 叠在同一块纸面上, 铺满整张纸(页码器已移出纸面) */
+  .pg-stage {
+    position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  }
+  /* 3D 仿真翻页舞台: 触屏手势在热区内接管, 不让浏览器原生滚动/缩放抢走;
+     整页翻面(纸页绕左缘竖轴 3D 旋转)需要透视, 距离与 pageCurl.CURL_TURN_PERSPECTIVE 保持一致 */
+  .pg-stage.pg-flip3d {
+    touch-action: none;
+    perspective: 6000px;
+    perspective-origin: 50% 50%;
+  }
+  .pg-stage.pg-flip3d.pg-curl-active { cursor: grabbing; }
+  /* 跨章翻页快照(堆叠式层叠): 下一章叠一层 = 旧页快照垫底(pg-cross-under) + 新章首页快照从右滑入;
+     上一章减一层 = 当前页快照(顶层)向右滑开, 露出底部已切好的上一章末页。 */
+  .pg-cross-snap {
+    position: absolute; left: 0; right: 0; top: 0;
+    height: 100%;
+    z-index: 5; box-sizing: border-box;
+    padding: 1.6em 2.1em;
+    background: var(--bg);
+    transform: translateX(0);
+    transition: transform 300ms cubic-bezier(.22,.61,.36,1);
+    will-change: transform;
+  }
+  /* 静止旧页垫在真实新页(1)之上、滑入新页(5)之下 */
+  .pg-cross-snap.pg-cross-under { z-index: 4; }
+  /* 跨章长按拖动跟手预览层: 纯视觉, 不接事件; transform 由内联样式跟手驱动 */
+  .pg-cross-drag { pointer-events: none; }
+  /* 移动快照左缘的投影: 下一页新页从右滑入(左缘是露出的旧页) / 上一页顶层向右滑开(左缘是露出的上一页) */
+  .pg-cross-snap.pg-cross-next,
+  .pg-cross-snap.pg-cross-prev {
+    box-shadow: -18px 0 30px -6px rgba(0, 0, 0, .30), -4px 0 12px rgba(0, 0, 0, .12);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pg-cross-snap { transition: none; }
+  }
   .pg-base, .pg-leaf {
     position: absolute; left: 0; right: 0; top: 0;
     width: 100%; height: 100%;
     box-sizing: border-box;
-    /* 页内边距与未分页时 #content 一致(1.6em / 2.1em), 上下对称(页码在舞台外的独立一行) */
+    /* 页内边距与未分页时 #content 一致(1.6em / 2.1em), 上下对称(页码行在舞台外的独立一行) */
     padding: 1.6em 2.1em;
     will-change: transform;
     backface-visibility: hidden;
   }
-  /* 底页: 静止在舞台上(3D 时被 leaf 的背面露出; 平移时跟着滑) */
+  /* 底页: 始终静止垫在最下面(层叠时盖着旧页/露出上一页; 3D 时被 leaf 翻转露出下一页) */
   .pg-base { z-index: 1; }
-  /* 翻动页: 盖在底页上; 3D 时绕左缘翻转, 平移时整页横移。
-     必须有纸面色底 —— 否则翻转时两页文字会叠在一起(透明叠加) */
+  /* 翻动页(层叠翻页顶层移动页): 盖在底页上;
+     下一页从右滑入盖住旧页 / 上一页向右滑开露出上一页(左缘投影由内联 box-shadow 给)。
+     必须有纸面色底 —— 否则滑入时两页文字会叠在一起(透明叠加) */
   .pg-leaf { z-index: 2; transform-origin: left center; background: var(--bg); }
-  .pg-leaf-3d { transform-style: preserve-3d; }
-  /* 3D 翻页的纸背暗影: 翻动页底缘那层渐变(不额外加 DOM) */
-  .pg-leaf-3d::after {
+
+  /* ---------------- 3D 仿真翻页图层(flip3d) ---------------- */
+  /* 整页翻面(右缘中间/左缘上下/自动翻页): 纸页是硬挺平面, 绕左缘(书脊)竖轴 rotateY 旋转,
+     上下两角同步、整页从上到下一整页带动翻过去; 正面内容随纸面透视收窄, 不做卷凹/对折 */
+  .pg-turn-sheet {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    box-sizing: border-box;
+    padding: 1.6em 2.1em;
+    z-index: 3;
+    background: var(--bg);
+    transform-origin: left center;
+    backface-visibility: hidden;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none; -webkit-user-select: none;
+    will-change: transform;
+  }
+  /* 纸面受光: 书脊侧暗部 → 中间纸面 → 自由边细高光; 强度随旋转角度(--pg-turn-shade 0~1) */
+  .pg-turn-sheet::after {
     content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
-    background: linear-gradient(90deg, rgba(0,0,0,.18), transparent 26%);
+    background: linear-gradient(90deg,
+      rgba(0, 0, 0, .30) 0%, rgba(0, 0, 0, .10) 7%, rgba(0, 0, 0, .02) 18%,
+      rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, .06) 82%,
+      rgba(255, 255, 255, .20) 99%, rgba(255, 255, 255, .34) 100%);
+    opacity: var(--pg-turn-shade, 0);
     pointer-events: none;
   }
+  /* 翻起纸页落在底页上的投影: 贴在自由边投影处向右淡出 */
+  .pg-turn-shadow {
+    position: absolute; top: 0; height: 100%;
+    z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(90deg,
+      rgba(0, 0, 0, .36) 0%, rgba(0, 0, 0, .18) 36%, rgba(0, 0, 0, .05) 70%, rgba(0, 0, 0, 0) 100%);
+    will-change: left, opacity;
+  }
+  /* 角部折页内容层: 与 .pg-base 同样的页内边距/排版, 保证翻起内容与整页对齐 */
+  .pg-curl-front, .pg-curl-flap-text {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    box-sizing: border-box;
+    padding: 1.6em 2.1em;
+    pointer-events: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  /* 前页(裁切层): 按折线裁切, 保留未折起的大块区域; 纸面色底盖住底页 */
+  .pg-curl-front {
+    z-index: 2;
+    background: var(--bg);
+    transform-origin: 0 0;
+    overflow: hidden;
+    will-change: clip-path, filter;
+  }
+  /* 折线边缘内侧的暗部(渐变角度由 --pg-curl-front-shade 写入, 随折线方向变化) */
+  .pg-curl-front::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+    background: var(--pg-curl-front-shade, linear-gradient(90deg, transparent 68%, rgba(0, 0, 0, .22) 100%));
+    pointer-events: none;
+  }
+  /* 翻起的纸页(竖向折页/角部折页共用): 沿折线做 2D 反射(平铺纸背, 不做卷凹);
+     纸色底 + 薄纸极淡字迹印记 + 明暗过渡 */
+  .pg-curl-flap {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    z-index: 3;
+    pointer-events: none;
+    will-change: clip-path, transform;
+  }
+  .pg-curl-flap-paper {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    background: var(--bg);
+  }
+  .pg-curl-flap-text {
+    opacity: .13;
+    color: var(--fg);
+    filter: blur(.25px);
+  }
+  .pg-curl-flap-shade {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    pointer-events: none;
+  }
+
   /* 减少动态效果: 翻页动画不要(松手直接落定) */
   @media (prefers-reduced-motion: reduce) {
     .pg-base, .pg-leaf { transition: none !important; }
   }
+
 
   /* 分页模式: 隐藏底部「上一章/下一章」按钮(页码指示器已在正文内) */
   #reader.paged-mode .ch-nav { display: none; }
@@ -2596,27 +2709,25 @@
   /* 归档: 旧的分页/3D 规则已移除(改单页舞台), 保留热区与指示器的位置约定 */
   .pg-edge { display: none; }
 
-  /* 页码指示器(分页模式): 独占纸面底部一行(在翻页舞台之外, 不覆盖正文; 不再固定到视口底) */
+  /* 分页器(分页模式): 挪到页面底部状态栏的正中间(状态栏三列布局的中间列) */
   .pg-indicator {
     position: static; flex: none;
-    align-self: center;
-    margin: 0 0 10px;
-    display: flex; align-items: center; gap: 4px;
-    padding: 2px 8px; border-radius: 999px;
-    background: var(--chrome-bg); color: var(--fg-muted);
+    display: inline-flex; align-items: center; gap: 2px;
+    height: 20px; padding: 0 6px; border-radius: 999px;
+    background: transparent; color: var(--fg-muted);
     border: 1px solid var(--chrome-border);
     font-size: var(--ui-font-sub); font-variant-numeric: tabular-nums;
-    box-shadow: 0 2px 8px var(--shadow-color, rgba(0, 0, 0, .12));
-    z-index: 6;
+    line-height: 1;
   }
-  .pg-ind-text { min-width: 46px; text-align: center; }
+  .pg-ind-text { min-width: 42px; text-align: center; }
   .pg-ind-btn {
-    width: 22px; height: 22px; padding: 0; line-height: 1;
+    width: 18px; height: 18px; padding: 0; line-height: 1;
     display: inline-flex; align-items: center; justify-content: center;
     background: transparent; color: var(--fg-muted);
-    border: 0; border-radius: 999px; cursor: pointer; font-size: 16px;
+    border: 0; border-radius: 999px; cursor: pointer; font-size: 14px;
   }
-  .pg-ind-btn:hover:not(:disabled) { color: var(--accent); background: var(--sp-hover); }
+  /* 悬浮只做图标高亮, 不加背景色(分页器在状态栏里, 底色保持透明干净) */
+  .pg-ind-btn:hover:not(:disabled) { color: var(--accent); }
   .pg-ind-btn:disabled { opacity: .3; cursor: default; }
 
   /* 按住拖动翻页: 进入"抓页"态时的指针(手型)与禁选区 */

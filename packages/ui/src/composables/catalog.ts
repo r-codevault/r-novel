@@ -213,6 +213,31 @@ export function buildCatalogGroups(chapters: CatalogChapter[]): CatalogGroup[] {
   return groups;
 }
 
+/**
+ * 分页阅读时的章节标题: 去掉「第十六篇 」这类卷/篇前缀, 只留「第十三章 捅破天了!」。
+ * 例外 —— 每篇/卷的第一章仍显示完整标题(含篇名), 让读者翻到篇首时看得见"进入新篇了"。
+ *
+ * 判定"篇首章": 当前章有篇前缀 key, 且上一章不存在 / 上一章篇前缀不同 / 上一章是独立篇头。
+ * 找不到上一章(只有当前一章)时按篇首处理, 宁可多显示一次篇名也不吞掉它。
+ */
+export function pagedChapterTitle(
+  title: string,
+  chapters: readonly { index: number; title: string }[],
+  index: number,
+): string {
+  const t = String(title || '').trim();
+  const key = volumeKey(t);
+  if (!key) { return t; } // 无篇前缀: 原样
+  // 篇首章判断: 没有上一章 / 上一章篇前缀不同 / 上一章是独立篇头 → 保留完整标题
+  const prev = chapters.find((c) => c.index === index - 1);
+  const prevKey = prev ? volumeKey(prev.title) : null;
+  if (!prev || prevKey !== key || isVolumeTitle(prev.title)) { return t; }
+  // 非篇首章: 用 chapterParts 去掉篇前缀, 拼回「第X章 章名」
+  const parts = chapterParts(t);
+  const body = (parts.no ? parts.no + (parts.name ? ' ' + parts.name : '') : parts.name).trim();
+  return body || t;
+}
+
 /** 千分位 */
 export function thousand(n: number): string {
   let s = String(n);

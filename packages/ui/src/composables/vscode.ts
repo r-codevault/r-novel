@@ -348,6 +348,8 @@ export const state = reactive({
   },
   /** 在线章节加载中 */
   chapterLoading: null as null | { index: number; title: string },
+  /** 相邻章预览正文(跨章拖动跟手): 不切章, 按 index 匹配; App 收到 chapterPeek 后写入 */
+  chapterPeek: null as null | { index: number; title: string; paragraphs: string[]; totalChapters: number; chapterWords: number; filePath?: string },
   /** 在线章节加载失败 */
   chapterError: null as null | { index: number; message: string },
   /** 上一次搜索的结果(只保留一份) */
@@ -452,6 +454,18 @@ export function gotoChapter(index: number, dir?: 'prev' | 'next' | 'jump', exact
     // 归属: 让宿主能核对"这条跳转属于哪本书"(切书瞬间的在途请求)
     curBook: currentBookKey(),
   });
+}
+
+/** 预取相邻章正文(让后续切章同步回包, 消除跨章动画等待) */
+export function prefetchChapter(index: number): void {
+  if (index < 0 || (state.novel && index >= state.novel.totalChapters)) { return; }
+  send({ type: 'prefetchChapter', index });
+}
+
+/** 取相邻章预览正文(跨章长按拖动跟手): 只读, 不切换当前章/不记进度 */
+export function peekChapter(index: number): void {
+  if (index < 0 || (state.novel && index >= state.novel.totalChapters)) { return; }
+  send({ type: 'peekChapter', index });
 }
 
 /** 当前书的归属键(= 书架 filePath)。空态占位书为空字符串。 */

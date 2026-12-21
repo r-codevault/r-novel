@@ -1,5 +1,5 @@
 /**
- * pagedView.ts — 分页阅读的运行时状态(左右平移 / 3D 翻页共用)
+ * pagedView.ts — 分页阅读的运行时状态(层叠翻页 / 3D 翻页共用)
  *
  * 分页引擎(纯数学)在 `core/src/paging.ts`; 这里负责 DOM 侧的:
  *  - 测量每段高度 -> 跑 paginate() -> 得到 pages
@@ -14,10 +14,31 @@
 import { reactive } from 'vue';
 import { paginate, pageOfParagraph, pageRange, paragraphFromRatio, type PageInfo } from '../../../core/src/paging';
 
+/**
+ * 章节分页(每章第一页有标题、其余页只有正文):
+ * 首页可用高度更小(要给标题让位), 后续页没有标题、可用高度更大。
+ * 复用纯函数 paginate: 先用首页高度装出第一页, 剩余段落按后续页高度再分页并偏移下标。
+ */
+export function paginateChapter(heights: number[], firstPageHeight: number, restPageHeight: number): PageInfo[] {
+  if (!heights.length) { return []; }
+  const head = paginate(heights, firstPageHeight);
+  if (!head.length) { return []; }
+  const first = head[0];
+  const used = first.end + 1;
+  if (used >= heights.length) { return [first]; }
+  const rest = paginate(heights.slice(used), restPageHeight);
+  const pages: PageInfo[] = [first];
+  for (let i = 0; i < rest.length; i += 1) {
+    const pg = rest[i];
+    pages.push({ ...pg, start: pg.start + used, end: pg.end + used });
+  }
+  return pages;
+}
+
 export interface PagedState {
   /** 是否处于分页类阅读方式(paged / flip3d) */
   active: boolean;
-  /** 3D 翻页(否则左右平移) */
+  /** 3D 翻页(否则层叠翻页) */
   flip3d: boolean;
   /** 当前页(0 起始) */
   page: number;
@@ -55,11 +76,16 @@ export function resetPaged(): void {
 /**
  * 用段落高度重新分页。
  * @param heights   每段高度(px), 已含段间距
- * @param pageHeight 一页可用高度(px)
+ * @param pageHeight 第一页可用高度(px; 每章首页有标题, 要给标题让位)
  * @param keepParagraph 想停留在第几段(用段落下标定位新页码; 越界夹到合法范围)
+ * @param restPageHeight 第二页起可用高度(px; 没有标题, 默认与第一页相同)
  */
-export function repaginate(heights: number[], pageHeight: number, keepParagraph: number): void {
-  const pages = paginate(heights, pageHeight);
+export function repaginate(heights: number[], pageHeight: number, keepParagraph: number, restPageHeight?: number): void {
+  const pages = paginateChapter(
+    heights,
+    pageHeight,
+    typeof restPageHeight === 'number' ? restPageHeight : pageHeight
+  );
   pagedState.pages = pages;
   pagedState.total = pages.length;
   if (!pages.length) {

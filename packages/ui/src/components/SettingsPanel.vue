@@ -378,7 +378,7 @@ const shortcutHintText = computed(function () {
       </div>
     </div>
     <!-- 阅读方式: 默认上下滚动; 卷轴是仿真效果(上轴固定, 底轴触底才出现);
-         左右平移 / 3D 翻页走同一套分页引擎(一页一屏, 段落不拆页) -->
+         层叠翻页 / 3D 仿真翻页走同一套分页引擎(一页一屏, 段落不拆页) -->
     <div class="sp-row">
       <span class="sp-label">阅读方式</span>
       <div class="sp-seg" role="radiogroup" aria-label="阅读方式">
@@ -395,13 +395,13 @@ const shortcutHintText = computed(function () {
         <button class="sp-seg-btn" role="radio" data-read-mode="paged"
           :class="{ active: settings && settings.readMode === 'paged' }"
           :aria-checked="settings && settings.readMode === 'paged' ? 'true' : 'false'"
-          title="左右平移分页：一页一屏，← → 或点两侧翻页"
-          @click="persistSettings({ readMode: 'paged' })">左右平移</button>
+          title="层叠翻页：下一页新页从右侧滑入盖住旧页（叠一层），上一页当前页滑开露出上一页（减一层），整页叠放带投影，一页一屏，← → 或点两侧翻页"
+          @click="persistSettings({ readMode: 'paged' })">层叠翻页</button>
         <button class="sp-seg-btn" role="radio" data-read-mode="flip3d"
           :class="{ active: settings && settings.readMode === 'flip3d' }"
           :aria-checked="settings && settings.readMode === 'flip3d' ? 'true' : 'false'"
-          title="3D 翻页：单页绕左缘翻，带透视动画"
-          @click="persistSettings({ readMode: 'flip3d' })">3D 翻页</button>
+          title="3D 仿真翻页：右缘中间按住拖卷下一页，右上/右下角长按跟手掀起，左缘上下按住拖舒展上一页"
+          @click="persistSettings({ readMode: 'flip3d' })">3D 仿真翻页</button>
       </div>
     </div>
     <!-- 页面宽度: 与「阅读主题」同构 —— 第一行比例档, 第二行自定义输入(标签只占第一行) -->
