@@ -3312,6 +3312,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let selBtn = document.querySelector('[data-note-sel-btn]');
     assert(selBtn, '拖选正文文字松手后应出现「记笔记」浮动按钮');
     assert(!document.querySelector('.note-composer'), '仅拖选不应自动弹出笔记卡片(复制/查词不被打扰)');
+    // 自由拖选态也应显示两端卷轴, 且为只读(不干扰拖选/复制)
+    const freeHandles = document.querySelectorAll('[data-note-handle]');
+    assert(freeHandles.length === 2, '自由拖选文字后应显示两端卷轴(实际 ' + freeHandles.length + ')');
+    assert(Array.from(freeHandles).every((h) => h.classList.contains('readonly')), '自由拖选态的卷轴应为只读样式');
 
     // 有选区时点击段落不应误弹整段卡片
     p0.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
@@ -3342,6 +3346,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const activeHl = p0.querySelector('.rd-note-hl-active');
     assert(activeHl && activeHl.textContent === '丙丁戊己', '正在新建的选区应在段落内精确高亮选中文字');
     assert(p0.textContent === selParas[0], '高亮切分后段落文本应保持不变');
+    const newHandles = document.querySelectorAll('[data-note-handle]');
+    assert(newHandles.length === 2 && Array.from(newHandles).every((h) => !h.classList.contains('readonly')),
+      '打开新建卡片后卷轴应切换为可拖动状态');
 
     const selTa = composer.querySelector('.nc-text');
     selTa.value = '局部笔记';

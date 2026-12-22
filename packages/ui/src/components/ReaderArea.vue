@@ -1707,15 +1707,24 @@ function editNoteRange(): ComposerRange | null {
   return { startPara: r.startPara, startOffset: r.startOffset, endPara: r.endPara, endOffset: r.endOffset, whole: whole };
 }
 
-/** 木轴手柄对应的引文范围: 新建选区 or 编辑已有笔记 */
-function handleRange(): ComposerRange | null {
-  return composerRange() || editNoteRange();
+/** 木轴手柄对应的引文范围: 新建选区 / 编辑已有笔记 / 自由拖选(尚未打开卡片)时都显示卷轴 */
+function selectionPopoverRange(): ComposerRange | null {
+  const s = selPopover.value;
+  const ch = state.chapter;
+  if (!s || !ch) { return null; }
+  const whole = s.range.startPara === s.range.endPara && isWholeParagraphRange(ch.paragraphs, s.range);
+  return { ...s.range, whole: whole };
 }
 
-/** 木轴是否只读(编辑已有笔记时只显示、不可拖动改引文) */
+function handleRange(): ComposerRange | null {
+  return composerRange() || editNoteRange() || selectionPopoverRange();
+}
+
+/** 木轴是否只读(编辑已有笔记/自由拖选态只显示、不可拖动改引文) */
 const handleReadonly = computed<boolean>(function () {
   const c = state.noteComposer;
-  return !!(c && c.editId);
+  if (c) { return !!c.editId; }
+  return !!selPopover.value;
 });
 
 /** 段落内局部选区标记: 已有局部笔记 + 正在新建的选区(整段选中也输出行内标记, 让底色只填充文字，不铺满整段块) */
@@ -1879,7 +1888,17 @@ function updateSelectionPopover(): void {
   const sel = window.getSelection ? window.getSelection() : null;
   if (sel && sel.rangeCount) {
     try {
-      const rr = sel.getRangeAt(0).getBoundingClientRect();
+      const range = sel.getRangeAt(0);
+      // 多行选区: 用最后一行的矩形定位「记笔记」按钮(整段 bounding rect 会取到最长行右缘, 按钮会飞到右侧远处)
+      const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : null;
+      let last: DOMRect | null = null;
+      if (rects && rects.length) {
+        for (let i = 0; i < rects.length; i += 1) {
+          const r = rects[i];
+          if (r && (r.width > 0 || r.height > 0)) { last = r as DOMRect; }
+        }
+      }
+      const rr = last || range.getBoundingClientRect();
       if (rr && (rr.width || rr.height || rr.top || rr.bottom)) {
         rect = { left: rr.left, right: rr.right, top: rr.top, bottom: rr.bottom };
       }
@@ -2564,6 +2583,12 @@ watch(function () {
   const c = state.noteComposer;
   if (!c) { return ''; }
   return [c.phase, c.editId || '', c.chapterTitle, c.paragraphIndex, c.endParagraphIndex, c.startOffset, c.endOffset].join('|');
+}, function () { scheduleHandleUpdate(); });
+// 自由拖选出现/刷新/收起时同步显示或隐藏卷轴
+watch(function () {
+  const s = selPopover.value;
+  if (!s) { return ''; }
+  return [s.range.startPara, s.range.startOffset, s.range.endPara, s.range.endOffset].join('|');
 }, function () { scheduleHandleUpdate(); });
 watch(function () { return state.chapter; }, function () { scheduleHandleUpdate(); });
 watch(function () { return pagedState.page + ':' + pagedState.total; }, function () { scheduleHandleUpdate(); });
