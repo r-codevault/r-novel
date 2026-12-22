@@ -3509,6 +3509,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const upCard = document.querySelector('.note-composer');
       assert(!upCard || !upCard.classList.contains('is-dragging'), '松开气泡指针后卡片应回显');
     };
+    // 按住一只手柄连续拖过多点(可越过另一侧手柄触发角色互换)
+    const dragHandleMoves = async (which, targets) => {
+      const h = document.querySelector('[data-note-handle="' + which + '"]');
+      assert(h, '前置: 应有 ' + which + ' 手柄');
+      h.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 23, clientX: 10, clientY: 10 }));
+      await sleep(10);
+      for (let i = 0; i < targets.length; i += 1) {
+        const t = targets[i];
+        mockCaret = { startContainer: t.node, startOffset: t.offset, collapsed: true };
+        win.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 23, clientX: 30 + i, clientY: 20 }));
+        await sleep(30);
+      }
+      win.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, pointerId: 23, clientX: 30, clientY: 20 }));
+      await sleep(30);
+    };
 
     // 1) 单击段落(整段引用) → 卡片 + 两端气泡指针 + 引文预览
     const hp0 = document.querySelector('#content p[data-p="0"]');
@@ -3647,6 +3662,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(document.querySelector('#content p[data-p="2"]').querySelector('.rd-note-hl').textContent === '第三',
       '保存后末段应保留局部高亮');
 
+    // 4.5) 手柄越过另一侧: 终点向上拖过起点后互换角色并继续当起点; 反向亦然
+    const hp3x = document.querySelector('#content p[data-p="3"]');
+    hp3x.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    hp3x.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(50);
+    assert(document.querySelectorAll('[data-note-handle]').length === 2, '前置: 第 4 段应出现两端手柄');
+    // 终点从第 4 段起点向上拖过起点到第 1 段偏移 2, 再继续拖到偏移 4 (跨越后仍在拖动, 应作用在新起点)
+    await dragHandleMoves('end', [pointAt(document.querySelector('#content p[data-p="0"]'), 2),
+      pointAt(document.querySelector('#content p[data-p="0"]'), 4)]);
+    let crossCard = document.querySelector('.note-composer');
+    let crossQuote = crossCard && crossCard.querySelector('.nc-sel-quote') ? crossCard.querySelector('.nc-sel-quote').textContent : '';
+    assert(crossQuote.includes(hParas[0].slice(4)) && !crossQuote.includes('丙丁')
+      && crossQuote.includes(hParas[1]) && crossQuote.includes(hParas[2]) && !crossQuote.includes('第四段'),
+      '终点手柄向上越过起点后应互换角色, 选区变为第 1 段偏移 4 到原起点(实际: ' + JSON.stringify(crossQuote) + ')');
+    // 反向: 起点向下拖过终点到第 4 段偏移 3 → 选区变为 第 4 段 0..3
+    await dragHandleMoves('start', [pointAt(document.querySelector('#content p[data-p="3"]'), 3)]);
+    crossCard = document.querySelector('.note-composer');
+    crossQuote = crossCard && crossCard.querySelector('.nc-sel-quote') ? crossCard.querySelector('.nc-sel-quote').textContent : '';
+    assert(crossQuote.includes('引文：第四段'), '起点手柄向下越过终点后应互换角色并选中「第四段」(实际: ' + JSON.stringify(crossQuote) + ')');
+    // 关掉这张未保存的卡片, 后续步骤保持干净
+    document.querySelector('.chapter-title').dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    document.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(30);
+    assert(!document.querySelector('.note-composer') && document.querySelectorAll('[data-note-handle]').length === 0,
+      '越过手柄测试后卡片应可正常关闭');
+
     // 5) 不拖气泡指针直接保存: 仍走旧整段引用形状(不带偏移字段)
     const hp3 = document.querySelector('#content p[data-p="3"]');
     hp3.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
@@ -3675,7 +3716,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       '整段笔记保存后卡片与气泡指针应消失');
     // 清理: 解析器还原
     win.document.caretRangeFromPoint = undefined;
-    console.log('气泡指针(整段初选/拖终点/偏移保存/查看不显示/跨段起点终点/不拖保持整段): 通过');
+    console.log('气泡指针(整段初选/拖终点/偏移保存/查看不显示/跨段起点终点/越过互换/不拖保持整段): 通过');
   }
 
   // 预览模式: 正文右上角「加入书架」 -> 转正式书架后隐藏

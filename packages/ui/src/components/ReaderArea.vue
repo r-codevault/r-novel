@@ -2080,7 +2080,7 @@ function syncComposerAnchor(range: NoteTextRange): void {
   c.anchorRight = anchor.right;
 }
 
-/** 拖动气泡指针更新引文范围: 起点不能越过终点, 终点不能越过起点; 支持跨段 */
+/** 拖动气泡指针更新引文范围: 支持跨段; 拖过另一侧手柄时自动互换起止角色(右侧可向上越过左侧继续选, 反之亦然) */
 function applyHandleTarget(which: 'start' | 'end', x: number, y: number, syncAnchor = true): void {
   const cr = composerRange();
   const c = state.noteComposer;
@@ -2091,13 +2091,27 @@ function applyHandleTarget(which: 'start' | 'end', x: number, y: number, syncAnc
   const paras = ch.paragraphs;
   const para = Math.max(0, Math.min(paras.length - 1, target.para));
   const offset = Math.max(0, Math.min((paras[para] || '').length, target.offset));
+  const beforeStart = para < cr.startPara || (para === cr.startPara && offset < cr.startOffset);
+  const afterEnd = para > cr.endPara || (para === cr.endPara && offset > cr.endOffset);
   let next: NoteTextRange;
   if (which === 'start') {
-    if (para > cr.endPara || (para === cr.endPara && offset >= cr.endOffset)) { return; }
-    next = { startPara: para, startOffset: offset, endPara: cr.endPara, endOffset: cr.endOffset };
+    if (para === cr.endPara && offset === cr.endOffset) { return; }
+    if (afterEnd) {
+      // 起点拖过了终点: 与原终点互换角色, 拖动中的这只手柄变成终点
+      next = { startPara: cr.endPara, startOffset: cr.endOffset, endPara: para, endOffset: offset };
+      if (handleDrag) { handleDrag.which = 'end'; }
+    } else {
+      next = { startPara: para, startOffset: offset, endPara: cr.endPara, endOffset: cr.endOffset };
+    }
   } else {
-    if (para < cr.startPara || (para === cr.startPara && offset <= cr.startOffset)) { return; }
-    next = { startPara: cr.startPara, startOffset: cr.startOffset, endPara: para, endOffset: offset };
+    if (para === cr.startPara && offset === cr.startOffset) { return; }
+    if (beforeStart) {
+      // 终点拖过了起点(如向上越过左侧木轴): 与原起点互换角色, 拖动中的这只手柄变成起点
+      next = { startPara: para, startOffset: offset, endPara: cr.startPara, endOffset: cr.startOffset };
+      if (handleDrag) { handleDrag.which = 'start'; }
+    } else {
+      next = { startPara: cr.startPara, startOffset: cr.startOffset, endPara: para, endOffset: offset };
+    }
   }
   const quote = buildNoteQuote(paras, next);
   if (!quote) { return; }
