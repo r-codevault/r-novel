@@ -6,7 +6,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { previewAddLayout, layoutViewportWidth } from '../../../core/src/overlayLayout';
 import { send, state, gotoChapter, prefetchChapter, peekChapter, type NoteItem } from '../composables/vscode';
-import { findParagraph, buildNoteQuote, resolveNoteRange, trimNoteRange, type NoteTextRange, type ResolvedNoteRange } from '../../../core/src/noteAnchor';
+import { findParagraph, buildNoteQuote, resolveNoteRange, trimNoteRange, isWholeParagraphRange, type NoteTextRange, type ResolvedNoteRange } from '../../../core/src/noteAnchor';
 import ParaContent from './ParaContent.vue';
 import { pagedChapterTitle } from '../composables/catalog';
 import { persistSettings, CONTENT_WIDTH, peekSuppressParaClick, setSuppressParaClick, setPagedProgressReader, sendProgress } from '../store';
@@ -1629,6 +1629,31 @@ const paraNotes = computed<Map<number, NoteItem[]>>(function () {
   return out;
 });
 
+/** 有整段笔记的段落 → 段落最前方显示「记」小标签(不再加下划线/背景高亮) */
+const wholeNoteParas = computed<Set<number>>(function () {
+  const ch = state.chapter;
+  const set = new Set<number>();
+  if (!ch) { return set; }
+  for (const entry of noteAnchors.value) {
+    const r = entry.range;
+    if (r.startPara === r.endPara && isWholeParagraphRange(ch.paragraphs, r)) { set.add(r.startPara); }
+  }
+  return set;
+});
+
+/** 有局部/跨段笔记的段落 → 保留持久虚线下划线(行内高亮仍由 paraMarks 绘制) */
+const partialNoteParas = computed<Set<number>>(function () {
+  const ch = state.chapter;
+  const set = new Set<number>();
+  if (!ch) { return set; }
+  for (const entry of noteAnchors.value) {
+    const r = entry.range;
+    if (r.startPara === r.endPara && isWholeParagraphRange(ch.paragraphs, r)) { continue; }
+    for (let i = r.startPara; i <= r.endPara; i += 1) { set.add(i); }
+  }
+  return set;
+});
+
 interface ParaMark { start: number; end: number; active?: boolean }
 
 interface ComposerRange extends NoteTextRange {
@@ -1664,6 +1689,35 @@ function composerRange(): ComposerRange | null {
   return { ...trimmed.range, whole: true };
 }
 
+/**
+ * 编辑已有笔记(phase=composing/saving 且有 editId)时引文对应的正文范围:
+ * 只用于显示卷轴两端的木轴(卷轴仅作定位标记, 不允许拖动改引文);
+ * 查看态(viewing)与新建态不在此列。
+ */
+function editNoteRange(): ComposerRange | null {
+  const c = state.noteComposer;
+  const ch = state.chapter;
+  if (!c || !c.editId || !ch || c.chapterTitle !== ch.title) { return null; }
+  if (c.phase !== 'composing' && c.phase !== 'saving') { return null; }
+  const note = state.notes.find(function (n) { return n.id === c.editId; });
+  if (!note) { return null; }
+  const r = resolveNoteRange(ch.paragraphs, note);
+  if (!r) { return null; }
+  const whole = r.startPara === r.endPara && isWholeParagraphRange(ch.paragraphs, r);
+  return { startPara: r.startPara, startOffset: r.startOffset, endPara: r.endPara, endOffset: r.endOffset, whole: whole };
+}
+
+/** 木轴手柄对应的引文范围: 新建选区 or 编辑已有笔记 */
+function handleRange(): ComposerRange | null {
+  return composerRange() || editNoteRange();
+}
+
+/** 木轴是否只读(编辑已有笔记时只显示、不可拖动改引文) */
+const handleReadonly = computed<boolean>(function () {
+  const c = state.noteComposer;
+  return !!(c && c.editId);
+});
+
 /** 段落内局部选区标记: 已有局部笔记 + 正在新建的选区(整段选中也输出行内标记, 让底色只填充文字，不铺满整段块) */
 const paraMarks = computed<Map<number, ParaMark[]>>(function () {
   const ch = state.chapter;
@@ -1679,8 +1733,8 @@ const paraMarks = computed<Map<number, ParaMark[]>>(function () {
   for (const entry of noteAnchors.value) {
     const r = entry.range;
     if (r.startPara === r.endPara) {
-      const len = (paras[r.startPara] || '').length;
-      if (r.startOffset <= 0 && r.endOffset >= len) { continue; } // 已保存的整段引用: 沿用整段虚线下划线
+      // 已保存的整段笔记: 只在段首显示「记」标签, 不加下划线与背景高亮
+      if (isWholeParagraphRange(paras, r)) { continue; }
       push(r.startPara, r.startOffset, r.endOffset, false);
     } else {
       for (let i = r.startPara; i <= r.endPara; i += 1) {
@@ -2003,7 +2057,8 @@ function setComposerAvoid(rects: { left: number; top: number; right: number; bot
 
 /** 重新计算两个气泡指针的位置; 找不到卡片引文范围/段落未渲染 → 隐藏 */
 function updateHandlePositions(withAvoid = true): void {
-  const cr = composerRange();
+  // 新建选区用 composerRange; 编辑已有笔记时用 editNoteRange 也显示卷轴(只读)
+  const cr = handleRange();
   if (!cr) { handlePos.value = null; if (withAvoid) { setComposerAvoid([]); } return; }
   const spEl = findParaEl(cr.startPara);
   const epEl = cr.endPara === cr.startPara ? spEl : findParaEl(cr.endPara);
@@ -2121,6 +2176,8 @@ function applyHandleTarget(which: 'start' | 'end', x: number, y: number, syncAnc
 }
 
 function startHandleDrag(which: 'start' | 'end', e: PointerEvent): void {
+  // 编辑已有笔记时卷轴只读(保存只更新正文, 不允许拖动改引文)
+  if (state.noteComposer && state.noteComposer.editId) { return; }
   if (!composerRange()) { return; }
   if (typeof e.button === 'number' && e.button !== 0) { return; }
   if (e.cancelable) { e.preventDefault(); }
@@ -2640,7 +2697,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <h2 v-if="flipBaseHasTitle" class="chapter-title">{{ flipBaseTitle }}</h2>
             <template v-if="flipBaseSlice">
               <p v-for="item in flipBaseSlice" :key="'b' + item.index" class="rd-para" :data-p="item.index"
-                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
+                :class="{ 'rd-para-noted': partialNoteParas.has(item.index), 'rd-para-whole-note': wholeNoteParas.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
                 @mousedown="onParaMouseDown" @click="onParaClick(item.index, $event)">
                 <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
               </p>
@@ -2681,7 +2738,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <h2 v-if="basePageIndex === 0" class="chapter-title">{{ displayTitle }}</h2>
             <template v-if="baseSlice">
               <p v-for="item in baseSlice" :key="'b' + item.index" class="rd-para" :data-p="item.index"
-                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
+                :class="{ 'rd-para-noted': partialNoteParas.has(item.index), 'rd-para-whole-note': wholeNoteParas.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
                 @mousedown="onParaMouseDown" @click="onParaClick(item.index, $event)">
                 <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
               </p>
@@ -2691,7 +2748,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
           <div v-if="leafStyle && leafSlice" class="pg-leaf" :style="leafStyle" :data-pg-page="leafPageIndex">
             <h2 v-if="leafPageIndex === 0" class="chapter-title">{{ displayTitle }}</h2>
             <p v-for="item in leafSlice" :key="'l' + item.index" class="rd-para" :data-p="item.index"
-              :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }">
+              :class="{ 'rd-para-noted': partialNoteParas.has(item.index), 'rd-para-whole-note': wholeNoteParas.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }">
               <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
             </p>
           </div>
@@ -2722,7 +2779,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
       <template v-else>
         <!-- 建/看笔记的唯一入口: 单击段落本体(v1.48.18 起不再有段落级徽章) -->
         <p v-for="(p, i) in paras" :key="i" class="rd-para" :data-p="i"
-          :class="{ 'rd-para-noted': paraNotes.has(i), 'rd-para-active': isComposerParaWhole(i) }"
+          :class="{ 'rd-para-noted': partialNoteParas.has(i), 'rd-para-whole-note': wholeNoteParas.has(i), 'rd-para-active': isComposerParaWhole(i) }"
           @mousedown="onParaMouseDown" @click="onParaClick(i, $event)">
           <ParaContent :text="p" :marks="paraMarks.get(i)" />
         </p>
@@ -2752,16 +2809,16 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
     <!-- 气泡指针: 选中段落/新建选区后在引文前后出现, 拖动自由调整引用范围(可跨段) -->
     <template v-if="handlePos">
       <button type="button" class="note-sel-handle note-sel-handle-start" data-note-handle="start"
-        :class="{ below: handlePos.start.below }"
+        :class="{ below: handlePos.start.below, readonly: handleReadonly }"
         :style="{ left: handlePos.start.left + 'px', top: handlePos.start.top + 'px', height: handlePos.start.height + 'px' }"
-        aria-label="拖动调整引文起点" title="拖动调整引文起点"
+        :aria-label="handleReadonly ? '引文起点' : '拖动调整引文起点'" :title="handleReadonly ? '引文起点' : '拖动调整引文起点'"
         @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('start', $event)">
         <i class="note-sel-hit" aria-hidden="true"></i>
       </button>
       <button type="button" class="note-sel-handle note-sel-handle-end" data-note-handle="end"
-        :class="{ below: handlePos.end.below }"
+        :class="{ below: handlePos.end.below, readonly: handleReadonly }"
         :style="{ left: handlePos.end.left + 'px', top: handlePos.end.top + 'px', height: handlePos.end.height + 'px' }"
-        aria-label="拖动调整引文终点" title="拖动调整引文终点"
+        :aria-label="handleReadonly ? '引文终点' : '拖动调整引文终点'" :title="handleReadonly ? '引文终点' : '拖动调整引文终点'"
         @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('end', $event)">
         <i class="note-sel-hit" aria-hidden="true"></i>
       </button>

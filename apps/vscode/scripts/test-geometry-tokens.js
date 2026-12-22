@@ -117,5 +117,15 @@ assert(selectRule, '找不到正文 ::selection 规则');
 assert(/background:\s*color-mix\(in srgb,\s*var\(--accent\)\s*24%,\s*transparent\)/.test(selectRule[1]),
   '正文 ::selection 背景应使用 var(--accent) 24% 的强调色底');
 
+// 整段笔记: 段首「记」小标签; 只读卷轴不可拖动
+const wholeTagRule = /#content p\.rd-para-whole-note::before\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(wholeTagRule, '找不到整段笔记「记」标签规则');
+assert(/content:\s*"记"/.test(wholeTagRule[1]), '整段笔记标签内容应为「记」');
+assert(/text-indent:\s*0/.test(wholeTagRule[1]), '整段笔记标签应清除继承的首行缩进, 避免标签盒过宽压到正文');
+const wholeNoteRule = /#content p\.rd-para-whole-note\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(wholeNoteRule && !/background\s*:/.test(wholeNoteRule[1]), '整段笔记段落不应有背景高亮');
+const readonlyHandleRule = /\.note-sel-handle\.readonly\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(readonlyHandleRule && /pointer-events:\s*none/.test(readonlyHandleRule[1]), '只读卷轴应禁用拖动');
+
 console.log('几何令牌(A1 行高 / A2 菜单宽 / A3 箭头 / C1 微字号 / E1 留白 / G1 注释): 通过');
 process.exit(0);

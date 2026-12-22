@@ -2693,7 +2693,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     '应按书分组显示书名');
   assert(document.querySelector('.menu-item[data-menu="notes"] .menu-badge'), '侧栏入口应显示笔记角标');
   const p1After = document.querySelector('#content p[data-p="1"]');
-  assert(p1After.classList.contains('rd-para-noted'), '有笔记锚定的段落应保持持久虚线下划线');
+  assert(p1After.classList.contains('rd-para-whole-note'), '整段笔记的段落应带段首「记」小标签标记');
+  assert(!p1After.classList.contains('rd-para-noted'), '整段笔记不应再加持久虚线下划线');
+  assert(!p1After.querySelector('.rd-note-hl'), '整段笔记不应有行内背景高亮');
   assert(!p1After.classList.contains('rd-para-active'), '卡片关闭后选中态下划线应消失');
   // 章分组: 在读章默认展开
   assert(document.querySelector('#notesPopup .nt-chap-group'), '书内应渲染章分组');
@@ -3599,7 +3601,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const hView = document.querySelector('.note-composer');
     assert(hView && hView.querySelector('.nc-view-text').textContent.includes('气泡指针笔记'),
       '点已有笔记段落应打开查看卡片');
-    assert(document.querySelectorAll('[data-note-handle]').length === 0, '查看/编辑已有笔记不应显示气泡指针');
+    assert(document.querySelectorAll('[data-note-handle]').length === 0, '查看已有笔记不应显示气泡指针');
+    // 点「编辑」进入编辑态: 笔记引文也显示卷轴(只读, 不可拖动改引文)
+    const hEditBtn = Array.from(hView.querySelectorAll('.nc-btn')).find((b) => b.textContent.trim() === '编辑');
+    assert(hEditBtn, '查看卡片应有「编辑」按钮');
+    hEditBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(40);
+    const hEditHandles = document.querySelectorAll('[data-note-handle]');
+    assert(hEditHandles.length === 2, '编辑已有笔记时笔记引文也应显示两端卷轴(实际 ' + hEditHandles.length + ')');
+    assert(Array.from(hEditHandles).every((b) => b.classList.contains('readonly')), '编辑已有笔记的卷轴应为只读样式');
+    // 只读卷轴不可拖动改引文: 派发拖动也不会改变卡片引文范围
+    const hEditQuoteBefore = document.querySelector('.note-composer .nc-sel-quote') ? document.querySelector('.note-composer .nc-sel-quote').textContent : '';
+    mockCaret = pointAt(hp0c, 1);
+    hEditHandles[1].dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 31, clientX: 10, clientY: 10 }));
+    win.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 31, clientX: 30, clientY: 20 }));
+    win.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, pointerId: 31, clientX: 30, clientY: 20 }));
+    await sleep(30);
+    const hEditQuoteAfter = document.querySelector('.note-composer .nc-sel-quote') ? document.querySelector('.note-composer .nc-sel-quote').textContent : '';
+    assert(hEditQuoteAfter === hEditQuoteBefore, '只读卷轴拖动不应修改已有笔记的引文范围');
     document.querySelector('.chapter-title').dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
     document.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     await sleep(20);

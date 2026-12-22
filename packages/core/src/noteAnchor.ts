@@ -323,3 +323,23 @@ export function resolveNoteRange(paragraphs: string[], note: NoteAnchorInput): R
     }
     return null;
 }
+
+/**
+ * 选区是否覆盖单个段落的全部非空白文字(整段笔记):
+ * 忽略首尾空白差异(例如段落本身带缩进/尾随空白, 笔记引用的是 trim 后的整段文字)。
+ */
+export function isWholeParagraphRange(paragraphs: string[], range: NoteTextRange): boolean {
+    const list = paragraphs || [];
+    const r = clampNoteRange(list, range);
+    if (!r || r.startPara !== r.endPara) { return false; }
+    const len = (list[r.startPara] || '').length;
+    const whole = trimNoteRange(list, {
+        startPara: r.startPara, startOffset: 0, endPara: r.startPara, endOffset: len,
+    });
+    const picked = trimNoteRange(list, r);
+    if (!whole || !picked) { return false; }
+    return picked.range.startPara === whole.range.startPara
+        && picked.range.endPara === whole.range.endPara
+        && picked.range.startOffset === whole.range.startOffset
+        && picked.range.endOffset === whole.range.endOffset;
+}

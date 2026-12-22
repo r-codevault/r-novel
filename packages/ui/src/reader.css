@@ -2069,6 +2069,8 @@
       0 2px 5px var(--shadow-color, rgba(0, 0, 0, .28));
   }
   .note-sel-handle:active { cursor: grabbing; filter: saturate(1.25) brightness(1.06); }
+  /* 编辑已有笔记时: 卷轴只作定位标记, 不可拖动 */
+  .note-sel-handle.readonly { pointer-events: none; cursor: default; }
   /* 拖动中: 木纹横向滚动 = 轴在转 */
   html.note-handle-dragging .note-sel-handle {
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 32%, transparent),
@@ -2100,6 +2102,22 @@
     text-decoration-color: var(--accent);
     text-decoration-thickness: 1px;
     text-underline-offset: 5px;
+  }
+  /* 整段笔记: 只在段落最前方(首行缩进空位)放一枚「记」小标签, 不加下划线也不加背景高亮 */
+  #content p.rd-para-whole-note { position: relative; }
+  #content p.rd-para-whole-note::before {
+    content: "记";
+    position: absolute; left: 0.25em; top: 0.55em;
+    padding: 0.08em 0.3em;
+    font-size: 0.62em; line-height: 1.35; font-weight: 600;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+    border-radius: 3px;
+    letter-spacing: 0;
+    text-indent: 0;
+    pointer-events: none;
+    user-select: none; -webkit-user-select: none;
   }
   /* 正在新建笔记的段落: 选中态虚线下划线(稍粗, 压过持久标记)。
      底色不铺在段落块上(会填满整行右侧空白), 改由行内 .rd-note-hl-active 只填选中文字 */

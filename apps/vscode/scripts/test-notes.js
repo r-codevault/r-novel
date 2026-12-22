@@ -9,7 +9,7 @@ const assert = require('assert');
 const { NotesStore } = require('@r-novel/core/notes');
 const {
   normalizeTitle, resolveChapterIndex, findParagraph,
-  clampNoteRange, buildNoteQuote, trimNoteRange, resolveNoteRange, hasNoteOffsets,
+  clampNoteRange, buildNoteQuote, trimNoteRange, resolveNoteRange, hasNoteOffsets, isWholeParagraphRange,
 } = require('@r-novel/core/noteAnchor');
 
 /** 内存版 Memento */
@@ -256,6 +256,18 @@ const DRAFT = {
     assert.strictEqual(resolveNoteRange(selParas, { paragraphIndex: 1, quote: '   ' }), null, '空引文应返回 null');
     assert.strictEqual(resolveNoteRange([], { paragraphIndex: 0, quote: 'x' }), null, '空章节应返回 null');
     console.log('选区解析: 精确/跨段/旧笔记/漂移重定位/重复就近/前缀兜底/未命中 全部通过 ✔');
+    // 整段笔记判定: 覆盖整段非空白文字(允许段落带首尾空白/引用只含 trim 后文本)
+    assert.strictEqual(isWholeParagraphRange(selParas, { startPara: 0, startOffset: 0, endPara: 0, endOffset: 8 }), true,
+      '覆盖整段应判定为整段笔记');
+    assert.strictEqual(isWholeParagraphRange(['  甲乙丙  ', '  丁  '], { startPara: 0, startOffset: 2, endPara: 0, endOffset: 5 }), true,
+      '段落带首尾空白时 trim 后覆盖整段仍应判定为整段笔记');
+    assert.strictEqual(isWholeParagraphRange(selParas, { startPara: 0, startOffset: 2, endPara: 0, endOffset: 8 }), false,
+      '只选后半段不应判定为整段笔记');
+    assert.strictEqual(isWholeParagraphRange(selParas, { startPara: 0, startOffset: 0, endPara: 1, endOffset: 3 }), false,
+      '跨段选区不应判定为单段整段笔记');
+    assert.strictEqual(isWholeParagraphRange(['   '], { startPara: 0, startOffset: 0, endPara: 0, endOffset: 3 }), false,
+      '全空白段落不应判定为整段笔记');
+    console.log('整段笔记判定: 覆盖整段/带空白整段/局部/跨段/全空白 全部通过 ✔');
   }
 
   console.log('[笔记卡片定位: 尽量不盖住气泡指针]');
