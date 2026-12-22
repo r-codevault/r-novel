@@ -3544,9 +3544,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(document.querySelector('[data-note-handle="end"]').classList.contains('below'),
       '终点气泡指针默认在段落末尾右下方(尖角朝上)');
     assert(hp0.classList.contains('rd-para-active'), '整段选中时段落应带选中态下划线');
+    const wholeHl = hp0.querySelector('.rd-note-hl-active');
+    assert(wholeHl && wholeHl.textContent === hParas[0],
+      '整段选中应由行内高亮覆盖整段文字, 让底色只填文字区域(实际: ' + JSON.stringify(wholeHl && wholeHl.textContent) + ')');
     const hQuote = hCard.querySelector('.nc-sel-quote');
     assert(hQuote && hQuote.textContent.includes('甲乙丙丁戊己庚辛壬癸。'), '单击段落的卡片应显示整段引文预览');
-    assert(document.querySelectorAll('.rd-note-hl-active').length === 0, '整段选中用整段下划线, 不重复行内高亮');
 
     // 点气泡指针(mousedown)不应关闭卡片
     const hEnd0 = document.querySelector('[data-note-handle="end"]');

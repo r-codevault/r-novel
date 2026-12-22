@@ -104,5 +104,12 @@ const rodRule = /\n\s*\.note-sel-handle\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
 assert(rodRule, '找不到 .note-sel-handle 规则');
 assert(/width:\s*3px/.test(rodRule[1]), '.note-sel-handle 宽度应为 3px');
 
+// 整段选中底色只填文字: 段落块 .rd-para-active 不得铺背景, 底色由行内 .rd-note-hl-active 承担
+const paraActiveRule = /#content p\.rd-para-active\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(paraActiveRule, '找不到 #content p.rd-para-active 规则');
+assert(!/background\s*:/.test(paraActiveRule[1]), '#content p.rd-para-active 不应有整块背景(会填满行尾空白)');
+const activeHlRule = /#content \.rd-note-hl-active\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(activeHlRule && /background\s*:/.test(activeHlRule[1]), '行内 .rd-note-hl-active 应提供文字范围底色');
+
 console.log('几何令牌(A1 行高 / A2 菜单宽 / A3 箭头 / C1 微字号 / E1 留白 / G1 注释): 通过');
 process.exit(0);

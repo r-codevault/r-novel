@@ -1664,7 +1664,7 @@ function composerRange(): ComposerRange | null {
   return { ...trimmed.range, whole: true };
 }
 
-/** 段落内局部选区标记: 已有局部笔记 + 正在新建的选区(整段引用走 .rd-para-noted, 不重复行内标记) */
+/** 段落内局部选区标记: 已有局部笔记 + 正在新建的选区(整段选中也输出行内标记, 让底色只填充文字，不铺满整段块) */
 const paraMarks = computed<Map<number, ParaMark[]>>(function () {
   const ch = state.chapter;
   const out = new Map<number, ParaMark[]>();
@@ -1680,7 +1680,7 @@ const paraMarks = computed<Map<number, ParaMark[]>>(function () {
     const r = entry.range;
     if (r.startPara === r.endPara) {
       const len = (paras[r.startPara] || '').length;
-      if (r.startOffset <= 0 && r.endOffset >= len) { continue; } // 整段引用: 沿用整段虚线下划线
+      if (r.startOffset <= 0 && r.endOffset >= len) { continue; } // 已保存的整段引用: 沿用整段虚线下划线
       push(r.startPara, r.startOffset, r.endOffset, false);
     } else {
       for (let i = r.startPara; i <= r.endPara; i += 1) {
@@ -1693,15 +1693,11 @@ const paraMarks = computed<Map<number, ParaMark[]>>(function () {
   }
   const cr = composerRange();
   if (cr) {
-    const wholeSingle = cr.startPara === cr.endPara && cr.startOffset <= 0
-      && cr.endOffset >= (paras[cr.startPara] || '').length;
-    if (!wholeSingle) {
-      for (let i = cr.startPara; i <= cr.endPara; i += 1) {
-        const len = (paras[i] || '').length;
-        const s = i === cr.startPara ? cr.startOffset : 0;
-        const e = i === cr.endPara ? cr.endOffset : len;
-        push(i, s, e, true);
-      }
+    for (let i = cr.startPara; i <= cr.endPara; i += 1) {
+      const len = (paras[i] || '').length;
+      const s = i === cr.startPara ? cr.startOffset : 0;
+      const e = i === cr.endPara ? cr.endOffset : len;
+      push(i, s, e, true);
     }
   }
   return out;
