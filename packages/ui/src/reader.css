@@ -2096,11 +2096,18 @@
   }
 
   /* 有笔记的段落(整段/局部/跨段统一): 只在段落最前方(首行缩进空位)放一枚「记」小标签,
-     不再给正文加下划线或背景高亮 */
+     不再给正文加下划线或背景高亮。
+     垂直对齐: 标签中心对准「首行行盒」中心（--font-size × --line-height × 0.5），
+     再用自身 translateY(-50%) 抵消标签高度；不能用 em 直接写 top——伪元素里的 em 以
+     缩小后的标签字号为基准, 行距大时会偏上。绝对定位以段落 padding box 为基准,
+     段落的下外边距（--para-spacing）不参与定位, 不影响居中。 */
   #content p.rd-para-has-note { position: relative; }
   #content p.rd-para-has-note::before {
     content: "记";
-    position: absolute; left: 0.25em; top: 0.55em;
+    position: absolute;
+    left: 0.25em;
+    top: calc(var(--font-size, 16px) * var(--line-height, 1.8) * 0.5);
+    transform: translateY(-50%);
     padding: 0.08em 0.3em;
     font-size: 0.62em; line-height: 1.35; font-weight: 600;
     color: var(--accent);

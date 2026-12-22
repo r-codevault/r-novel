@@ -3306,6 +3306,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const pt0 = pointIn(p0, 2);
     const pt1 = pointIn(p0, 6);
     selectRange(pt0[0], pt0[1], pt1[0], pt1[1]);
+    // 刚开始选中(鼠标尚未松开): selectionchange 即应显示两端只读卷轴, 不等松手
+    document.dispatchEvent(new win.Event('selectionchange'));
+    await sleep(30);
+    const liveHandles = document.querySelectorAll('[data-note-handle]');
+    assert(liveHandles.length === 2, '开始选中文字时(松手前)就应出现两端卷轴(实际 ' + liveHandles.length + ')');
+    assert(Array.from(liveHandles).every((h) => h.classList.contains('readonly')), '拖选过程中的卷轴应为只读样式');
+    assert(!document.querySelector('[data-note-sel-btn]'), '拖选尚未松手时不应先出现「记笔记」按钮');
     document.dispatchEvent(new win.MouseEvent('mouseup', { bubbles: true }));
     await sleep(30);
     let selBtn = document.querySelector('[data-note-sel-btn]');
@@ -3617,6 +3624,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const hEditHandles = document.querySelectorAll('[data-note-handle]');
     assert(hEditHandles.length === 2, '编辑已有笔记时笔记引文也应显示两端卷轴(实际 ' + hEditHandles.length + ')');
     assert(Array.from(hEditHandles).every((b) => b.classList.contains('readonly')), '编辑已有笔记的卷轴应为只读样式');
+    const hp0Edit = document.querySelector('#content p[data-p="0"]');
+    const editHl = hp0Edit.querySelector('.rd-note-hl-active');
+    assert(editHl && editHl.textContent === '甲乙丙丁',
+      '编辑已有笔记时引文范围也应有高亮底色与虚线(实际: ' + JSON.stringify(editHl && editHl.textContent) + ')');
+    assert(!hp0Edit.classList.contains('rd-para-active'), '局部笔记编辑态不应给整段加下划线(只高亮引文范围)');
     // 只读卷轴不可拖动改引文: 派发拖动也不会改变卡片引文范围
     const hEditQuoteBefore = document.querySelector('.note-composer .nc-sel-quote') ? document.querySelector('.note-composer .nc-sel-quote').textContent : '';
     mockCaret = pointAt(hp0c, 1);

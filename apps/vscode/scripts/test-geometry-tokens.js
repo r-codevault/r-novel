@@ -122,6 +122,9 @@ const noteTagRule = /#content p\.rd-para-has-note::before\s*\{([^}]*)\}/.exec(CS
 assert(noteTagRule, '找不到笔记段首「记」标签规则');
 assert(/content:\s*"记"/.test(noteTagRule[1]), '笔记标签内容应为「记」');
 assert(/text-indent:\s*0/.test(noteTagRule[1]), '笔记标签应清除继承的首行缩进, 避免标签盒过宽压到正文');
+assert(/top:\s*calc\([^;]*var\(--font-size[^;]*var\(--line-height[^;]*;/.test(noteTagRule[1])
+  && /transform:\s*translateY\(-50%\)/.test(noteTagRule[1]),
+  '「记」标签应按首行行盒中心(--font-size × --line-height / 2)垂直居中, 不用伪元素自身的 em');
 const noteParaRule = /#content p\.rd-para-has-note\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
 assert(noteParaRule && !/background\s*:/.test(noteParaRule[1]), '有笔记的段落不应有背景高亮');
 assert(!/p\.rd-para-noted/.test(CSS_NO_COMMENT), '不应再保留已保存笔记的段落虚线下划线类');

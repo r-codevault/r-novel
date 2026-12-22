@@ -1679,6 +1679,11 @@ function editNoteRange(): ComposerRange | null {
   return { startPara: r.startPara, startOffset: r.startOffset, endPara: r.endPara, endOffset: r.endOffset };
 }
 
+/** 正在新建/编辑笔记时的引文范围(行内选区高亮与段落下划线共用): 新建用 composerRange, 编辑已有笔记用 editNoteRange */
+function activeNoteRange(): ComposerRange | null {
+  return composerRange() || editNoteRange();
+}
+
 /** 木轴手柄对应的引文范围: 新建选区 / 编辑已有笔记 / 自由拖选(尚未打开卡片)时都显示卷轴 */
 function selectionPopoverRange(): ComposerRange | null {
   const s = selPopover.value;
@@ -1687,18 +1692,31 @@ function selectionPopoverRange(): ComposerRange | null {
   return { ...s.range };
 }
 
+/**
+ * 自由拖选过程中(鼠标按下拖动、尚未松手)的实时选区范围:
+ * selectionchange 触发即更新, 让两端只读卷轴在开始选中文字时就出现并跟随选区变化
+ */
+const liveSelRange = ref<NoteTextRange | null>(null);
+
+function liveSelectionRange(): ComposerRange | null {
+  const r = liveSelRange.value;
+  const ch = state.chapter;
+  if (!r || !ch) { return null; }
+  return { ...r };
+}
+
 function handleRange(): ComposerRange | null {
-  return composerRange() || editNoteRange() || selectionPopoverRange();
+  return composerRange() || editNoteRange() || selectionPopoverRange() || liveSelectionRange();
 }
 
 /** 木轴是否只读(编辑已有笔记/自由拖选态只显示、不可拖动改引文) */
 const handleReadonly = computed<boolean>(function () {
   const c = state.noteComposer;
   if (c) { return !!c.editId; }
-  return !!selPopover.value;
+  return !!(selPopover.value || liveSelRange.value);
 });
 
-/** 行内选区高亮标记: 只给正在新建笔记的选区(已保存笔记统一用段首「记」标签, 不再背景/下划线标记) */
+/** 行内选区高亮标记: 正在新建或编辑笔记的选区(已保存笔记统一用段首「记」标签, 不再背景/下划线标记) */
 const paraMarks = computed<Map<number, ParaMark[]>>(function () {
   const ch = state.chapter;
   const out = new Map<number, ParaMark[]>();
@@ -1710,7 +1728,8 @@ const paraMarks = computed<Map<number, ParaMark[]>>(function () {
     if (list) { list.push(mark); } else { out.set(i, [mark]); }
   };
   const paras = ch.paragraphs;
-  const cr = composerRange();
+  // 新建笔记(含拖动木轴)与编辑已有笔记都要高亮引文范围: 编辑态只出现卷轴没有底色/虚线会像没选中
+  const cr = activeNoteRange();
   if (cr) {
     for (let i = cr.startPara; i <= cr.endPara; i += 1) {
       const len = (paras[i] || '').length;
@@ -1724,7 +1743,7 @@ const paraMarks = computed<Map<number, ParaMark[]>>(function () {
 
 /** 整段选中(单击段落且未拖指针 / 选区正好覆盖整段)才给段落加虚线下划线; 局部选区只做行内高亮 */
 function isComposerParaWhole(index: number): boolean {
-  const cr = composerRange();
+  const cr = activeNoteRange();
   if (!cr) { return false; }
   if (cr.startPara !== cr.endPara || cr.startPara !== index) { return false; }
   const ch = state.chapter;
@@ -1839,7 +1858,7 @@ function readNoteSelection(): { range: NoteTextRange; quote: string } | null {
 
 function updateSelectionPopover(): void {
   const found = readNoteSelection();
-  if (!found) { selPopover.value = null; return; }
+  if (!found) { selPopover.value = null; liveSelRange.value = null; return; }
   let rect: { left: number; right: number; top: number; bottom: number } | null = null;
   const sel = window.getSelection ? window.getSelection() : null;
   if (sel && sel.rangeCount) {
@@ -1867,6 +1886,7 @@ function updateSelectionPopover(): void {
   let top = rect ? rect.bottom + 8 : 80;
   left = Math.max(8, Math.min(left, vw - bw - 8));
   if (top + bh > vh - 8) { top = rect ? Math.max(8, rect.top - bh - 8) : Math.max(8, vh - bh - 8); }
+  liveSelRange.value = found.range;
   selPopover.value = { left: Math.round(left), top: Math.round(top), range: found.range, quote: found.quote };
 }
 
@@ -1877,6 +1897,7 @@ function scheduleSelectionPopover(): void {
 }
 function hideSelectionPopover(): void {
   if (selPopover.value) { selPopover.value = null; }
+  if (liveSelRange.value) { liveSelRange.value = null; }
 }
 function onDocMouseUp(e: MouseEvent): void {
   const t = e.target as HTMLElement | null;
@@ -1897,7 +1918,13 @@ function onDocSelectionChange(): void {
   const sel = window.getSelection ? window.getSelection() : null;
   if (!sel || sel.rangeCount === 0 || sel.isCollapsed || !String(sel.toString() || '').trim()) {
     selPopover.value = null;
+    if (liveSelRange.value) { liveSelRange.value = null; }
+    return;
   }
+  // 开始拖选/继续拖选时(鼠标未松开, 还没有「记笔记」按钮)立刻更新实时范围:
+  // 两端只读卷轴从开始选中文字就出现, 并随选区变化跟手刷新
+  const found = readNoteSelection();
+  liveSelRange.value = found ? found.range : null;
 }
 
 /** 选区覆盖段落的整体视口矩形(卡片定位用): 取首末段并集; 段落未渲染/无布局返回 null */
@@ -1944,6 +1971,7 @@ function openNoteFromSelection(): void {
     anchorRight: right,
   };
   selPopover.value = null;
+  liveSelRange.value = null;
   setSuppressParaClick(false);
   const sel = window.getSelection ? window.getSelection() : null;
   if (sel) { try { sel.removeAllRanges(); } catch { /* 忽略 */ } }
@@ -2251,6 +2279,7 @@ function onParaClick(index: number, e: MouseEvent): void {
     && typeof latest.endOffset === 'number' && Number.isFinite(latest.endOffset)
     ? latest : null;
   selPopover.value = null;
+  if (liveSelRange.value) { liveSelRange.value = null; }
   state.noteComposer = {
     phase: hasContent ? 'viewing' : 'composing',
     chapterTitle: ch.title,
@@ -2546,6 +2575,12 @@ watch(function () {
   if (!s) { return ''; }
   return [s.range.startPara, s.range.startOffset, s.range.endPara, s.range.endOffset].join('|');
 }, function () { scheduleHandleUpdate(); });
+// 鼠标拖选过程中(尚未松手): 实时选区变化也要刷新两端只读卷轴, 开始选中即出现并跟手
+watch(function () {
+  const r = liveSelRange.value;
+  if (!r) { return ''; }
+  return [r.startPara, r.startOffset, r.endPara, r.endOffset].join('|');
+}, function () { scheduleHandleUpdate(); });
 watch(function () { return state.chapter; }, function () { scheduleHandleUpdate(); });
 watch(function () { return pagedState.page + ':' + pagedState.total; }, function () { scheduleHandleUpdate(); });
 
@@ -2603,6 +2638,7 @@ onUnmounted(function () {
   document.documentElement.classList.remove('note-handle-dragging');
   if (selTimer) { clearTimeout(selTimer); selTimer = null; }
   selPopover.value = null;
+  liveSelRange.value = null;
   if (unbindReel) { unbindReel(); unbindReel = null; }
   if (dragScroll) { dragScroll.dispose(); dragScroll = null; document.documentElement.classList.remove('drag-scrolling'); }
   setPagedProgressReader(null);
