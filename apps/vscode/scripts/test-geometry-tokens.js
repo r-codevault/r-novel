@@ -117,13 +117,14 @@ assert(selectRule, '找不到正文 ::selection 规则');
 assert(/background:\s*color-mix\(in srgb,\s*var\(--accent\)\s*24%,\s*transparent\)/.test(selectRule[1]),
   '正文 ::selection 背景应使用 var(--accent) 24% 的强调色底');
 
-// 整段笔记: 段首「记」小标签; 只读卷轴不可拖动
-const wholeTagRule = /#content p\.rd-para-whole-note::before\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
-assert(wholeTagRule, '找不到整段笔记「记」标签规则');
-assert(/content:\s*"记"/.test(wholeTagRule[1]), '整段笔记标签内容应为「记」');
-assert(/text-indent:\s*0/.test(wholeTagRule[1]), '整段笔记标签应清除继承的首行缩进, 避免标签盒过宽压到正文');
-const wholeNoteRule = /#content p\.rd-para-whole-note\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
-assert(wholeNoteRule && !/background\s*:/.test(wholeNoteRule[1]), '整段笔记段落不应有背景高亮');
+// 已保存笔记(整段/局部/跨段统一): 段首「记」小标签; 不再有段落持久下划线, 只读卷轴不可拖动
+const noteTagRule = /#content p\.rd-para-has-note::before\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(noteTagRule, '找不到笔记段首「记」标签规则');
+assert(/content:\s*"记"/.test(noteTagRule[1]), '笔记标签内容应为「记」');
+assert(/text-indent:\s*0/.test(noteTagRule[1]), '笔记标签应清除继承的首行缩进, 避免标签盒过宽压到正文');
+const noteParaRule = /#content p\.rd-para-has-note\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(noteParaRule && !/background\s*:/.test(noteParaRule[1]), '有笔记的段落不应有背景高亮');
+assert(!/p\.rd-para-noted/.test(CSS_NO_COMMENT), '不应再保留已保存笔记的段落虚线下划线类');
 const readonlyHandleRule = /\.note-sel-handle\.readonly\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
 assert(readonlyHandleRule && /pointer-events:\s*none/.test(readonlyHandleRule[1]), '只读卷轴应禁用拖动');
 

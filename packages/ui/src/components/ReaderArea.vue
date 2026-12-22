@@ -6,7 +6,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { previewAddLayout, layoutViewportWidth } from '../../../core/src/overlayLayout';
 import { send, state, gotoChapter, prefetchChapter, peekChapter, type NoteItem } from '../composables/vscode';
-import { findParagraph, buildNoteQuote, resolveNoteRange, trimNoteRange, isWholeParagraphRange, type NoteTextRange, type ResolvedNoteRange } from '../../../core/src/noteAnchor';
+import { findParagraph, buildNoteQuote, resolveNoteRange, trimNoteRange, type NoteTextRange, type ResolvedNoteRange } from '../../../core/src/noteAnchor';
 import ParaContent from './ParaContent.vue';
 import { pagedChapterTitle } from '../composables/catalog';
 import { persistSettings, CONTENT_WIDTH, peekSuppressParaClick, setSuppressParaClick, setPagedProgressReader, sendProgress } from '../store';
@@ -1629,37 +1629,10 @@ const paraNotes = computed<Map<number, NoteItem[]>>(function () {
   return out;
 });
 
-/** 有整段笔记的段落 → 段落最前方显示「记」小标签(不再加下划线/背景高亮) */
-const wholeNoteParas = computed<Set<number>>(function () {
-  const ch = state.chapter;
-  const set = new Set<number>();
-  if (!ch) { return set; }
-  for (const entry of noteAnchors.value) {
-    const r = entry.range;
-    if (r.startPara === r.endPara && isWholeParagraphRange(ch.paragraphs, r)) { set.add(r.startPara); }
-  }
-  return set;
-});
-
-/** 有局部/跨段笔记的段落 → 保留持久虚线下划线(行内高亮仍由 paraMarks 绘制) */
-const partialNoteParas = computed<Set<number>>(function () {
-  const ch = state.chapter;
-  const set = new Set<number>();
-  if (!ch) { return set; }
-  for (const entry of noteAnchors.value) {
-    const r = entry.range;
-    if (r.startPara === r.endPara && isWholeParagraphRange(ch.paragraphs, r)) { continue; }
-    for (let i = r.startPara; i <= r.endPara; i += 1) { set.add(i); }
-  }
-  return set;
-});
-
 interface ParaMark { start: number; end: number; active?: boolean }
 
-interface ComposerRange extends NoteTextRange {
-  /** true = 单击段落整段引用(尚未拖动气泡指针) */
-  whole: boolean;
-}
+/** 正在新建笔记时的引文范围(木轴手柄/高亮用) */
+type ComposerRange = NoteTextRange;
 
 /**
  * 正在新建笔记(无 editId)时的当前引文范围:
@@ -1679,14 +1652,14 @@ function composerRange(): ComposerRange | null {
     const sp = Math.max(0, Math.min(paras.length - 1, c.paragraphIndex));
     const ep = Math.max(0, Math.min(paras.length - 1,
       typeof c.endParagraphIndex === 'number' ? c.endParagraphIndex : sp));
-    return { startPara: sp, startOffset: c.startOffset, endPara: ep, endOffset: c.endOffset, whole: false };
+    return { startPara: sp, startOffset: c.startOffset, endPara: ep, endOffset: c.endOffset };
   }
   const sp = Math.max(0, Math.min(paras.length - 1, c.paragraphIndex));
   const trimmed = trimNoteRange(paras, {
     startPara: sp, startOffset: 0, endPara: sp, endOffset: (paras[sp] || '').length,
   });
   if (!trimmed) { return null; }
-  return { ...trimmed.range, whole: true };
+  return trimmed.range;
 }
 
 /**
@@ -1703,8 +1676,7 @@ function editNoteRange(): ComposerRange | null {
   if (!note) { return null; }
   const r = resolveNoteRange(ch.paragraphs, note);
   if (!r) { return null; }
-  const whole = r.startPara === r.endPara && isWholeParagraphRange(ch.paragraphs, r);
-  return { startPara: r.startPara, startOffset: r.startOffset, endPara: r.endPara, endOffset: r.endOffset, whole: whole };
+  return { startPara: r.startPara, startOffset: r.startOffset, endPara: r.endPara, endOffset: r.endOffset };
 }
 
 /** 木轴手柄对应的引文范围: 新建选区 / 编辑已有笔记 / 自由拖选(尚未打开卡片)时都显示卷轴 */
@@ -1712,8 +1684,7 @@ function selectionPopoverRange(): ComposerRange | null {
   const s = selPopover.value;
   const ch = state.chapter;
   if (!s || !ch) { return null; }
-  const whole = s.range.startPara === s.range.endPara && isWholeParagraphRange(ch.paragraphs, s.range);
-  return { ...s.range, whole: whole };
+  return { ...s.range };
 }
 
 function handleRange(): ComposerRange | null {
@@ -1727,7 +1698,7 @@ const handleReadonly = computed<boolean>(function () {
   return !!selPopover.value;
 });
 
-/** 段落内局部选区标记: 已有局部笔记 + 正在新建的选区(整段选中也输出行内标记, 让底色只填充文字，不铺满整段块) */
+/** 行内选区高亮标记: 只给正在新建笔记的选区(已保存笔记统一用段首「记」标签, 不再背景/下划线标记) */
 const paraMarks = computed<Map<number, ParaMark[]>>(function () {
   const ch = state.chapter;
   const out = new Map<number, ParaMark[]>();
@@ -1739,21 +1710,6 @@ const paraMarks = computed<Map<number, ParaMark[]>>(function () {
     if (list) { list.push(mark); } else { out.set(i, [mark]); }
   };
   const paras = ch.paragraphs;
-  for (const entry of noteAnchors.value) {
-    const r = entry.range;
-    if (r.startPara === r.endPara) {
-      // 已保存的整段笔记: 只在段首显示「记」标签, 不加下划线与背景高亮
-      if (isWholeParagraphRange(paras, r)) { continue; }
-      push(r.startPara, r.startOffset, r.endOffset, false);
-    } else {
-      for (let i = r.startPara; i <= r.endPara; i += 1) {
-        const len = (paras[i] || '').length;
-        const s = i === r.startPara ? r.startOffset : 0;
-        const e = i === r.endPara ? r.endOffset : len;
-        push(i, s, e, false);
-      }
-    }
-  }
   const cr = composerRange();
   if (cr) {
     for (let i = cr.startPara; i <= cr.endPara; i += 1) {
@@ -2722,7 +2678,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <h2 v-if="flipBaseHasTitle" class="chapter-title">{{ flipBaseTitle }}</h2>
             <template v-if="flipBaseSlice">
               <p v-for="item in flipBaseSlice" :key="'b' + item.index" class="rd-para" :data-p="item.index"
-                :class="{ 'rd-para-noted': partialNoteParas.has(item.index), 'rd-para-whole-note': wholeNoteParas.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
+                :class="{ 'rd-para-has-note': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
                 @mousedown="onParaMouseDown" @click="onParaClick(item.index, $event)">
                 <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
               </p>
@@ -2763,7 +2719,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <h2 v-if="basePageIndex === 0" class="chapter-title">{{ displayTitle }}</h2>
             <template v-if="baseSlice">
               <p v-for="item in baseSlice" :key="'b' + item.index" class="rd-para" :data-p="item.index"
-                :class="{ 'rd-para-noted': partialNoteParas.has(item.index), 'rd-para-whole-note': wholeNoteParas.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
+                :class="{ 'rd-para-has-note': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
                 @mousedown="onParaMouseDown" @click="onParaClick(item.index, $event)">
                 <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
               </p>
@@ -2773,7 +2729,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
           <div v-if="leafStyle && leafSlice" class="pg-leaf" :style="leafStyle" :data-pg-page="leafPageIndex">
             <h2 v-if="leafPageIndex === 0" class="chapter-title">{{ displayTitle }}</h2>
             <p v-for="item in leafSlice" :key="'l' + item.index" class="rd-para" :data-p="item.index"
-              :class="{ 'rd-para-noted': partialNoteParas.has(item.index), 'rd-para-whole-note': wholeNoteParas.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }">
+              :class="{ 'rd-para-has-note': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }">
               <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
             </p>
           </div>
@@ -2804,7 +2760,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
       <template v-else>
         <!-- 建/看笔记的唯一入口: 单击段落本体(v1.48.18 起不再有段落级徽章) -->
         <p v-for="(p, i) in paras" :key="i" class="rd-para" :data-p="i"
-          :class="{ 'rd-para-noted': partialNoteParas.has(i), 'rd-para-whole-note': wholeNoteParas.has(i), 'rd-para-active': isComposerParaWhole(i) }"
+          :class="{ 'rd-para-has-note': paraNotes.has(i), 'rd-para-active': isComposerParaWhole(i) }"
           @mousedown="onParaMouseDown" @click="onParaClick(i, $event)">
           <ParaContent :text="p" :marks="paraMarks.get(i)" />
         </p>

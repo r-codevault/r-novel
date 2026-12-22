@@ -2095,17 +2095,10 @@
     transition: background .2s ease, box-shadow .2s ease;
   }
 
-  /* 笔记锚定的段落: 持久虚线下划线(不随选中态消失) */
-  #content p.rd-para-noted {
-    text-decoration-line: underline;
-    text-decoration-style: dashed;
-    text-decoration-color: var(--accent);
-    text-decoration-thickness: 1px;
-    text-underline-offset: 5px;
-  }
-  /* 整段笔记: 只在段落最前方(首行缩进空位)放一枚「记」小标签, 不加下划线也不加背景高亮 */
-  #content p.rd-para-whole-note { position: relative; }
-  #content p.rd-para-whole-note::before {
+  /* 有笔记的段落(整段/局部/跨段统一): 只在段落最前方(首行缩进空位)放一枚「记」小标签,
+     不再给正文加下划线或背景高亮 */
+  #content p.rd-para-has-note { position: relative; }
+  #content p.rd-para-has-note::before {
     content: "记";
     position: absolute; left: 0.25em; top: 0.55em;
     padding: 0.08em 0.3em;
@@ -2130,7 +2123,7 @@
   }
   /* 整段选中时下划线已由段落提供, 行内标记只负责文字范围底色, 避免双层下划线叠加 */
   #content p.rd-para-active .rd-note-hl-active { text-decoration-line: none; }
-  /* 自定义选区笔记: 段落内只给被选中的文字加标记(整段引用仍用 .rd-para-noted) */
+  /* 正在新建笔记的选区行内高亮: 只给选中文字加底色与虚线(保存后统一改由段首「记」标签标记) */
   #content .rd-note-hl {
     text-decoration-line: underline;
     text-decoration-style: dashed;

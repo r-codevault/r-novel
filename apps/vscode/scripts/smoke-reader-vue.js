@@ -2650,7 +2650,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(composer, '单击段落应弹出新建笔记卡片');
   assert(!composer.querySelector('.nc-quote'), '新建卡片不应再显示引用行(引用在预览里看)');
   assert(para1.classList.contains('rd-para-active'), '选中段落应加虚线下划线(选中态)');
-  assert(!para1.classList.contains('rd-para-noted'), '尚无笔记时不应有持久下划线');
+  assert(!para1.classList.contains('rd-para-has-note'), '尚无笔记时不应有段首「记」标签');
   // 点卡片外任意处 → 自动关闭(该次点击的 click 也一并派发, 清"吞点击"标志); 再点段落 → 重新弹出
   document.querySelector('.chapter-title').dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
   document.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
@@ -2693,9 +2693,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     '应按书分组显示书名');
   assert(document.querySelector('.menu-item[data-menu="notes"] .menu-badge'), '侧栏入口应显示笔记角标');
   const p1After = document.querySelector('#content p[data-p="1"]');
-  assert(p1After.classList.contains('rd-para-whole-note'), '整段笔记的段落应带段首「记」小标签标记');
-  assert(!p1After.classList.contains('rd-para-noted'), '整段笔记不应再加持久虚线下划线');
-  assert(!p1After.querySelector('.rd-note-hl'), '整段笔记不应有行内背景高亮');
+  assert(p1After.classList.contains('rd-para-has-note'), '有笔记的段落应带段首「记」小标签标记');
+  assert(!p1After.querySelector('.rd-note-hl'), '已保存笔记不应有行内背景高亮');
   assert(!p1After.classList.contains('rd-para-active'), '卡片关闭后选中态下划线应消失');
   // 章分组: 在读章默认展开
   assert(document.querySelector('#notesPopup .nt-chap-group'), '书内应渲染章分组');
@@ -3373,12 +3372,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(30);
     assert(!document.querySelector('.note-composer'), '保存成功后卡片应关闭');
     const p0After = document.querySelector('#content p[data-p="0"]');
-    assert(p0After.classList.contains('rd-para-noted'), '有局部笔记的段落仍应带持久虚线下划线');
+    assert(p0After.classList.contains('rd-para-has-note'), '有局部笔记的段落应带段首「记」小标签标记');
     assert(!p0After.classList.contains('rd-para-active'), '卡片关闭后选中态应消失');
-    const savedHl = p0After.querySelector('.rd-note-hl');
-    assert(savedHl && savedHl.textContent === '丙丁戊己', '保存后段落内应保留局部高亮');
-    assert(!savedHl.classList.contains('rd-note-hl-active'), '保存后高亮不应是 active 态');
-    assert(p0After.textContent === selParas[0], '高亮切分后段落文本应保持不变');
+    assert(!p0After.querySelector('.rd-note-hl'), '保存后不应再保留行内背景高亮(统一改由「记」标签标记)');
+    assert(p0After.textContent === selParas[0], '标记切换后段落文本应保持不变');
 
     // 3) 点已有局部笔记的段落 → 带入该条预览卡片, 也显示引文预览
     p0After.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
@@ -3433,8 +3430,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     } });
     await sleep(30);
     assert(!document.querySelector('.note-composer'), '跨段笔记保存成功后卡片应关闭');
-    assert(document.querySelector('#content p[data-p="1"]').querySelector('.rd-note-hl'),
-      '跨段笔记末段应保留局部高亮');
+    assert(document.querySelector('#content p[data-p="1"]').classList.contains('rd-para-has-note'),
+      '跨段笔记覆盖的段落应带段首「记」标签');
+    assert(!document.querySelector('#content p[data-p="1"]').querySelector('.rd-note-hl'),
+      '跨段笔记保存后不应保留行内背景高亮');
 
     // 5) 清空选区 → 浮动按钮收起(复制完点别处即可)
     const p2 = document.querySelector('#content p[data-p="2"]');
@@ -3525,7 +3524,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       h.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 23, clientX: 10, clientY: 10 }));
       await sleep(10);
       for (let i = 0; i < targets.length; i += 1) {
-        const t = targets[i];
+        // 允许传 thunk: 拖动中段落会被高亮重新切分文本节点, 每次移动前现取最新节点
+        const t = typeof targets[i] === 'function' ? targets[i]() : targets[i];
         mockCaret = { startContainer: t.node, startOffset: t.offset, collapsed: true };
         win.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 23, clientX: 30 + i, clientY: 20 }));
         await sleep(30);
@@ -3598,8 +3598,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(!document.querySelector('.note-composer'), '保存成功后卡片应关闭');
     assert(document.querySelectorAll('[data-note-handle]').length === 0, '卡片关闭后气泡指针应消失');
     const hp0c = document.querySelector('#content p[data-p="0"]');
-    assert(hp0c.querySelector('.rd-note-hl') && hp0c.querySelector('.rd-note-hl').textContent === '甲乙丙丁',
-      '保存后应保留局部高亮');
+    assert(hp0c.classList.contains('rd-para-has-note'), '保存后段落应带段首「记」标签');
+    assert(!hp0c.querySelector('.rd-note-hl'), '保存后不应保留行内背景高亮');
 
     // 3) 点已有笔记段落 → 查看卡片不显示气泡指针(引文不可改)
     hp0c.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
@@ -3687,8 +3687,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(30);
     assert(!document.querySelector('.note-composer'), '跨段气泡指针笔记保存成功后卡片应关闭');
     assert(document.querySelectorAll('[data-note-handle]').length === 0, '保存后气泡指针应消失');
-    assert(document.querySelector('#content p[data-p="2"]').querySelector('.rd-note-hl').textContent === '第三',
-      '保存后末段应保留局部高亮');
+    assert(document.querySelector('#content p[data-p="2"]').classList.contains('rd-para-has-note'),
+      '保存后末段应带段首「记」标签');
+    assert(!document.querySelector('#content p[data-p="2"]').querySelector('.rd-note-hl'),
+      '保存后末段不应保留行内背景高亮');
 
     // 4.5) 手柄越过另一侧: 终点向上拖过起点后互换角色并继续当起点; 反向亦然
     const hp3x = document.querySelector('#content p[data-p="3"]');
@@ -3697,15 +3699,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(50);
     assert(document.querySelectorAll('[data-note-handle]').length === 2, '前置: 第 4 段应出现两端手柄');
     // 终点从第 4 段起点向上拖过起点到第 1 段偏移 2, 再继续拖到偏移 4 (跨越后仍在拖动, 应作用在新起点)
-    await dragHandleMoves('end', [pointAt(document.querySelector('#content p[data-p="0"]'), 2),
-      pointAt(document.querySelector('#content p[data-p="0"]'), 4)]);
+    await dragHandleMoves('end', [() => pointAt(document.querySelector('#content p[data-p="0"]'), 2),
+      () => pointAt(document.querySelector('#content p[data-p="0"]'), 4)]);
     let crossCard = document.querySelector('.note-composer');
     let crossQuote = crossCard && crossCard.querySelector('.nc-sel-quote') ? crossCard.querySelector('.nc-sel-quote').textContent : '';
     assert(crossQuote.includes(hParas[0].slice(4)) && !crossQuote.includes('丙丁')
       && crossQuote.includes(hParas[1]) && crossQuote.includes(hParas[2]) && !crossQuote.includes('第四段'),
       '终点手柄向上越过起点后应互换角色, 选区变为第 1 段偏移 4 到原起点(实际: ' + JSON.stringify(crossQuote) + ')');
     // 反向: 起点向下拖过终点到第 4 段偏移 3 → 选区变为 第 4 段 0..3
-    await dragHandleMoves('start', [pointAt(document.querySelector('#content p[data-p="3"]'), 3)]);
+    await dragHandleMoves('start', [() => pointAt(document.querySelector('#content p[data-p="3"]'), 3)]);
     crossCard = document.querySelector('.note-composer');
     crossQuote = crossCard && crossCard.querySelector('.nc-sel-quote') ? crossCard.querySelector('.nc-sel-quote').textContent : '';
     assert(crossQuote.includes('引文：第四段'), '起点手柄向下越过终点后应互换角色并选中「第四段」(实际: ' + JSON.stringify(crossQuote) + ')');
