@@ -1939,6 +1939,12 @@
     border: 1px solid var(--chrome-border); border-radius: 10px;
     box-shadow: 0 12px 32px var(--shadow-color, rgba(0,0,0,.28));
   }
+  /* 拖动气泡指针期间卡片暂隐(保留布局尺寸, 避免反复量高/重排); 松手后统一刷新位置再回显 */
+  .note-composer.is-dragging {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
   .nc-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
   .nc-title { font-size: var(--ui-font); font-weight: 600; color: var(--accent); }
   .nc-chap {
@@ -2012,31 +2018,45 @@
   }
   .note-sel-btn:hover { background: var(--accent); color: var(--accent-fg); }
 
-  /* 气泡指针: 选中段落/新建选区后在引文前后出现, 拖动自由调整引用范围(可跨段)。
-     层级高于笔记卡片(46): 终点指针在段落末尾右下方时可能落在卡片上方区域, 必须可点可拖 */
+  /* 引文起止手柄: 起点是「、终点是」—— 手柄就是中文引号本身, 不再是实心圆球加尖角。
+     1px 细线把引号指回文字边界; 描边跟 --accent, 7 套预设/省份/节气/节日主题自动跟随。
+     层级高于笔记卡片(46): 终点手柄在段落末尾右下方时可能落在卡片上方区域, 必须可点可拖 */
   .note-sel-handle {
     position: fixed; z-index: 48;
     box-sizing: border-box;
-    width: 20px; height: 20px; padding: 0;
-    background: var(--accent); border: 2px solid var(--bg);
-    border-radius: 50%;
-    box-shadow: 0 3px 10px var(--shadow-color, rgba(0, 0, 0, .28));
+    width: 22px; height: 22px; padding: 0;
+    background: none; border: 0;
     cursor: grab; touch-action: none;
-    transform: translate(-50%, -100%);
+    /* --dx: JS 给的 left 是盒子中心, 这里把引号的竖笔平移回引文边界上 */
+    --dx: 0px;
+    transform: translate(-50%, -100%) translateX(var(--dx));
+  }
+  /* 命中区比图形大一圈(30×30), 图形本身保持 18px 不压字 */
+  .note-sel-handle::before { content: ""; position: absolute; inset: -4px; }
+  .note-sel-handle svg {
+    display: block; width: 18px; height: 18px; margin: 0 auto;
+    fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: square;
+    transition: transform .12s ease; transform-origin: center;
+    pointer-events: none;
   }
   .note-sel-handle::after {
-    content: ""; position: absolute; left: 50%; top: 100%;
-    transform: translateX(-50%);
-    border: 5px solid transparent; border-top-color: var(--accent);
-    border-bottom-width: 0;
+    content: ""; position: absolute; top: 100%; width: 1px; height: 5px;
+    background: var(--accent); opacity: .55;
+    transition: opacity .12s ease, height .12s ease;
   }
-  .note-sel-handle.below { transform: translate(-50%, 0); }
-  .note-sel-handle.below::after {
-    top: auto; bottom: 100%;
-    border-top-color: transparent; border-bottom-color: var(--accent);
-    border-top-width: 0; border-bottom-width: 5px;
-  }
+  /* 起点「: 竖笔在盒子左起 6px, 盒子中心比引文左边界偏左 7px */
+  .note-sel-handle-start { --dx: 7px; }
+  .note-sel-handle-start::after { left: 6px; }
+  /* 终点」: 竖笔在盒子左起 16px, 盒子中心比引文右边界偏右 11px */
+  .note-sel-handle-end { --dx: -11px; }
+  .note-sel-handle-end::after { left: 16px; }
+  .note-sel-handle.below { transform: translate(-50%, 0) translateX(var(--dx)); }
+  .note-sel-handle.below::after { top: auto; bottom: 100%; }
+  .note-sel-handle:hover svg { transform: scale(1.14); }
+  .note-sel-handle:hover::after { opacity: 1; height: 6px; }
   .note-sel-handle:active { cursor: grabbing; }
+  .note-sel-handle:active svg { transform: scale(1.26); }
+  .note-sel-handle:active::after { opacity: 1; height: 7px; }
   /* 拖动气泡指针期间: 禁止误拖出文本选区 */
   html.note-handle-dragging, html.note-handle-dragging #reader, html.note-handle-dragging #content,
   html.note-handle-dragging #content * {

@@ -2007,19 +2007,19 @@ function setComposerAvoid(rects: { left: number; top: number; right: number; bot
 }
 
 /** 重新计算两个气泡指针的位置; 找不到卡片引文范围/段落未渲染 → 隐藏 */
-function updateHandlePositions(): void {
+function updateHandlePositions(withAvoid = true): void {
   const cr = composerRange();
-  if (!cr) { handlePos.value = null; setComposerAvoid([]); return; }
+  if (!cr) { handlePos.value = null; if (withAvoid) { setComposerAvoid([]); } return; }
   const spEl = findParaEl(cr.startPara);
   const epEl = cr.endPara === cr.startPara ? spEl : findParaEl(cr.endPara);
-  if (!spEl || !epEl) { handlePos.value = null; setComposerAvoid([]); return; }
+  if (!spEl || !epEl) { handlePos.value = null; if (withAvoid) { setComposerAvoid([]); } return; }
   // 无布局环境(如 happy-dom 测试)拿不到 Range 矩形: 用占位坐标仍渲染手柄; 真实浏览器不可见时隐藏
   const contentBox = contentRef.value ? contentRef.value.getBoundingClientRect() : null;
   const hasLayout = !!(contentBox && (contentBox.width > 0 || contentBox.height > 0));
   const fallback = hasLayout ? null : { x: 0, top: 40, bottom: 58 };
   const sr = caretRectIn(spEl, cr.startOffset) || fallback;
   const er = caretRectIn(epEl, cr.endOffset) || fallback;
-  if (!sr || !er) { handlePos.value = null; setComposerAvoid([]); return; }
+  if (!sr || !er) { handlePos.value = null; if (withAvoid) { setComposerAvoid([]); } return; }
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
   // 起点指针: 段落开头左上方, 尖角朝下指向文字; 顶部放不下翻到文字下方(尖角朝上)
@@ -2044,10 +2044,13 @@ function updateHandlePositions(): void {
   };
   const next = { start: placeStart(sr), end: placeEnd(er) };
   handlePos.value = next;
-  setComposerAvoid([handleRectOf(next.start), handleRectOf(next.end)]);
+  // 拖动指针期间卡片隐藏, 不必每帧写入避让矩形(松开后统一算一次, 避免卡片反复重排)
+  if (withAvoid) { setComposerAvoid([handleRectOf(next.start), handleRectOf(next.end)]); }
 }
 
 function scheduleHandleUpdate(): void {
+  // 拖动期间由 rAF 节流更新指针位置; 卡片锚点/避让留到松开后统一刷新
+  if (state.noteComposer && state.noteComposer.handleDragging) { return; }
   void nextTick(function () { updateHandlePositions(); });
 }
 
@@ -2079,8 +2082,20 @@ function caretTargetAt(x: number, y: number): { para: number; offset: number } |
   return { para: idx, offset: textOffsetIn(el, node, offset) };
 }
 
+/** 把当前选区范围写回卡片锚点(弹窗据此定位), 供点「记笔记」打开卡片和指针拖动松手时统一调用 */
+function syncComposerAnchor(range: NoteTextRange): void {
+  const c = state.noteComposer;
+  if (!c) { return; }
+  const anchor = selectionAnchor(range);
+  if (!anchor) { return; }
+  c.anchorTop = anchor.top;
+  c.anchorBottom = anchor.bottom;
+  c.anchorLeft = anchor.left;
+  c.anchorRight = anchor.right;
+}
+
 /** 拖动气泡指针更新引文范围: 起点不能越过终点, 终点不能越过起点; 支持跨段 */
-function applyHandleTarget(which: 'start' | 'end', x: number, y: number): void {
+function applyHandleTarget(which: 'start' | 'end', x: number, y: number, syncAnchor = true): void {
   const cr = composerRange();
   const c = state.noteComposer;
   const ch = state.chapter;
@@ -2105,14 +2120,8 @@ function applyHandleTarget(which: 'start' | 'end', x: number, y: number): void {
   c.startOffset = next.startOffset;
   c.endOffset = next.endOffset;
   c.quote = quote;
-  // 选区范围变了(尤其拖气泡指针跨段/向下选中更多文本) → 同步刷新卡片锚点, 让弹窗跟着整段范围重新定位
-  const anchor = selectionAnchor(next);
-  if (anchor) {
-    c.anchorTop = anchor.top;
-    c.anchorBottom = anchor.bottom;
-    c.anchorLeft = anchor.left;
-    c.anchorRight = anchor.right;
-  }
+  // 拖动过程中卡片隐藏, 锚点/避让留到松手统一算; 非拖动路径(如测试直接调用)照旧刷新
+  if (syncAnchor) { syncComposerAnchor(next); }
 }
 
 function startHandleDrag(which: 'start' | 'end', e: PointerEvent): void {
@@ -2121,21 +2130,53 @@ function startHandleDrag(which: 'start' | 'end', e: PointerEvent): void {
   if (e.cancelable) { e.preventDefault(); }
   e.stopPropagation();
   handleDrag = { which: which, pointerId: typeof e.pointerId === 'number' ? e.pointerId : 1 };
+  pendingDragMove = null;
   document.documentElement.classList.add('note-handle-dragging');
 }
+
+/** 拖动期间用 rAF 节流: 每帧最多更新一次引文范围与指针位置, 不更新卡片锚点/避让 */
+let dragRaf = 0;
+let pendingDragMove: { x: number; y: number } | null = null;
+
+function flushHandleDragMove(): void {
+  dragRaf = 0;
+  if (!handleDrag) { return; }
+  const pos = pendingDragMove;
+  pendingDragMove = null;
+  if (!pos) { return; }
+  const c = state.noteComposer;
+  if (!c) { return; }
+  // 首次真正移动时才隐藏卡片(指针本身跟随文本光标移动)
+  if (!c.handleDragging) { c.handleDragging = true; }
+  applyHandleTarget(handleDrag.which, pos.x, pos.y, false);
+  updateHandlePositions(false);
+}
+
 function onHandlePointerMove(e: PointerEvent): void {
   if (!handleDrag) { return; }
   if (typeof e.pointerId === 'number' && handleDrag.pointerId !== e.pointerId) { return; }
   if (e.cancelable) { e.preventDefault(); }
-  applyHandleTarget(handleDrag.which, e.clientX, e.clientY);
-  scheduleHandleUpdate();
+  pendingDragMove = { x: e.clientX, y: e.clientY };
+  if (!dragRaf) { dragRaf = requestAnimationFrame(flushHandleDragMove); }
 }
 function onHandlePointerUp(e?: PointerEvent): void {
   if (!handleDrag) { return; }
   if (e && typeof e.pointerId === 'number' && handleDrag.pointerId !== e.pointerId) { return; }
+  const which = handleDrag.which;
+  const pending = pendingDragMove;
   handleDrag = null;
+  pendingDragMove = null;
+  if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
   document.documentElement.classList.remove('note-handle-dragging');
-  scheduleHandleUpdate();
+  // 松手: 先落定最后一次拖动位置, 再统一重算锚点/指针/避让, 最后回显卡片(避免停在旧位置闪一下)
+  if (pending && state.noteComposer) {
+    applyHandleTarget(which, pending.x, pending.y, false);
+    const cr = composerRange();
+    if (cr) { syncComposerAnchor(cr); }
+  }
+  updateHandlePositions(true);
+  const c = state.noteComposer;
+  if (c && c.handleDragging) { c.handleDragging = false; }
 }
 
 /** mousedown 时是否已有文本选区(拖选复制/查词时不应弹卡片) */
@@ -2520,6 +2561,9 @@ onUnmounted(function () {
   window.removeEventListener('pointercancel', onHandlePointerUp);
   window.removeEventListener('resize', scheduleHandleUpdate);
   handleDrag = null;
+  pendingDragMove = null;
+  if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+  if (state.noteComposer && state.noteComposer.handleDragging) { state.noteComposer.handleDragging = false; }
   handlePos.value = null;
   document.documentElement.classList.remove('note-handle-dragging');
   if (selTimer) { clearTimeout(selTimer); selTimer = null; }
@@ -2714,12 +2758,16 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
         :class="{ below: handlePos.start.below }"
         :style="{ left: handlePos.start.left + 'px', top: handlePos.start.top + 'px' }"
         aria-label="拖动调整引文起点" title="拖动调整引文起点"
-        @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('start', $event)"></button>
+        @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('start', $event)">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4h10M4 4v9" /></svg>
+      </button>
       <button type="button" class="note-sel-handle note-sel-handle-end" data-note-handle="end"
         :class="{ below: handlePos.end.below }"
         :style="{ left: handlePos.end.left + 'px', top: handlePos.end.top + 'px' }"
         aria-label="拖动调整引文终点" title="拖动调整引文终点"
-        @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('end', $event)"></button>
+        @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('end', $event)">
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M14 14H4M14 14V5" /></svg>
+      </button>
     </template>
   </main>
 </template>

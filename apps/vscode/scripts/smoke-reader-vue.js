@@ -3495,8 +3495,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(10);
       win.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 21, clientX: 30, clientY: 20 }));
       await sleep(30);
+      // 拖动期间卡片暂隐(类名 is-dragging), 指针位置照常跟随; 松手后回显并重算位置
+      const dragCard = document.querySelector('.note-composer');
+      assert(dragCard && dragCard.classList.contains('is-dragging'), '拖动气泡指针期间卡片应暂隐');
       win.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, pointerId: 21, clientX: 30, clientY: 20 }));
       await sleep(30);
+      const upCard = document.querySelector('.note-composer');
+      assert(!upCard || !upCard.classList.contains('is-dragging'), '松开气泡指针后卡片应回显');
     };
 
     // 1) 单击段落(整段引用) → 卡片 + 两端气泡指针 + 引文预览

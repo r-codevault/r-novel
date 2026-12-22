@@ -157,6 +157,8 @@ export interface NoteComposerState {
   anchorRight?: number;
   /** 需要避开的矩形(气泡指针起止位置), 卡片定位优先不覆盖它们 */
   avoid?: { left: number; top: number; right: number; bottom: number }[];
+  /** 正在拖动气泡指针: 卡片暂隐, 松开后统一重算锚点/定位再回显(避免拖动中频繁重排掉帧) */
+  handleDragging?: boolean;
   error?: string;
 }
 

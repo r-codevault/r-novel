@@ -72,6 +72,8 @@ watch(function () { return !!state.noteComposer; }, function (open) {
 
 function focusInput(): void {
   nextTick(function () {
+    // 拖动气泡指针期间不抢焦点/不重排文本域(卡片暂隐, 松手后自然可见)
+    if (state.noteComposer && state.noteComposer.handleDragging) { return; }
     const el = textRef.value;
     if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   });
@@ -101,7 +103,14 @@ watch(function () {
   const c = state.noteComposer;
   if (!c) { return ''; }
   return [c.phase, c.editId || '', (c.text || '').length, (c.quote || '').length, c.error ? 1 : 0].join('|');
-}, function () { void nextTick(measureCard); });
+}, function () {
+  // 拖动气泡指针期间卡片隐藏, 引文每帧变化不必反复量高; 松手回显前由 handleDragging 监听补量
+  if (state.noteComposer && state.noteComposer.handleDragging) { return; }
+  void nextTick(measureCard);
+});
+watch(function () { return !!(state.noteComposer && state.noteComposer.handleDragging); }, function (dragging, was) {
+  if (was && !dragging) { void nextTick(measureCard); }
+});
 
 function cancel(): void {
   state.noteComposer = null;
@@ -197,7 +206,8 @@ function onKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <div v-if="comp" ref="cardRef" class="note-composer" :style="cardStyle" @click.stop @keydown="onKeydown">
+  <div v-if="comp" ref="cardRef" class="note-composer" :class="{ 'is-dragging': comp.handleDragging }"
+    :aria-hidden="comp.handleDragging ? 'true' : undefined" :style="cardStyle" @click.stop @keydown="onKeydown">
     <div class="nc-head">
       <span class="nc-title">{{ comp.phase === 'viewing' ? '笔记' : (comp.editId ? '编辑笔记' : '新建笔记') }}</span>
       <span class="spacer"></span>
