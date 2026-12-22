@@ -6,7 +6,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { previewAddLayout, layoutViewportWidth } from '../../../core/src/overlayLayout';
 import { send, state, gotoChapter, prefetchChapter, peekChapter, type NoteItem } from '../composables/vscode';
-import { findParagraph, resolveNoteRange, trimNoteRange, type NoteTextRange, type ResolvedNoteRange } from '../../../core/src/noteAnchor';
+import { findParagraph, buildNoteQuote, resolveNoteRange, trimNoteRange, type NoteTextRange, type ResolvedNoteRange } from '../../../core/src/noteAnchor';
 import ParaContent from './ParaContent.vue';
 import { pagedChapterTitle } from '../composables/catalog';
 import { persistSettings, CONTENT_WIDTH, peekSuppressParaClick, setSuppressParaClick, setPagedProgressReader, sendProgress } from '../store';
@@ -1631,6 +1631,39 @@ const paraNotes = computed<Map<number, NoteItem[]>>(function () {
 
 interface ParaMark { start: number; end: number; active?: boolean }
 
+interface ComposerRange extends NoteTextRange {
+  /** true = 单击段落整段引用(尚未拖动气泡指针) */
+  whole: boolean;
+}
+
+/**
+ * 正在新建笔记(无 editId)时的当前引文范围:
+ *  - 有显式偏移(拖选文字 / 拖动气泡指针) → 直接用
+ *  - 无偏移(单击段落整段引用) → 段落去掉首尾空白后的整段范围(气泡指针落在文字两端)
+ * 查看/编辑已有笔记返回 null(引文不可改)
+ */
+function composerRange(): ComposerRange | null {
+  const c = state.noteComposer;
+  const ch = state.chapter;
+  if (!c || !ch || c.chapterTitle !== ch.title) { return null; }
+  if (c.editId || (c.phase !== 'composing' && c.phase !== 'saving')) { return null; }
+  const paras = ch.paragraphs;
+  if (!paras.length) { return null; }
+  if (typeof c.startOffset === 'number' && typeof c.endOffset === 'number'
+    && Number.isFinite(c.startOffset) && Number.isFinite(c.endOffset)) {
+    const sp = Math.max(0, Math.min(paras.length - 1, c.paragraphIndex));
+    const ep = Math.max(0, Math.min(paras.length - 1,
+      typeof c.endParagraphIndex === 'number' ? c.endParagraphIndex : sp));
+    return { startPara: sp, startOffset: c.startOffset, endPara: ep, endOffset: c.endOffset, whole: false };
+  }
+  const sp = Math.max(0, Math.min(paras.length - 1, c.paragraphIndex));
+  const trimmed = trimNoteRange(paras, {
+    startPara: sp, startOffset: 0, endPara: sp, endOffset: (paras[sp] || '').length,
+  });
+  if (!trimmed) { return null; }
+  return { ...trimmed.range, whole: true };
+}
+
 /** 段落内局部选区标记: 已有局部笔记 + 正在新建的选区(整段引用走 .rd-para-noted, 不重复行内标记) */
 const paraMarks = computed<Map<number, ParaMark[]>>(function () {
   const ch = state.chapter;
@@ -1658,28 +1691,30 @@ const paraMarks = computed<Map<number, ParaMark[]>>(function () {
       }
     }
   }
-  const c = state.noteComposer;
-  if (c && c.chapterTitle === ch.title && typeof c.startOffset === 'number' && typeof c.endOffset === 'number') {
-    const sp = c.paragraphIndex;
-    const ep = typeof c.endParagraphIndex === 'number' ? c.endParagraphIndex : sp;
-    for (let i = sp; i <= ep; i += 1) {
-      const len = (paras[i] || '').length;
-      const s = i === sp ? c.startOffset : 0;
-      const e = i === ep ? c.endOffset : len;
-      push(i, s, e, true);
+  const cr = composerRange();
+  if (cr) {
+    const wholeSingle = cr.startPara === cr.endPara && cr.startOffset <= 0
+      && cr.endOffset >= (paras[cr.startPara] || '').length;
+    if (!wholeSingle) {
+      for (let i = cr.startPara; i <= cr.endPara; i += 1) {
+        const len = (paras[i] || '').length;
+        const s = i === cr.startPara ? cr.startOffset : 0;
+        const e = i === cr.endPara ? cr.endOffset : len;
+        push(i, s, e, true);
+      }
     }
   }
   return out;
 });
 
-/** 正在新建/查看/编辑笔记覆盖的段落 → 高亮虚线下划线 */
-function isComposerPara(index: number): boolean {
-  const c = state.noteComposer;
+/** 整段选中(单击段落且未拖指针 / 选区正好覆盖整段)才给段落加虚线下划线; 局部选区只做行内高亮 */
+function isComposerParaWhole(index: number): boolean {
+  const cr = composerRange();
+  if (!cr) { return false; }
+  if (cr.startPara !== cr.endPara || cr.startPara !== index) { return false; }
   const ch = state.chapter;
-  if (!c || !ch || c.chapterTitle !== ch.title) { return false; }
-  const sp = c.paragraphIndex;
-  const ep = typeof c.endParagraphIndex === 'number' ? c.endParagraphIndex : sp;
-  return index >= sp && index <= ep;
+  const len = ch ? (ch.paragraphs[index] || '').length : 0;
+  return cr.startOffset <= 0 && cr.endOffset >= len;
 }
 
 // ---- 自定义选区: 拖选文字 → 浮动「记笔记」按钮 → 以选区为引文 ----
@@ -1871,6 +1906,180 @@ function openNoteFromSelection(): void {
   setSuppressParaClick(false);
   const sel = window.getSelection ? window.getSelection() : null;
   if (sel) { try { sel.removeAllRanges(); } catch { /* 忽略 */ } }
+}
+
+// ---- 气泡指针: 选中段落/新建选区后在引文前后出现, 拖动自由调整引用范围(可跨段) ----
+interface HandlePoint { left: number; top: number; below: boolean }
+const handlePos = ref<{ start: HandlePoint; end: HandlePoint } | null>(null);
+
+/** 在当前渲染层里找段落元素(分页/3D 有多层重复 DOM, 优先取有实际布局的第一个) */
+function findParaEl(index: number): HTMLElement | null {
+  if (!contentRef.value) { return null; }
+  const list = contentRef.value.querySelectorAll('.rd-para[data-p="' + index + '"]');
+  let fallback: HTMLElement | null = null;
+  for (let i = 0; i < list.length; i += 1) {
+    const el = list[i] as HTMLElement;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 || r.height > 0) { return el; }
+    if (!fallback) { fallback = el; }
+  }
+  return fallback;
+}
+
+/** 段落纯文本偏移 → (文本节点, 节点内偏移); 找不到返回 null */
+function textPointIn(el: HTMLElement, charOffset: number): { node: Node; offset: number } | null {
+  let rest = Math.max(0, Math.floor(charOffset));
+  let last: Node | null = null;
+  let lastLen = 0;
+  let found: { node: Node; offset: number } | null = null;
+  const walk = function (n: Node): void {
+    if (found) { return; }
+    if (n.nodeType === 3) {
+      const len = (n.nodeValue || '').length;
+      if (len === 0) { return; } // 跳过 Vue 片段占位的空文本节点(否则 offset 0 会落到空节点上量不到位置)
+      last = n; lastLen = len;
+      if (rest <= len) { found = { node: n, offset: rest }; return; }
+      rest -= len;
+      return;
+    }
+    const kids = n.childNodes || [];
+    for (let i = 0; i < kids.length; i += 1) { walk(kids[i]); if (found) { break; } }
+  };
+  walk(el);
+  if (found) { return found; }
+  if (last) { return { node: last, offset: lastLen }; }
+  return null;
+}
+
+/** 段落某偏移处的光标矩形(气泡指针定位用) */
+function caretRectIn(el: HTMLElement, charOffset: number): { x: number; top: number; bottom: number } | null {
+  const pt = textPointIn(el, charOffset);
+  if (!pt) { return null; }
+  try {
+    const r = document.createRange();
+    r.setStart(pt.node, pt.offset);
+    r.collapse(true);
+    const rr = r.getBoundingClientRect();
+    if (rr && (rr.top || rr.bottom || rr.left || rr.width || rr.height)) {
+      return { x: rr.left, top: rr.top, bottom: rr.bottom };
+    }
+  } catch { /* 忽略 */ }
+  const er = el.getBoundingClientRect();
+  if (er && (er.width || er.height)) {
+    return { x: er.left, top: er.top, bottom: er.top + Math.min(er.height, 24) };
+  }
+  return null;
+}
+
+/** 重新计算两个气泡指针的位置; 找不到卡片引文范围/段落未渲染 → 隐藏 */
+function updateHandlePositions(): void {
+  const cr = composerRange();
+  if (!cr) { handlePos.value = null; return; }
+  const spEl = findParaEl(cr.startPara);
+  const epEl = cr.endPara === cr.startPara ? spEl : findParaEl(cr.endPara);
+  if (!spEl || !epEl) { handlePos.value = null; return; }
+  // 无布局环境(如 happy-dom 测试)拿不到 Range 矩形: 用占位坐标仍渲染手柄; 真实浏览器不可见时隐藏
+  const contentBox = contentRef.value ? contentRef.value.getBoundingClientRect() : null;
+  const hasLayout = !!(contentBox && (contentBox.width > 0 || contentBox.height > 0));
+  const fallback = hasLayout ? null : { x: 0, top: 40, bottom: 58 };
+  const sr = caretRectIn(spEl, cr.startOffset) || fallback;
+  const er = caretRectIn(epEl, cr.endOffset) || fallback;
+  if (!sr || !er) { handlePos.value = null; return; }
+  const vw = window.innerWidth || 1024;
+  const vh = window.innerHeight || 768;
+  const place = function (r: { x: number; top: number; bottom: number }, isStart: boolean): HandlePoint {
+    let left = isStart ? r.x - 2 : r.x + 2;
+    left = Math.max(12, Math.min(left, vw - 12));
+    let below = false;
+    let top = r.top - 6;
+    if (top < 30) { below = true; top = r.bottom + 6; }
+    top = Math.max(6, Math.min(top, vh - 6));
+    return { left: Math.round(left), top: Math.round(top), below: below };
+  };
+  handlePos.value = { start: place(sr, true), end: place(er, false) };
+}
+
+function scheduleHandleUpdate(): void {
+  void nextTick(function () { updateHandlePositions(); });
+}
+
+interface HandleDrag { which: 'start' | 'end'; pointerId: number }
+let handleDrag: HandleDrag | null = null;
+
+/** 从视口坐标取光标所在的正文段落与段内偏移(拖气泡指针用) */
+function caretTargetAt(x: number, y: number): { para: number; offset: number } | null {
+  const doc = document as Document & {
+    caretRangeFromPoint?: (px: number, py: number) => Range | null;
+    caretPositionFromPoint?: (px: number, py: number) => { offsetNode: Node; offset: number } | null;
+  };
+  let node: Node | null = null;
+  let offset = 0;
+  try {
+    if (typeof doc.caretRangeFromPoint === 'function') {
+      const r = doc.caretRangeFromPoint(x, y);
+      if (r) { node = r.startContainer; offset = r.startOffset; }
+    } else if (typeof doc.caretPositionFromPoint === 'function') {
+      const p = doc.caretPositionFromPoint(x, y);
+      if (p) { node = p.offsetNode; offset = p.offset; }
+    }
+  } catch { return null; }
+  if (!node) { return null; }
+  const el = paraElementOf(node);
+  if (!el) { return null; }
+  const idx = Number(el.getAttribute('data-p'));
+  if (!Number.isFinite(idx)) { return null; }
+  return { para: idx, offset: textOffsetIn(el, node, offset) };
+}
+
+/** 拖动气泡指针更新引文范围: 起点不能越过终点, 终点不能越过起点; 支持跨段 */
+function applyHandleTarget(which: 'start' | 'end', x: number, y: number): void {
+  const cr = composerRange();
+  const c = state.noteComposer;
+  const ch = state.chapter;
+  if (!cr || !c || !ch) { return; }
+  const target = caretTargetAt(x, y);
+  if (!target) { return; }
+  const paras = ch.paragraphs;
+  const para = Math.max(0, Math.min(paras.length - 1, target.para));
+  const offset = Math.max(0, Math.min((paras[para] || '').length, target.offset));
+  let next: NoteTextRange;
+  if (which === 'start') {
+    if (para > cr.endPara || (para === cr.endPara && offset >= cr.endOffset)) { return; }
+    next = { startPara: para, startOffset: offset, endPara: cr.endPara, endOffset: cr.endOffset };
+  } else {
+    if (para < cr.startPara || (para === cr.startPara && offset <= cr.startOffset)) { return; }
+    next = { startPara: cr.startPara, startOffset: cr.startOffset, endPara: para, endOffset: offset };
+  }
+  const quote = buildNoteQuote(paras, next);
+  if (!quote) { return; }
+  c.paragraphIndex = next.startPara;
+  c.endParagraphIndex = next.endPara;
+  c.startOffset = next.startOffset;
+  c.endOffset = next.endOffset;
+  c.quote = quote;
+}
+
+function startHandleDrag(which: 'start' | 'end', e: PointerEvent): void {
+  if (!composerRange()) { return; }
+  if (typeof e.button === 'number' && e.button !== 0) { return; }
+  if (e.cancelable) { e.preventDefault(); }
+  e.stopPropagation();
+  handleDrag = { which: which, pointerId: typeof e.pointerId === 'number' ? e.pointerId : 1 };
+  document.documentElement.classList.add('note-handle-dragging');
+}
+function onHandlePointerMove(e: PointerEvent): void {
+  if (!handleDrag) { return; }
+  if (typeof e.pointerId === 'number' && handleDrag.pointerId !== e.pointerId) { return; }
+  if (e.cancelable) { e.preventDefault(); }
+  applyHandleTarget(handleDrag.which, e.clientX, e.clientY);
+  scheduleHandleUpdate();
+}
+function onHandlePointerUp(e?: PointerEvent): void {
+  if (!handleDrag) { return; }
+  if (e && typeof e.pointerId === 'number' && handleDrag.pointerId !== e.pointerId) { return; }
+  handleDrag = null;
+  document.documentElement.classList.remove('note-handle-dragging');
+  scheduleHandleUpdate();
 }
 
 /** mousedown 时是否已有文本选区(拖选复制/查词时不应弹卡片) */
@@ -2198,6 +2407,15 @@ function onPagedResize(): void {
 watch(function () { return state.chapter; }, function () { hideSelectionPopover(); });
 watch(function () { return state.noteComposer; }, function (c) { if (c) { hideSelectionPopover(); } });
 
+// 气泡指针: 卡片引文范围 / 排版变化后重新定位
+watch(function () {
+  const c = state.noteComposer;
+  if (!c) { return ''; }
+  return [c.phase, c.editId || '', c.chapterTitle, c.paragraphIndex, c.endParagraphIndex, c.startOffset, c.endOffset].join('|');
+}, function () { scheduleHandleUpdate(); });
+watch(function () { return state.chapter; }, function () { scheduleHandleUpdate(); });
+watch(function () { return pagedState.page + ':' + pagedState.total; }, function () { scheduleHandleUpdate(); });
+
 // ---------------------------------------------------------------- 按住拖动滚动
 /** 拖动滚动句柄(鼠标/触屏都能用; 直接拖选文字走原生行为不受影响) */
 let dragScroll: DragScrollHandle | null = null;
@@ -2209,6 +2427,11 @@ onMounted(function () {
   document.addEventListener('keyup', onDocKeyUp);
   document.addEventListener('selectionchange', onDocSelectionChange);
   window.addEventListener('scroll', hideSelectionPopover, true);
+  // 气泡指针拖动(拖过正文时跟手更新引文范围)
+  window.addEventListener('pointermove', onHandlePointerMove);
+  window.addEventListener('pointerup', onHandlePointerUp);
+  window.addEventListener('pointercancel', onHandlePointerUp);
+  window.addEventListener('resize', scheduleHandleUpdate);
   dragScroll = installDragScroll({
     // 拖动时给 <html> 挂类名: 临时禁掉正文选区 + 抓取手型光标(松手即还原)
     onDragStart: function () { document.documentElement.classList.add('drag-scrolling'); },
@@ -2235,6 +2458,13 @@ onUnmounted(function () {
   document.removeEventListener('keyup', onDocKeyUp);
   document.removeEventListener('selectionchange', onDocSelectionChange);
   window.removeEventListener('scroll', hideSelectionPopover, true);
+  window.removeEventListener('pointermove', onHandlePointerMove);
+  window.removeEventListener('pointerup', onHandlePointerUp);
+  window.removeEventListener('pointercancel', onHandlePointerUp);
+  window.removeEventListener('resize', scheduleHandleUpdate);
+  handleDrag = null;
+  handlePos.value = null;
+  document.documentElement.classList.remove('note-handle-dragging');
   if (selTimer) { clearTimeout(selTimer); selTimer = null; }
   selPopover.value = null;
   if (unbindReel) { unbindReel(); unbindReel = null; }
@@ -2312,7 +2542,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <h2 v-if="flipBaseHasTitle" class="chapter-title">{{ flipBaseTitle }}</h2>
             <template v-if="flipBaseSlice">
               <p v-for="item in flipBaseSlice" :key="'b' + item.index" class="rd-para" :data-p="item.index"
-                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerPara(item.index) }"
+                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
                 @mousedown="onParaMouseDown" @click="onParaClick(item.index, $event)">
                 <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
               </p>
@@ -2353,7 +2583,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <h2 v-if="basePageIndex === 0" class="chapter-title">{{ displayTitle }}</h2>
             <template v-if="baseSlice">
               <p v-for="item in baseSlice" :key="'b' + item.index" class="rd-para" :data-p="item.index"
-                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerPara(item.index) }"
+                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }"
                 @mousedown="onParaMouseDown" @click="onParaClick(item.index, $event)">
                 <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
               </p>
@@ -2363,7 +2593,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
           <div v-if="leafStyle && leafSlice" class="pg-leaf" :style="leafStyle" :data-pg-page="leafPageIndex">
             <h2 v-if="leafPageIndex === 0" class="chapter-title">{{ displayTitle }}</h2>
             <p v-for="item in leafSlice" :key="'l' + item.index" class="rd-para" :data-p="item.index"
-              :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerPara(item.index) }">
+              :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerParaWhole(item.index) }">
               <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
             </p>
           </div>
@@ -2394,7 +2624,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
       <template v-else>
         <!-- 建/看笔记的唯一入口: 单击段落本体(v1.48.18 起不再有段落级徽章) -->
         <p v-for="(p, i) in paras" :key="i" class="rd-para" :data-p="i"
-          :class="{ 'rd-para-noted': paraNotes.has(i), 'rd-para-active': isComposerPara(i) }"
+          :class="{ 'rd-para-noted': paraNotes.has(i), 'rd-para-active': isComposerParaWhole(i) }"
           @mousedown="onParaMouseDown" @click="onParaClick(i, $event)">
           <ParaContent :text="p" :marks="paraMarks.get(i)" />
         </p>
@@ -2421,5 +2651,18 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
     <!-- 自定义选区记笔记: 拖选正文文字后浮在选区旁, 点它才打开卡片(不自动弹, 避免干扰复制/查词) -->
     <button v-if="selPopover" type="button" class="note-sel-btn" data-note-sel-btn :style="selPopoverStyle"
       aria-label="用选中的文字记笔记" @mousedown.prevent.stop @click.stop="openNoteFromSelection">记笔记</button>
+    <!-- 气泡指针: 选中段落/新建选区后在引文前后出现, 拖动自由调整引用范围(可跨段) -->
+    <template v-if="handlePos">
+      <button type="button" class="note-sel-handle note-sel-handle-start" data-note-handle="start"
+        :class="{ below: handlePos.start.below }"
+        :style="{ left: handlePos.start.left + 'px', top: handlePos.start.top + 'px' }"
+        aria-label="拖动调整引文起点" title="拖动调整引文起点"
+        @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('start', $event)"></button>
+      <button type="button" class="note-sel-handle note-sel-handle-end" data-note-handle="end"
+        :class="{ below: handlePos.end.below }"
+        :style="{ left: handlePos.end.left + 'px', top: handlePos.end.top + 'px' }"
+        aria-label="拖动调整引文终点" title="拖动调整引文终点"
+        @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('end', $event)"></button>
+    </template>
   </main>
 </template>

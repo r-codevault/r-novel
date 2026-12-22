@@ -3328,7 +3328,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const quoteLine = composer.querySelector('.nc-sel-quote');
     assert(quoteLine && quoteLine.textContent.includes('丙丁戊己'), '卡片应显示自定义选区引文预览');
     assert(!composer.querySelector('.nc-quote'), '仍不应出现旧的 .nc-quote 引用行');
-    assert(p0.classList.contains('rd-para-active'), '新建选区所在段落应带选中态下划线');
+    assert(!p0.classList.contains('rd-para-active'), '局部选区不应整段加选中态下划线(只高亮选中文字)');
     const activeHl = p0.querySelector('.rd-note-hl-active');
     assert(activeHl && activeHl.textContent === '丙丁戊己', '正在新建的选区应在段落内精确高亮选中文字');
     assert(p0.textContent === selParas[0], '高亮切分后段落文本应保持不变');
@@ -3445,6 +3445,196 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (nrClose) { nrClose.dispatchEvent(new win.MouseEvent('click', { bubbles: true })); await sleep(20); }
 
     console.log('自定义选区(浮动按钮/卡片引文/偏移透传/局部高亮/跨段/清选区收起/跳转定位): 通过');
+  }
+
+  // ---------------- 气泡指针: 选中段落前后出现, 拖动自由调整引文范围 ----------------
+  console.log('[气泡指针]');
+  {
+    const chapTitle = novel.chapters[2].title;
+    const hParas = ['甲乙丙丁戊己庚辛壬癸。', '第二段文字，用于跨段拖动气泡指针。', '第三段。', '第四段，用于验证整段保存。'];
+    sendMsg({ type: 'chapter', payload: {
+      index: 2, title: chapTitle, paragraphs: hParas,
+      totalChapters: 5, chapterWords: 40, scrollRatio: 0,
+    } });
+    sendMsg({ type: 'notes', items: [] });
+    await sleep(40);
+
+    /** 在段落 DOM 中按纯文本偏移找到 (文本节点, 节点内偏移), 兼容高亮 span 切分 */
+    const pointAt = (el, charOffset) => {
+      const texts = [];
+      const walk = (n) => {
+        if (n.nodeType === 3) { texts.push(n); return; }
+        const kids = n.childNodes || [];
+        for (let i = 0; i < kids.length; i += 1) { walk(kids[i]); }
+      };
+      walk(el);
+      let rest = charOffset;
+      for (let i = 0; i < texts.length; i += 1) {
+        const len = (texts[i].nodeValue || '').length;
+        if (rest <= len) { return { node: texts[i], offset: rest }; }
+        rest -= len;
+      }
+      const last = texts[texts.length - 1];
+      return { node: last, offset: (last.nodeValue || '').length };
+    };
+    let mockCaret = null;
+    win.document.caretRangeFromPoint = () => mockCaret;
+    const dragHandle = async (which, target) => {
+      const h = document.querySelector('[data-note-handle="' + which + '"]');
+      assert(h, '前置: 应有 ' + which + ' 气泡指针');
+      mockCaret = { startContainer: target.node, startOffset: target.offset, collapsed: true };
+      h.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 21, clientX: 10, clientY: 10 }));
+      await sleep(10);
+      win.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 21, clientX: 30, clientY: 20 }));
+      await sleep(30);
+      win.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, pointerId: 21, clientX: 30, clientY: 20 }));
+      await sleep(30);
+    };
+
+    // 1) 单击段落(整段引用) → 卡片 + 两端气泡指针 + 引文预览
+    const hp0 = document.querySelector('#content p[data-p="0"]');
+    hp0.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    hp0.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(50);
+    let hCard = document.querySelector('.note-composer');
+    assert(hCard, '单击段落应弹出新建卡片');
+    let hHandles = document.querySelectorAll('[data-note-handle]');
+    assert(hHandles.length === 2, '选中段落应出现前后两个气泡指针(实际 ' + hHandles.length + ')');
+    assert(document.querySelector('[data-note-handle="start"]'), '应有起点气泡指针');
+    assert(document.querySelector('[data-note-handle="end"]'), '应有终点气泡指针');
+    assert(hp0.classList.contains('rd-para-active'), '整段选中时段落应带选中态下划线');
+    const hQuote = hCard.querySelector('.nc-sel-quote');
+    assert(hQuote && hQuote.textContent.includes('甲乙丙丁戊己庚辛壬癸。'), '单击段落的卡片应显示整段引文预览');
+    assert(document.querySelectorAll('.rd-note-hl-active').length === 0, '整段选中用整段下划线, 不重复行内高亮');
+
+    // 点气泡指针(mousedown)不应关闭卡片
+    const hEnd0 = document.querySelector('[data-note-handle="end"]');
+    hEnd0.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    await sleep(20);
+    assert(document.querySelector('.note-composer'), '点气泡指针不应关闭卡片');
+
+    // 2) 拖动终点指针到偏移 4 → 引文变为「甲乙丙丁」
+    await dragHandle('end', pointAt(hp0, 4));
+    hCard = document.querySelector('.note-composer');
+    assert(hCard && hCard.querySelector('.nc-sel-quote').textContent.includes('引文：甲乙丙丁'),
+      '拖动终点气泡指针后引文预览应同步缩小(实际: ' +
+      JSON.stringify(hCard && hCard.querySelector('.nc-sel-quote') && hCard.querySelector('.nc-sel-quote').textContent) + ')');
+    const hp0b = document.querySelector('#content p[data-p="0"]');
+    assert(!hp0b.classList.contains('rd-para-active'), '局部选区时段落不应再整段下划线');
+    const hActive = hp0b.querySelector('.rd-note-hl-active');
+    assert(hActive && hActive.textContent === '甲乙丙丁', '拖动气泡指针应精确高亮当前选中的文字');
+    assert(hp0b.textContent === hParas[0], '高亮切分后段落文本应保持不变');
+    assert(document.querySelectorAll('[data-note-handle]').length === 2, '拖动后两个气泡指针仍应保留');
+
+    // 保存 → addNote 带新选区偏移
+    posted.length = 0;
+    const hTa = hCard.querySelector('.nc-text');
+    hTa.value = '气泡指针笔记';
+    hTa.dispatchEvent(new win.Event('input', { bubbles: true }));
+    hCard.querySelector('.nc-btn-primary').click();
+    await sleep(30);
+    const hAdd = posted.find((m) => m.type === 'addNote');
+    assert(hAdd && hAdd.quote === '甲乙丙丁' && hAdd.paragraphIndex === 0 && hAdd.endParagraphIndex === 0
+      && hAdd.startOffset === 0 && hAdd.endOffset === 4,
+      '拖动气泡指针后保存应带新选区偏移(实际 ' + JSON.stringify(hAdd) + ')');
+    sendMsg({ type: 'noteUpserted', item: {
+      id: 'note-handle', bookPath: novel.filePath, bookTitle: novel.bookTitle,
+      chapterTitle: chapTitle, chapterIndex: 2, paragraphIndex: 0, endParagraphIndex: 0,
+      startOffset: 0, endOffset: 4, quote: '甲乙丙丁', text: '气泡指针笔记', createdAt: 20, updatedAt: 20,
+    } });
+    await sleep(30);
+    assert(!document.querySelector('.note-composer'), '保存成功后卡片应关闭');
+    assert(document.querySelectorAll('[data-note-handle]').length === 0, '卡片关闭后气泡指针应消失');
+    const hp0c = document.querySelector('#content p[data-p="0"]');
+    assert(hp0c.querySelector('.rd-note-hl') && hp0c.querySelector('.rd-note-hl').textContent === '甲乙丙丁',
+      '保存后应保留局部高亮');
+
+    // 3) 点已有笔记段落 → 查看卡片不显示气泡指针(引文不可改)
+    hp0c.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    hp0c.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(30);
+    const hView = document.querySelector('.note-composer');
+    assert(hView && hView.querySelector('.nc-view-text').textContent.includes('气泡指针笔记'),
+      '点已有笔记段落应打开查看卡片');
+    assert(document.querySelectorAll('[data-note-handle]').length === 0, '查看/编辑已有笔记不应显示气泡指针');
+    document.querySelector('.chapter-title').dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    document.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(!document.querySelector('.note-composer'), '点卡片外应关闭卡片');
+
+    // 4) 起点 + 终点跨段拖动: 第 1 段偏移 3 起 → 第 2 段偏移 2 止
+    const hp1 = document.querySelector('#content p[data-p="1"]');
+    hp1.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    hp1.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(50);
+    assert(document.querySelectorAll('[data-note-handle]').length === 2, '单击第 2 段应出现气泡指针');
+    await dragHandle('start', pointAt(hp1, 3));
+    let hCard2 = document.querySelector('.note-composer');
+    const hp1b = document.querySelector('#content p[data-p="1"]');
+    assert(hCard2.querySelector('.nc-sel-quote').textContent.includes('文字，用于跨段拖动气泡指针。'),
+      '拖动起点气泡指针应裁掉开头的「第二段」');
+    assert(hp1b.querySelector('.rd-note-hl-active') && hp1b.querySelector('.rd-note-hl-active').textContent.startsWith('文字'),
+      '起点指针拖动后段内高亮应从新起点开始');
+    const hp2 = document.querySelector('#content p[data-p="2"]');
+    await dragHandle('end', pointAt(hp2, 2));
+    hCard2 = document.querySelector('.note-composer');
+    const hQuote2 = hCard2.querySelector('.nc-sel-quote');
+    assert(hQuote2.textContent.includes('文字，用于跨段拖动气泡指针。') && hQuote2.textContent.includes('第三'),
+      '终点气泡指针拖到下一段后引文应跨段拼接(实际: ' + JSON.stringify(hQuote2.textContent) + ')');
+    const hp2b = document.querySelector('#content p[data-p="2"]');
+    assert(hp2b.querySelector('.rd-note-hl-active') && hp2b.querySelector('.rd-note-hl-active').textContent === '第三',
+      '跨段选区的末段应高亮「第三」');
+    posted.length = 0;
+    const hTa2 = hCard2.querySelector('.nc-text');
+    hTa2.value = '跨段气泡指针';
+    hTa2.dispatchEvent(new win.Event('input', { bubbles: true }));
+    hCard2.querySelector('.nc-btn-primary').click();
+    await sleep(30);
+    const hAdd2 = posted.find((m) => m.type === 'addNote');
+    assert(hAdd2 && hAdd2.quote === '文字，用于跨段拖动气泡指针。\n第三'
+      && hAdd2.paragraphIndex === 1 && hAdd2.startOffset === 3
+      && hAdd2.endParagraphIndex === 2 && hAdd2.endOffset === 2,
+      '跨段拖气泡指针保存应带起止段落/偏移(实际 ' + JSON.stringify(hAdd2) + ')');
+    sendMsg({ type: 'noteUpserted', item: {
+      id: 'note-handle-cross', bookPath: novel.filePath, bookTitle: novel.bookTitle,
+      chapterTitle: chapTitle, chapterIndex: 2, paragraphIndex: 1, endParagraphIndex: 2,
+      startOffset: 3, endOffset: 2, quote: '文字，用于跨段拖动气泡指针。\n第三', text: '跨段气泡指针', createdAt: 21, updatedAt: 21,
+    } });
+    await sleep(30);
+    assert(!document.querySelector('.note-composer'), '跨段气泡指针笔记保存成功后卡片应关闭');
+    assert(document.querySelectorAll('[data-note-handle]').length === 0, '保存后气泡指针应消失');
+    assert(document.querySelector('#content p[data-p="2"]').querySelector('.rd-note-hl').textContent === '第三',
+      '保存后末段应保留局部高亮');
+
+    // 5) 不拖气泡指针直接保存: 仍走旧整段引用形状(不带偏移字段)
+    const hp3 = document.querySelector('#content p[data-p="3"]');
+    hp3.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    hp3.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(50);
+    const hCard3 = document.querySelector('.note-composer');
+    assert(hCard3 && document.querySelectorAll('[data-note-handle]').length === 2, '前置: 第 4 段应弹出卡片与气泡指针');
+    posted.length = 0;
+    const hTa3 = hCard3.querySelector('.nc-text');
+    hTa3.value = '整段不改';
+    hTa3.dispatchEvent(new win.Event('input', { bubbles: true }));
+    hCard3.querySelector('.nc-btn-primary').click();
+    await sleep(30);
+    const hAdd3 = posted.find((m) => m.type === 'addNote');
+    assert(hAdd3 && hAdd3.quote === '第四段，用于验证整段保存。' && hAdd3.paragraphIndex === 3,
+      '未拖气泡指针直接保存应仍引用整段');
+    assert(!('startOffset' in hAdd3) && !('endOffset' in hAdd3) && !('endParagraphIndex' in hAdd3),
+      '未拖气泡指针不应带选区偏移字段(保持旧数据形状)');
+    sendMsg({ type: 'noteUpserted', item: {
+      id: 'note-handle-whole', bookPath: novel.filePath, bookTitle: novel.bookTitle,
+      chapterTitle: chapTitle, chapterIndex: 2, paragraphIndex: 3,
+      quote: '第四段，用于验证整段保存。', text: '整段不改', createdAt: 22, updatedAt: 22,
+    } });
+    await sleep(30);
+    assert(!document.querySelector('.note-composer') && document.querySelectorAll('[data-note-handle]').length === 0,
+      '整段笔记保存后卡片与气泡指针应消失');
+    // 清理: 解析器还原
+    win.document.caretRangeFromPoint = undefined;
+    console.log('气泡指针(整段初选/拖终点/偏移保存/查看不显示/跨段起点终点/不拖保持整段): 通过');
   }
 
   // 预览模式: 正文右上角「加入书架」 -> 转正式书架后隐藏

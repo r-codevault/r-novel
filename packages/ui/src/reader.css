@@ -2012,6 +2012,36 @@
   }
   .note-sel-btn:hover { background: var(--accent); color: var(--accent-fg); }
 
+  /* 气泡指针: 选中段落/新建选区后在引文前后出现, 拖动自由调整引用范围(可跨段) */
+  .note-sel-handle {
+    position: fixed; z-index: 45;
+    box-sizing: border-box;
+    width: 20px; height: 20px; padding: 0;
+    background: var(--accent); border: 2px solid var(--bg);
+    border-radius: 50%;
+    box-shadow: 0 3px 10px var(--shadow-color, rgba(0, 0, 0, .28));
+    cursor: grab; touch-action: none;
+    transform: translate(-50%, -100%);
+  }
+  .note-sel-handle::after {
+    content: ""; position: absolute; left: 50%; top: 100%;
+    transform: translateX(-50%);
+    border: 5px solid transparent; border-top-color: var(--accent);
+    border-bottom-width: 0;
+  }
+  .note-sel-handle.below { transform: translate(-50%, 0); }
+  .note-sel-handle.below::after {
+    top: auto; bottom: 100%;
+    border-top-color: transparent; border-bottom-color: var(--accent);
+    border-top-width: 0; border-bottom-width: 5px;
+  }
+  .note-sel-handle:active { cursor: grabbing; }
+  /* 拖动气泡指针期间: 禁止误拖出文本选区 */
+  html.note-handle-dragging, html.note-handle-dragging #reader, html.note-handle-dragging #content,
+  html.note-handle-dragging #content * {
+    user-select: none; -webkit-user-select: none;
+  }
+
   /* 跳转后的段落高亮: 跟随主题强调色(淡金底), 3.6s 后淡出 */
   #content p { scroll-margin-top: 16px; scroll-margin-bottom: 90px; }
   #content p.note-focus {

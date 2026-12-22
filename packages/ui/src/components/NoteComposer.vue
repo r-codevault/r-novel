@@ -10,6 +10,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { state, send } from '../composables/vscode';
+import { trimNoteRange } from '../../../core/src/noteAnchor';
 
 const textRef = ref<HTMLTextAreaElement | null>(null);
 
@@ -42,10 +43,12 @@ watch(function () {
   return c ? c.paragraphIndex + ':' + (typeof c.startOffset === 'number' ? c.startOffset : '') : '';
 }, focusInput);
 
-/** 自定义选区笔记: 卡片里显示引文预览(整段引用的旧路径保持没有引用行, 靠段落虚线下划线预览) */
-const hasCustomQuote = computed<boolean>(function () {
+/** 引文预览: 自定义选区/拖动气泡指针时同步显示; 新建整段引用也显示(方便对照指针范围); 查看旧整段笔记时不显示 */
+const showQuote = computed<boolean>(function () {
   const c = state.noteComposer;
-  return !!(c && typeof c.startOffset === 'number' && c.quote);
+  if (!c || !c.quote) { return false; }
+  if (typeof c.startOffset === 'number') { return true; }
+  return !c.editId && (c.phase === 'composing' || c.phase === 'saving');
 });
 
 function cancel(): void {
@@ -96,18 +99,33 @@ function save(): void {
     send({ type: 'updateNote', id: c.editId, text });
     return;
   }
+  // 自定义选区/气泡指针: 保存前去掉引文首尾空白并同步收缩偏移(整段引用无偏移, 保持旧数据形状)
+  let range: { startPara: number; startOffset: number; endPara: number; endOffset: number } | null = null;
+  let quote = c.quote;
+  if (typeof c.startOffset === 'number' && typeof c.endOffset === 'number') {
+    const ch = state.chapter;
+    const raw = {
+      startPara: c.paragraphIndex,
+      startOffset: c.startOffset,
+      endPara: typeof c.endParagraphIndex === 'number' ? c.endParagraphIndex : c.paragraphIndex,
+      endOffset: c.endOffset,
+    };
+    const trimmed = ch && c.chapterTitle === ch.title ? trimNoteRange(ch.paragraphs, raw) : null;
+    if (trimmed) { range = trimmed.range; quote = trimmed.quote; } else { range = raw; }
+  }
   const msg: Record<string, unknown> = {
     type: 'addNote',
     chapterTitle: c.chapterTitle,
     chapterIndex: c.chapterIndex,
-    paragraphIndex: c.paragraphIndex,
-    quote: c.quote,
+    paragraphIndex: range ? range.startPara : c.paragraphIndex,
+    quote: quote,
     text,
   };
-  // 自定义选区: 只在有值时附带终点段落与偏移(整段引用不附带, 保持旧数据形状)
-  if (typeof c.endParagraphIndex === 'number') { msg.endParagraphIndex = c.endParagraphIndex; }
-  if (typeof c.startOffset === 'number') { msg.startOffset = c.startOffset; }
-  if (typeof c.endOffset === 'number') { msg.endOffset = c.endOffset; }
+  if (range) {
+    msg.endParagraphIndex = range.endPara;
+    msg.startOffset = range.startOffset;
+    msg.endOffset = range.endOffset;
+  }
   send(msg);
 }
 
@@ -133,7 +151,7 @@ function onKeydown(e: KeyboardEvent): void {
       <span class="spacer"></span>
       <span class="nc-chap" :title="comp.chapterTitle">{{ comp.chapterTitle }}</span>
     </div>
-    <div v-if="hasCustomQuote" class="nc-sel-quote" :title="comp.quote">引文：{{ comp.quote }}</div>
+    <div v-if="showQuote" class="nc-sel-quote" :title="comp.quote">引文：{{ comp.quote }}</div>
     <template v-if="comp.phase === 'viewing'">
       <div class="nc-view-text">{{ comp.text && comp.text.trim() ? comp.text : '（未填写内容）' }}</div>
       <div class="nc-foot">
