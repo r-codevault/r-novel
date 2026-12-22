@@ -452,6 +452,16 @@
     line-height: var(--line-height);
     letter-spacing: .02em;
   }
+  /* 正文常规文字选中: 与「卷轴」引文选区同一套强调色底(24%)与虚线, 不再用浏览器默认蓝底 */
+  #content::selection, #content ::selection {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    color: inherit;
+    text-decoration-line: underline;
+    text-decoration-style: dashed;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 5px;
+  }
   /* 自定义/拖拽宽度: 不再向窗口收缩, 超出视口时由文档横向滚动 */
   html[data-width-mode="custom"] #content { max-width: none; }
   html[data-width-mode="custom"] #reader { width: max-content; min-width: 100%; }

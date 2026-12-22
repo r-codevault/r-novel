@@ -111,5 +111,11 @@ assert(!/background\s*:/.test(paraActiveRule[1]), '#content p.rd-para-active 不
 const activeHlRule = /#content \.rd-note-hl-active\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
 assert(activeHlRule && /background\s*:/.test(activeHlRule[1]), '行内 .rd-note-hl-active 应提供文字范围底色');
 
+// 正文常规文本选中: 使用与卷轴选区一致的强调色底(24%)，不用默认蓝
+const selectRule = /#content::selection\s*,\s*#content ::selection\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(selectRule, '找不到正文 ::selection 规则');
+assert(/background:\s*color-mix\(in srgb,\s*var\(--accent\)\s*24%,\s*transparent\)/.test(selectRule[1]),
+  '正文 ::selection 背景应使用 var(--accent) 24% 的强调色底');
+
 console.log('几何令牌(A1 行高 / A2 菜单宽 / A3 箭头 / C1 微字号 / E1 留白 / G1 注释): 通过');
 process.exit(0);
