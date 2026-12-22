@@ -41,6 +41,12 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
     child.stderr.on('data', (d) => { logs += d.toString(); });
 
     try {
+        // 0) 原生目录选择框约束: windowsHide 会让 FolderBrowserDialog 起在后台,
+        //    用户看不到也点不到(表现为"点修改缓存路径没反应")。确定性检查防止回归。
+        const shimSrc = fs.readFileSync(path.join(APP, 'src', 'vscodeShim.ts'), 'utf8');
+        assert(!/windowsHide\s*:\s*true/.test(shimSrc),
+            'pickFolderNative 不得用 windowsHide: true, 否则原生目录框起在后台用户看不到');
+
         // 1) 等 server.json 出现
         const infoFile = path.join(DATA_DIR, 'server.json');
         let info = null;
@@ -231,11 +237,14 @@ function req(method, urlPath, { headers = {}, body = null } = {}) {
         // 10.5) 跨端实时同步: 模拟另一端(VS Code 插件)写共享目录 → 文件监听自动刷新并推给页面
         {
             const { FileMemento: SharedMemento } = require('@r-novel/host/sharedStore');
+            const { toBookRef } = require('@r-novel/core/bookRef');
             const external = new SharedMemento(path.join(DATA_DIR, 'state.json'), { watch: false });
+            // 磁盘上存的是相对标识(local:)，UI 消息里是绝对路径，按落盘格式比对
+            const persistedPath = toBookRef(book.filePath, DATA_DIR);
             try {
                 // 书架/进度
                 const extShelf = external.get('novelReader.shelf', []).map((b) => ({ ...b }));
-                const extBook = extShelf.find((b) => b.filePath === book.filePath);
+                const extBook = extShelf.find((b) => b.filePath === persistedPath);
                 assert(extBook, '共享状态应有测试小说');
                 extBook.chapterIndex = 2;
                 extBook.updatedAt = Date.now() + 1000;

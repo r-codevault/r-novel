@@ -8,6 +8,7 @@
  */
 
 import type { Memento } from './memento';
+import { IDENTITY_BOOK_REF_CODEC, type BookRefCodec } from './bookRefCodec';
 
 /** 取路径最后一段(兼容 / 与 \ 分隔符, 不依赖 node:path) */
 function baseName(p: string): string {
@@ -171,12 +172,27 @@ export class HistoryStore {
     private baseLocal: HistoryEntry[] = [];
     private baseOnline: HistoryEntry[] = [];
 
-    constructor(private readonly state: Memento) {}
+    private readonly codec: BookRefCodec;
+
+    constructor(private readonly state: Memento, codec?: BookRefCodec) {
+        this.codec = codec || IDENTITY_BOOK_REF_CODEC;
+    }
+
+    /** 落盘条目 → 运行时条目（local: 标识还原成绝对路径） */
+    private decodeEntry(e: HistoryEntry): HistoryEntry {
+        const n = normalize(e);
+        return { ...n, filePath: this.codec.decode(n.filePath) };
+    }
+
+    /** 运行时条目 → 落盘条目 */
+    private encodeEntry(e: HistoryEntry): HistoryEntry {
+        return { ...e, filePath: this.codec.encode(e.filePath) };
+    }
 
     load(): void {
         const raw = this.state.get<StoredHistory>(HISTORY_KEY, { v: 1, local: [], online: [] });
-        this.local = Array.isArray(raw.local) ? raw.local.filter((e) => e && e.filePath).map(normalize).slice(0, HISTORY_MAX_PER_KIND) : [];
-        this.online = Array.isArray(raw.online) ? raw.online.filter((e) => e && e.filePath).map(normalize).slice(0, HISTORY_MAX_PER_KIND) : [];
+        this.local = Array.isArray(raw.local) ? raw.local.filter((e) => e && e.filePath).map((e) => this.decodeEntry(e)).slice(0, HISTORY_MAX_PER_KIND) : [];
+        this.online = Array.isArray(raw.online) ? raw.online.filter((e) => e && e.filePath).map((e) => this.decodeEntry(e)).slice(0, HISTORY_MAX_PER_KIND) : [];
         this.baseLocal = this.local.map((e) => ({ ...e }));
         this.baseOnline = this.online.map((e) => ({ ...e }));
     }
@@ -287,13 +303,13 @@ export class HistoryStore {
         if (!this.dirty) { return; }
         this.dirty = false;
         const disk = this.state.get<StoredHistory>(HISTORY_KEY, { v: 1, local: [], online: [] });
-        const diskLocal = Array.isArray(disk.local) ? disk.local.filter((e) => e && e.filePath).map(normalize).slice(0, HISTORY_MAX_PER_KIND) : [];
-        const diskOnline = Array.isArray(disk.online) ? disk.online.filter((e) => e && e.filePath).map(normalize).slice(0, HISTORY_MAX_PER_KIND) : [];
+        const diskLocal = Array.isArray(disk.local) ? disk.local.filter((e) => e && e.filePath).map((e) => this.decodeEntry(e)).slice(0, HISTORY_MAX_PER_KIND) : [];
+        const diskOnline = Array.isArray(disk.online) ? disk.online.filter((e) => e && e.filePath).map((e) => this.decodeEntry(e)).slice(0, HISTORY_MAX_PER_KIND) : [];
         const diskMoved = JSON.stringify(diskLocal) !== JSON.stringify(this.baseLocal)
             || JSON.stringify(diskOnline) !== JSON.stringify(this.baseOnline);
         const outLocal = diskMoved ? mergeHistoryKind(this.baseLocal, this.local, diskLocal) : this.local.slice();
         const outOnline = diskMoved ? mergeHistoryKind(this.baseOnline, this.online, diskOnline) : this.online.slice();
-        await this.state.update(HISTORY_KEY, { v: 1, local: outLocal, online: outOnline });
+        await this.state.update(HISTORY_KEY, { v: 1, local: outLocal.map((e) => this.encodeEntry(e)), online: outOnline.map((e) => this.encodeEntry(e)) });
         this.local = outLocal;
         this.online = outOnline;
         this.baseLocal = outLocal.map((e) => ({ ...e }));

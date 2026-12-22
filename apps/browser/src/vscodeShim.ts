@@ -136,7 +136,7 @@ function pickFolderNative(): Promise<string | undefined> {
         const script = [
             'Add-Type -AssemblyName System.Windows.Forms',
             '$d = New-Object System.Windows.Forms.FolderBrowserDialog',
-            "$d.Description = '选择缓存路径'",
+            "$d.Description = '修改缓存路径'",
             '$d.ShowNewFolderButton = $true',
             'if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {',
             '  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
@@ -151,9 +151,9 @@ function pickFolderNative(): Promise<string | undefined> {
             resolve(v);
         };
         try {
-            const ps = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', script], {
-                windowsHide: true,
-            });
+            // 不能用 windowsHide: 隐藏宿主窗口会让 FolderBrowserDialog 起在后台,
+            // 用户看不到也点不到(表现为"点按钮没反应"); 必须让 PowerShell 正常显示对话框。
+            const ps = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', script]);
             ps.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
             ps.on('error', () => done(undefined));
             ps.on('close', () => {

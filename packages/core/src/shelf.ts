@@ -9,6 +9,7 @@
 
 import type { Memento } from './memento';
 import type { OnlineRef } from './onlinePath';
+import { IDENTITY_BOOK_REF_CODEC, mapBookPaths, unmapBookPaths, type BookRefCodec } from './bookRefCodec';
 
 export interface ShelfBook {
     /** 小说文件绝对路径(唯一键) */
@@ -52,16 +53,29 @@ interface LegacySession {
 }
 
 export class ShelfStore {
-    constructor(private readonly state: Memento) {}
+    private readonly codec: BookRefCodec;
+
+    constructor(private readonly state: Memento, codec?: BookRefCodec) {
+        this.codec = codec || IDENTITY_BOOK_REF_CODEC;
+    }
+
+    /** 读盘: 落盘的 local: 标识还原成运行时绝对路径 */
+    private _read(): ShelfBook[] {
+        return unmapBookPaths(this.state.get<ShelfBook[]>(SHELF_KEY, []), this.codec);
+    }
+
+    /** 写盘: 运行时绝对路径转落盘标识 */
+    private _write(books: ShelfBook[]): Promise<void> {
+        return Promise.resolve(this.state.update(SHELF_KEY, mapBookPaths(books, this.codec))) as Promise<void>;
+    }
 
     /** 全部书籍, 按最近阅读排序 */
     list(): ShelfBook[] {
-        const books = this.state.get<ShelfBook[]>(SHELF_KEY, []);
-        return [...books].sort((a, b) => b.updatedAt - a.updatedAt);
+        return [...this._read()].sort((a, b) => b.updatedAt - a.updatedAt);
     }
 
     get(filePath: string): ShelfBook | undefined {
-        return this.state.get<ShelfBook[]>(SHELF_KEY, []).find((b) => b.filePath === filePath);
+        return this._read().find((b) => b.filePath === filePath);
     }
 
     /** 最近一次阅读的书(用于启动时自动延续) */
@@ -70,7 +84,7 @@ export class ShelfStore {
     }
 
     get size(): number {
-        return this.state.get<ShelfBook[]>(SHELF_KEY, []).length;
+        return this._read().length;
     }
 
     /** 打开小说时登记/更新书籍信息(保留已有阅读进度) */
@@ -81,7 +95,7 @@ export class ShelfStore {
         totalChapters: number;
         online?: OnlineRef;
     }): Promise<ShelfBook> {
-        const books = this.state.get<ShelfBook[]>(SHELF_KEY, []);
+        const books = this._read();
         const now = Date.now();
         const existing = books.find((b) => b.filePath === book.filePath);
         const next: ShelfBook = existing
@@ -94,7 +108,7 @@ export class ShelfStore {
                   updatedAt: now,
               };
         const rest = books.filter((b) => b.filePath !== book.filePath);
-        await this.state.update(SHELF_KEY, [...rest, next]);
+        await this._write([...rest, next]);
         return next;
     }
 
@@ -108,7 +122,7 @@ export class ShelfStore {
         scrollRatio: number,
         paragraphIndex?: number,
     ): Promise<void> {
-        const books = this.state.get<ShelfBook[]>(SHELF_KEY, []);
+        const books = this._read();
         const idx = books.findIndex((b) => b.filePath === filePath);
         if (idx < 0) {
             return;
@@ -153,7 +167,7 @@ export class ShelfStore {
             paragraphIndex: para !== undefined ? para : book.paragraphIndex,
             updatedAt: Date.now(),
         };
-        await this.state.update(SHELF_KEY, books);
+        await this._write(books);
     }
 
     /**
@@ -164,7 +178,7 @@ export class ShelfStore {
         if (!filePath || !Number.isInteger(chapterIndex) || chapterIndex < 0) {
             return;
         }
-        const books = this.state.get<ShelfBook[]>(SHELF_KEY, []);
+        const books = this._read();
         const idx = books.findIndex((b) => b.filePath === filePath);
         if (idx < 0) {
             return;
@@ -178,7 +192,7 @@ export class ShelfStore {
             ...book,
             readChapters: list.concat([chapterIndex]).sort((a, b) => a - b),
         };
-        await this.state.update(SHELF_KEY, books);
+        await this._write(books);
     }
 
     /** 查询某章的阅读位置记忆(无记录返回 undefined; 0=顶部也算有效记录) */
@@ -197,7 +211,7 @@ export class ShelfStore {
 
     /** 从书架移除 */
     async remove(filePath: string): Promise<void> {
-        const books = this.state.get<ShelfBook[]>(SHELF_KEY, []);
+        const books = this._read();
         await this.state.update(
             SHELF_KEY,
             books.filter((b) => b.filePath !== filePath)
@@ -213,7 +227,7 @@ export class ShelfStore {
         newPath: string,
         meta: { title: string; author: string; totalChapters: number }
     ): Promise<void> {
-        const books = this.state.get<ShelfBook[]>(SHELF_KEY, []);
+        const books = this._read();
         const old = books.find((b) => b.filePath === oldPath);
         const rest = books.filter((b) => b.filePath !== oldPath && b.filePath !== newPath);
         const now = Date.now();
@@ -231,7 +245,7 @@ export class ShelfStore {
             addedAt: old ? old.addedAt : now,
             updatedAt: now,
         };
-        await this.state.update(SHELF_KEY, [...rest, next]);
+        await this._write([...rest, next]);
     }
 
     /**
@@ -255,7 +269,7 @@ export class ShelfStore {
                 addedAt: legacy.updatedAt || now,
                 updatedAt: legacy.updatedAt || now,
             };
-            await this.state.update(SHELF_KEY, [book]);
+            await this._write([book]);
         }
         await this.state.update(LEGACY_SESSION_KEY, undefined);
     }

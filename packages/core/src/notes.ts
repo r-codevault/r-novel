@@ -9,6 +9,7 @@
  */
 
 import type { Memento } from './memento';
+import { IDENTITY_BOOK_REF_CODEC, type BookRefCodec } from './bookRefCodec';
 
 export interface NoteItem {
     /** 唯一 id(crypto.randomUUID) */
@@ -83,7 +84,11 @@ export class NotesStore {
     /** 写操作串行链: 读-改-写必须原子, 否则连点保存会丢条目 */
     private _chain: Promise<unknown> = Promise.resolve();
 
-    constructor(private readonly state: Memento) {}
+    private readonly codec: BookRefCodec;
+
+    constructor(private readonly state: Memento, codec?: BookRefCodec) {
+        this.codec = codec || IDENTITY_BOOK_REF_CODEC;
+    }
 
     private _read(): NoteItem[] {
         const raw = this.state.get<NotesFile | undefined>(NOTES_KEY, undefined);
@@ -93,13 +98,15 @@ export class NotesStore {
         // 坏条目直接丢弃, 不让一条脏数据拖垮整个列表
         return doc.items.filter(isNote).map((n) => ({
             ...n,
+            bookPath: this.codec.decode(n.bookPath),
             quote: clip(n.quote, MAX_QUOTE),
             text: clip(n.text, MAX_TEXT),
         }));
     }
 
     private async _write(items: NoteItem[]): Promise<void> {
-        await this.state.update(NOTES_KEY, { v: 1, items } as NotesFile);
+        const stored = items.map((n) => ({ ...n, bookPath: this.codec.encode(n.bookPath) }));
+        await this.state.update(NOTES_KEY, { v: 1, items: stored } as NotesFile);
     }
 
     /** 串行执行读改写 */

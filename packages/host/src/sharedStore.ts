@@ -27,6 +27,13 @@ import * as path from 'path';
 import type { Memento } from '@r-novel/core/memento';
 import type { BookSourceStorage } from '@r-novel/core/bookSource';
 import { normalizeSource } from '@r-novel/core/bookSource';
+import { migrateLegacyBookPath } from '@r-novel/core/bookRef';
+
+/** 合并键归一化: 旧绝对路径与 local: 相对标识视为同一本书, 避免双端产生重复条目 */
+function bookKeyOf(v: unknown): string {
+    if (typeof v !== 'string' || !v) { return ''; }
+    return migrateLegacyBookPath(v);
+}
 
 // ---------------------------------------------------------------- 共享目录
 
@@ -625,7 +632,7 @@ function mergeHistoryKey(baseVal: unknown, localVal: unknown, remoteVal: unknown
         getKind(baseVal, kind),
         getKind(localVal, kind),
         getKind(remoteVal, kind),
-        (e) => (typeof e.filePath === 'string' ? e.filePath : ''),
+        (e) => bookKeyOf(e.filePath),
         mergeHistoryEntry,
     ).sort((a, b) => stampOf(b, 'lastReadAt') - stampOf(a, 'lastReadAt')).slice(0, HISTORY_MAX_PER_KIND);
     return { v: 1, local: mergeKind('local'), online: mergeKind('online') };
@@ -636,7 +643,7 @@ function mergeShelfKey(baseVal: unknown, localVal: unknown, remoteVal: unknown):
         arrOf(baseVal),
         arrOf(localVal),
         arrOf(remoteVal),
-        (b) => (typeof b.filePath === 'string' ? b.filePath : ''),
+        (b) => bookKeyOf(b.filePath),
         mergeShelfEntry,
     );
 }
@@ -1139,7 +1146,7 @@ export function mergeLegacyStateIntoShared(shared: Record<string, unknown>, lega
         out[KEY_SHELF] = mergeKeyedPreferNewer(
             arrOf(shared[KEY_SHELF]),
             arrOf(legacy[KEY_SHELF]),
-            (b) => (typeof b.filePath === 'string' ? b.filePath : ''),
+            (b) => bookKeyOf(b.filePath),
             'updatedAt',
         );
     }
@@ -1159,7 +1166,7 @@ export function mergeLegacyStateIntoShared(shared: Record<string, unknown>, lega
         const mergeKind = (kind: 'local' | 'online'): JsonRec[] => mergeKeyedPreferNewer(
             sharedHist ? arrOf(sharedHist[kind]) : [],
             legacyHist ? arrOf(legacyHist[kind]) : [],
-            (e) => (typeof e.filePath === 'string' ? e.filePath : ''),
+            (e) => bookKeyOf(e.filePath),
             'lastReadAt',
         ).sort((a, b) => stampOf(b, 'lastReadAt') - stampOf(a, 'lastReadAt')).slice(0, HISTORY_MAX_PER_KIND);
         out[KEY_HISTORY] = { v: 1, local: mergeKind('local'), online: mergeKind('online') };

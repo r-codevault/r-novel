@@ -2,7 +2,7 @@
     "name": "r-novel-reader",
     "displayName": "小说阅读器",
     "description": "导入本地 txt 小说，自动解析章节目录，提供沉浸式阅读界面：悬浮球 + 起点风格目录面板、我的书架、缓存路径（自动书库 novel-books）、字体/主题个性化设置，自动延续上次阅读状态。",
-    "version": "1.48.43",
+    "version": "1.48.45",
     "publisher": "local",
     "license": "MIT",
     "repository": {
@@ -82,7 +82,7 @@
             },
             {
                 "command": "novelReader.pickCachePath",
-                "title": "选择缓存路径"
+                "title": "修改缓存路径"
             },
             {
                 "command": "novelReader.openCacheFolder",
@@ -216,7 +216,7 @@
                 },
                 {
                     "command": "novelReader.pickCachePath",
-                    "title": "小说阅读器: 选择缓存路径"
+                    "title": "小说阅读器: 修改缓存路径"
                 },
                 {
                     "command": "novelReader.openCacheFolder",

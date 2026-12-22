@@ -1194,7 +1194,7 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
             case 'openCacheFolder':
                 void vscode.commands.executeCommand('novelReader.openCacheFolder');
                 break;
-            // 旧缓存页/旧测试兼容: 选择书库目录语义已改为选择缓存路径
+            // 旧缓存页/旧测试兼容: 选择书库目录语义已改为修改缓存路径
             case 'pickLibrary':
                 void vscode.commands.executeCommand('novelReader.pickCachePath');
                 break;

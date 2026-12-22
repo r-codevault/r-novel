@@ -112,7 +112,7 @@ function taskState(t: { running: boolean; paused: boolean }): string {
         <span class="popup-val" :class="{ empty: !cacheSet }" data-sp-cache-path :title="state.cachePath">{{ state.cachePath || '默认（共享数据目录）' }}</span>
       </div>
       <div class="popup-actions">
-        <button class="popup-btn" data-sp-pick-cache @click="send({ type: 'pickCachePath' })">选择缓存路径…</button>
+        <button class="popup-btn" data-sp-pick-cache @click="send({ type: 'pickCachePath' })">修改缓存路径</button>
         <button class="popup-btn" v-show="cacheSet" data-sp-open-cache @click="send({ type: 'openCacheFolder' })">在文件管理器中打开</button>
       </div>
       <p class="popup-tip">缓存路径统一存放<b>离线下载 / 在线阅读缓存</b>，并在其下自动创建 <code>novel-books</code> 作为书库目录（不再单独配置）：导入本地 txt 时会先复制进书库，同名文件自动改名不覆盖；切换缓存路径时会询问是否将现有书籍与缓存迁移到新目录。</p>

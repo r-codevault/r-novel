@@ -1340,7 +1340,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(stTip.includes('只保存一个 txt 文件'), '存储弹窗应说明导出只保存文件, 实际: ' + JSON.stringify(stTip));
   posted.length = 0;
   const spBtns = Array.from(document.querySelectorAll('#storagePopup .popup-btn'));
-  spBtns.find((b) => b.textContent.includes('选择缓存路径')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  spBtns.find((b) => b.textContent.includes('修改缓存路径')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   spBtns.find((b) => b.textContent.includes('在文件管理器中打开')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   spBtns.find((b) => b.textContent.includes('打开书库目录')).dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(30);

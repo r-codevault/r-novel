@@ -20,6 +20,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { BookSourceStore } from '@r-novel/core/bookSource';
 import { resolveCachePaths } from './sharedStore';
+import { migrateLegacyBookPath } from '@r-novel/core/bookRef';
 
 export const BUNDLE_APP = 'r-novel';
 export const BUNDLE_KIND = 'data-bundle';
@@ -298,10 +299,10 @@ export function mergeState(current: Record<string, unknown>, incoming: Record<st
     if (Array.isArray(inc['novelReader.shelf'])) {
         const map = new Map<string, Record<string, unknown>>();
         for (const b of objList(out['novelReader.shelf'])) {
-            if (typeof b.filePath === 'string' && b.filePath) { map.set(b.filePath, b); }
+            if (typeof b.filePath === 'string' && b.filePath) { map.set(migrateLegacyBookPath(b.filePath), b); }
         }
         for (const b of objList(inc['novelReader.shelf'])) {
-            if (typeof b.filePath === 'string' && b.filePath) { map.set(b.filePath, b); }
+            if (typeof b.filePath === 'string' && b.filePath) { map.set(migrateLegacyBookPath(b.filePath), b); }
         }
         out['novelReader.shelf'] = Array.from(map.values());
     }
@@ -331,7 +332,7 @@ export function mergeState(current: Record<string, unknown>, incoming: Record<st
             const put = (arr: unknown): void => {
                 if (!Array.isArray(arr)) { return; }
                 for (const e of arr) {
-                    if (isObj(e) && typeof e.filePath === 'string' && e.filePath) { map.set(e.filePath, e); }
+                    if (isObj(e) && typeof e.filePath === 'string' && e.filePath) { map.set(migrateLegacyBookPath(e.filePath), e); }
                 }
             };
             put(curHist[kind]);

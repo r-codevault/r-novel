@@ -42,6 +42,9 @@ import { ReaderPanel, ShelfItemView, DrawerTab, ReaderPanelState, OfflineStatusV
 import { ShelfStore } from '@r-novel/core/shelf';
 import { HistoryStore, buildOpenEntry } from '@r-novel/core/history';
 import { NotesStore } from '@r-novel/core/notes';
+import { createBookRefCodec, type BookRefCodec } from '@r-novel/core/bookRefCodec';
+import { toBookRef, fromBookRef } from '@r-novel/core/bookRef';
+import { migrateBookRefsInState } from './bookRefMigration';
 import { ensureInLibrary, isInsideDir } from './library';
 import { shelfBookKey, planDuplicateRemoval } from '@r-novel/core/shelfMaintenance';
 import { moveToTrash } from './trash';
@@ -122,16 +125,25 @@ export function activate(context: VSCode.ExtensionContext): void {
             console.error('[r-novel] 旧数据迁移到共享目录失败(继续使用共享目录):', err);
         }
     }
+    // 首次升级: 把旧的绝对路径书键迁移为相对标识(改名/搬迁缓存目录后仍可续读)
+    migrateBookRefsInState(state);
     const store = new SettingsStore(state, (key) => vscode.workspace.getConfiguration('novelReader').get(key));
-    const shelf = new ShelfStore(state);
-    const history = new HistoryStore(state);
-    history.load();
-    historyStore = history;
-    ReaderPanel.historyProvider = () => history.list();
-    const notes = new NotesStore(state);
     // 缓存路径（主设置项）: 默认 = 共享数据目录；其下自动使用 novel-books 作为书库
     let cachePaths: CachePaths = resolveCachePaths(storageDir, store.getCachePath());
     try { ensureCacheDirs(cachePaths); } catch { /* 自定义缓存路径暂不可用时等运行期再试 */ }
+    // 书籍相对标识编解码: 落盘存 local:novel-books/... , 读取时按当前缓存根还原绝对路径。
+    // 缓存目录改名/搬迁后只改缓存路径设置即可续读，不必逐本重新选文件。
+    const bookRefCodec: BookRefCodec = createBookRefCodec(
+        () => cachePaths.cacheRoot,
+        (p, root) => toBookRef(p, root),
+        (ref, root) => fromBookRef(ref, root, path.sep),
+    );
+    const shelf = new ShelfStore(state, bookRefCodec);
+    const history = new HistoryStore(state, bookRefCodec);
+    history.load();
+    historyStore = history;
+    ReaderPanel.historyProvider = () => history.list();
+    const notes = new NotesStore(state, bookRefCodec);
     // 书架/目录/存储 已并入阅读面板左抽屉; 面板未打开时用状态栏按钮或命令面板进入
     ReaderPanel.getShelf = () => shelfItems();
     ReaderPanel.notes = notes;
@@ -2621,7 +2633,7 @@ function openEmptyReader(tab?: DrawerTab): void {
                 canSelectFolders: true,
                 canSelectMany: false,
                 openLabel: '选为缓存路径',
-                title: '选择缓存路径（自动书库 novel-books 与离线/在线缓存都放这里）',
+                title: '修改缓存路径（自动书库 novel-books 与离线/在线缓存都放这里）',
                 defaultUri: fs.existsSync(current.cacheRoot) ? vscode.Uri.file(current.cacheRoot) : undefined,
             });
             if (!picked || !picked[0]) {

@@ -119,5 +119,5 @@ node scripts/smoke.js    # 不需要浏览器：HTTP 模拟页面侧走完 ready
 ## 已知差异 / 局限
 
 - 文件选择是**网页上传**（文件会复制进 `<缓存路径>/novel-books/` 自动书库）；已取消「使用原路径（不拷贝）」语义
-- 「选择缓存路径」调用 Windows 原生文件夹选择框（PowerShell `FolderBrowserDialog`），非 Windows 平台回退为不弹框
+- 「修改缓存路径」调用 Windows 原生文件夹选择框（PowerShell `FolderBrowserDialog`），非 Windows 平台回退为不弹框
 - 无摸鱼模式（VS Code 专属）
