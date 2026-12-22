@@ -3510,6 +3510,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(hHandles.length === 2, '选中段落应出现前后两个气泡指针(实际 ' + hHandles.length + ')');
     assert(document.querySelector('[data-note-handle="start"]'), '应有起点气泡指针');
     assert(document.querySelector('[data-note-handle="end"]'), '应有终点气泡指针');
+    assert(!document.querySelector('[data-note-handle="start"]').classList.contains('below'),
+      '起点气泡指针默认在文字上方(尖角朝下)');
+    assert(document.querySelector('[data-note-handle="end"]').classList.contains('below'),
+      '终点气泡指针默认在段落末尾右下方(尖角朝上)');
     assert(hp0.classList.contains('rd-para-active'), '整段选中时段落应带选中态下划线');
     const hQuote = hCard.querySelector('.nc-sel-quote');
     assert(hQuote && hQuote.textContent.includes('甲乙丙丁戊己庚辛壬癸。'), '单击段落的卡片应显示整段引文预览');

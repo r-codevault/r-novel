@@ -2012,9 +2012,10 @@
   }
   .note-sel-btn:hover { background: var(--accent); color: var(--accent-fg); }
 
-  /* 气泡指针: 选中段落/新建选区后在引文前后出现, 拖动自由调整引用范围(可跨段) */
+  /* 气泡指针: 选中段落/新建选区后在引文前后出现, 拖动自由调整引用范围(可跨段)。
+     层级高于笔记卡片(46): 终点指针在段落末尾右下方时可能落在卡片上方区域, 必须可点可拖 */
   .note-sel-handle {
-    position: fixed; z-index: 45;
+    position: fixed; z-index: 48;
     box-sizing: border-box;
     width: 20px; height: 20px; padding: 0;
     background: var(--accent); border: 2px solid var(--bg);

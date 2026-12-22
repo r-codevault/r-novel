@@ -1995,16 +1995,27 @@ function updateHandlePositions(): void {
   if (!sr || !er) { handlePos.value = null; return; }
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
-  const place = function (r: { x: number; top: number; bottom: number }, isStart: boolean): HandlePoint {
-    let left = isStart ? r.x - 2 : r.x + 2;
+  // 起点指针: 段落开头左上方, 尖角朝下指向文字; 顶部放不下翻到文字下方(尖角朝上)
+  const placeStart = function (r: { x: number; top: number; bottom: number }): HandlePoint {
+    let left = r.x - 2;
     left = Math.max(12, Math.min(left, vw - 12));
     let below = false;
     let top = r.top - 6;
-    if (top < 30) { below = true; top = r.bottom + 6; }
+    if (top - 20 < 6) { below = true; top = r.bottom + 6; }
     top = Math.max(6, Math.min(top, vh - 6));
     return { left: Math.round(left), top: Math.round(top), below: below };
   };
-  handlePos.value = { start: place(sr, true), end: place(er, false) };
+  // 终点指针: 段落末尾右下角, 在文字下方、尖角朝上指向末尾; 底部放不下才翻到上方(尖角朝下)
+  const placeEnd = function (r: { x: number; top: number; bottom: number }): HandlePoint {
+    let left = r.x + 6;
+    left = Math.max(12, Math.min(left, vw - 12));
+    let below = true;
+    let top = r.bottom + 8;
+    if (top + 20 > vh - 6) { below = false; top = r.top - 6; }
+    top = Math.max(6, Math.min(top, vh - 6));
+    return { left: Math.round(left), top: Math.round(top), below: below };
+  };
+  handlePos.value = { start: placeStart(sr), end: placeEnd(er) };
 }
 
 function scheduleHandleUpdate(): void {
