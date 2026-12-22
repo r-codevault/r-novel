@@ -320,6 +320,37 @@ const DRAFT = {
     assert(r6.left + cardReal.width <= vpReal.width - 8 && r6.top + cardReal.height <= vpReal.height - 8, '平移后应在视口内');
     console.log('卡片定位: 下方/下移避指针/上方避指针/右侧空间/窄屏避让/就近平移 全部通过 ✔');
   }
+
+  console.log('[记笔记按钮定位: 正向放后侧 / 反向放前头]');
+  {
+    const { placeSelectionButton } = require('@r-novel/core/noteCardLayout');
+    const vp = { width: 1200, height: 800 };
+    const btn = { width: 76, height: 30 };
+    const first = { left: 300, right: 900, top: 200, bottom: 240 };
+    const last = { left: 300, right: 700, top: 250, bottom: 290 };
+    // 正向(向右/向下选): 末行右侧, 与末行垂直居中
+    assert.deepStrictEqual(
+      placeSelectionButton({ viewport: vp, first, last, backward: false, button: btn }),
+      { left: 708, top: 255 }, '正向按钮应在末行右侧(700+8)并与末行垂直居中');
+    // 反向(向左/向上选): 首行左侧, 与首行垂直居中
+    assert.deepStrictEqual(
+      placeSelectionButton({ viewport: vp, first, last, backward: true, button: btn }),
+      { left: 216, top: 205 }, '反向按钮应在首行左侧(300-76-8)并与首行垂直居中');
+    // 右侧放不下: 正向退到末行上方(不落到选区下方划词条区域)
+    const narrowRight = { width: 760, height: 800 };
+    const f2 = placeSelectionButton({ viewport: narrowRight, first, last, backward: false, button: btn });
+    assert.strictEqual(f2.top, 250 - 30 - 8, '正向右侧放不下时应退到末行上方');
+    assert(f2.left >= 8 && f2.left + 76 <= narrowRight.width - 8, '正向退路应在视口内');
+    // 左侧放不下(首行靠左): 反向退到首行上方, 仍贴着选区前头
+    const nearLeftFirst = { left: 20, right: 500, top: 200, bottom: 240 };
+    const nearLeftLast = { left: 20, right: 400, top: 250, bottom: 290 };
+    const b2 = placeSelectionButton({
+      viewport: vp, first: nearLeftFirst, last: nearLeftLast, backward: true, button: btn,
+    });
+    assert.strictEqual(b2.top, 200 - 30 - 8, '反向左侧放不下时应退到首行上方');
+    assert.strictEqual(b2.left, 20, '上方退路左缘应对齐首行');
+    console.log('按钮定位: 正向后侧/反向前侧/右侧不足退上方/左侧不足退上方 全部通过 ✔');
+  }
   console.log('\n笔记测试全部通过 ✔');
 })().catch((err) => {
   console.error(err && err.stack ? err.stack : err);

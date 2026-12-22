@@ -128,3 +128,60 @@ export function placeNoteCard(opts: PlaceNoteCardOptions): NoteCardPosition {
     if (!best) { return { left: margin, top: margin }; }
     return { left: Math.round(best.left), top: Math.round(best.top) };
 }
+
+export interface PlaceSelectionButtonOptions {
+    viewport: { width: number; height: number };
+    /** 选区首行矩形 */
+    first: NoteCardRect;
+    /** 选区末行矩形 */
+    last: NoteCardRect;
+    /** true = 反向拖选(从后往前/从下往上): 按钮放选区前头(首行左侧); false = 正向放后侧(末行右侧) */
+    backward?: boolean;
+    button: { width: number; height: number };
+    /** 与视口边缘的最小间距, 默认 8 */
+    margin?: number;
+    /** 与选区文字的间隙, 默认 8 */
+    gap?: number;
+}
+
+/**
+ * 「记笔记」浮动按钮定位:
+ *  - 正向(向右/向下拖选): 贴在选区末行右侧、与末行垂直居中(后侧卷轴外侧)
+ *  - 反向(向左/向上拖选): 贴在选区首行左侧、与首行垂直居中(前头卷轴外侧)
+ *  - 前/后侧放不下时先退到对应行的上方(仍贴着选区前/后端), 再退另一侧, 最后夹取在视口内
+ * 按钮始终避开选区下方(浏览器/扩展划词条常出现在那里)。
+ */
+export function placeSelectionButton(opts: PlaceSelectionButtonOptions): NoteCardPosition {
+    const vw = Math.max(0, Number(opts.viewport && opts.viewport.width) || 0);
+    const vh = Math.max(0, Number(opts.viewport && opts.viewport.height) || 0);
+    const margin = typeof opts.margin === 'number' && Number.isFinite(opts.margin) ? opts.margin : 8;
+    const gap = typeof opts.gap === 'number' && Number.isFinite(opts.gap) ? opts.gap : 8;
+    const w = Math.max(0, Number(opts.button && opts.button.width) || 0);
+    const h = Math.max(0, Number(opts.button && opts.button.height) || 0);
+    const first = (opts.first || opts.last) as NoteCardRect;
+    const last = (opts.last || opts.first) as NoteCardRect;
+    const backward = !!opts.backward;
+    const maxX = Math.max(margin, vw - w - margin);
+    const maxY = Math.max(margin, vh - h - margin);
+    const clampX = (x: number): number => clamp(x, margin, maxX);
+    const clampY = (y: number): number => clamp(y, margin, maxY);
+    const midFirst = first.top + (first.bottom - first.top - h) / 2;
+    const midLast = last.top + (last.bottom - last.top - h) / 2;
+    const leftOfFirst = { left: first.left - w - gap, top: midFirst };
+    const rightOfLast = { left: last.right + gap, top: midLast };
+    const aboveFirst = { left: clampX(first.left), top: first.top - h - gap };
+    const aboveLast = { left: clampX(last.right - w), top: last.top - h - gap };
+    const belowFirst = { left: clampX(first.right - w / 2), top: first.bottom + gap };
+    const belowLast = { left: clampX(last.right - w / 2), top: last.bottom + gap };
+    const candidates = backward
+        ? [leftOfFirst, aboveFirst, rightOfLast, aboveLast, belowFirst]
+        : [rightOfLast, aboveLast, leftOfFirst, aboveFirst, belowLast];
+    const fits = function (p: Candidate): boolean {
+        return p.left >= margin && p.left + w <= vw - margin && p.top >= margin && p.top + h <= vh - margin;
+    };
+    for (const c of candidates) {
+        if (fits(c)) { return { left: Math.round(c.left), top: Math.round(c.top) }; }
+    }
+    const primary = candidates[0];
+    return { left: Math.round(clampX(primary.left)), top: Math.round(clampY(primary.top)) };
+}

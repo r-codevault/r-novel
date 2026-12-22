@@ -7,6 +7,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { previewAddLayout, layoutViewportWidth } from '../../../core/src/overlayLayout';
 import { send, state, gotoChapter, prefetchChapter, peekChapter, type NoteItem } from '../composables/vscode';
 import { findParagraph, buildNoteQuote, resolveNoteRange, trimNoteRange, type NoteTextRange, type ResolvedNoteRange } from '../../../core/src/noteAnchor';
+import { placeSelectionButton } from '../../../core/src/noteCardLayout';
 import ParaContent from './ParaContent.vue';
 import { pagedChapterTitle } from '../composables/catalog';
 import { persistSettings, CONTENT_WIDTH, peekSuppressParaClick, setSuppressParaClick, setPagedProgressReader, sendProgress } from '../store';
@@ -1856,16 +1857,38 @@ function readNoteSelection(): { range: NoteTextRange; quote: string } | null {
   return trimNoteRange(ch.paragraphs, { startPara: sp, startOffset: so, endPara: ep, endOffset: eo });
 }
 
+/** 选区是否反向拖选(从后往前/从下往上: anchor 在 focus 之后); 按钮据此放在选区前头或后侧 */
+function isSelectionBackward(sel: Selection | null): boolean {
+  if (!sel) { return false; }
+  const dir = (sel as Selection & { direction?: string }).direction;
+  if (dir === 'backward') { return true; }
+  if (dir === 'forward') { return false; }
+  const aNode = sel.anchorNode;
+  const fNode = sel.focusNode;
+  if (!aNode || !fNode) { return false; }
+  const ao = sel.anchorOffset || 0;
+  const fo = sel.focusOffset || 0;
+  if (aNode === fNode) { return ao > fo; }
+  if (typeof aNode.compareDocumentPosition === 'function') {
+    const pos = aNode.compareDocumentPosition(fNode);
+    // DOCUMENT_POSITION_PRECEDING = 2: focus 在 anchor 之前 → 反向
+    if (pos & 2) { return true; }
+    if (pos & 4) { return false; }
+  }
+  return false;
+}
+
 function updateSelectionPopover(): void {
   const found = readNoteSelection();
   if (!found) { selPopover.value = null; liveSelRange.value = null; return; }
   let rect: { left: number; right: number; top: number; bottom: number } | null = null;
   let firstRect: { left: number; right: number; top: number; bottom: number } | null = null;
   const sel = window.getSelection ? window.getSelection() : null;
+  const backward = isSelectionBackward(sel);
   if (sel && sel.rangeCount) {
     try {
       const range = sel.getRangeAt(0);
-      // 多行选区: 取首行与末行矩形。按钮优先贴在末行右侧, 避开浏览器/扩展的划词工具条（通常出现在选区下方）
+      // 多行选区: 取首行与末行矩形; 按钮方向由拖选方向决定(正向贴末行后侧, 反向贴首行前头)
       const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : null;
       let first: DOMRect | null = null;
       let last: DOMRect | null = null;
@@ -1890,31 +1913,18 @@ function updateSelectionPopover(): void {
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
   const bw = 76; const bh = 30;
-  const clampX = function (x: number): number { return Math.max(8, Math.min(x, vw - bw - 8)); };
-  const clampY = function (y: number): number { return Math.max(8, Math.min(y, vh - bh - 8)); };
   let left = vw / 2;
   let top = 80;
   if (rect) {
-    const head = firstRect || rect;
-    // 1) 末行右侧(与末行文字垂直居中): 避开选区下方的浏览器划词工具条
-    const rightSide = rect.right + 8;
-    const leftSide = head.left - bw - 8;
-    const lineMid = rect.top + (rect.bottom - rect.top - bh) / 2;
-    const headMid = head.top + (head.bottom - head.top - bh) / 2;
-    if (rightSide + bw <= vw - 8) {
-      left = rightSide; top = lineMid;
-    } else if (leftSide >= 8) {
-      left = leftSide; top = headMid;
-    } else if (rect.top - bh - 8 >= 8) {
-      // 2) 左右都没空间: 放到选区上方
-      left = rect.right - bw; top = rect.top - bh - 8;
-    } else {
-      // 3) 最后兜底才放选区下方(夹取在视口内)
-      left = rect.right - bw / 2; top = rect.bottom + 8;
-    }
+    const pos = placeSelectionButton({
+      viewport: { width: vw, height: vh },
+      first: firstRect || rect,
+      last: rect,
+      backward: backward,
+      button: { width: bw, height: bh },
+    });
+    left = pos.left; top = pos.top;
   }
-  left = clampX(left);
-  top = clampY(top);
   liveSelRange.value = found.range;
   selPopover.value = { left: Math.round(left), top: Math.round(top), range: found.range, quote: found.quote };
 }
