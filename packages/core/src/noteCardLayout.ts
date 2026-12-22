@@ -1,9 +1,10 @@
 /**
  * noteCardLayout.ts — 笔记卡片(NoteComposer)定位纯函数
  *
- * 目标: 卡片优先贴在选区下方/上方, 同时尽量不盖住起止「气泡指针」;
- * 下方/上方与指针/视口冲突时, 依次尝试让开指针(下移/上移/左右平移)或利用选区右侧/左侧空白;
- * 所有位置都经视口夹取, 结果确定可测。
+ * 目标: 卡片优先贴近选区下方(左缘对齐), 其次上方; 同时不盖住起止「气泡指针」,
+ * 也尽量不盖住已选中的正文; 下方/上方被指针阻挡时优先在附近平移让开,
+ * 只有垂直方向实在放不下才考虑选区左右两侧。
+ * 所有候选位置经视口夹取; 用「指针重叠 >> 选区重叠 > 距理想位置距离」打分, 结果确定可测。
  */
 
 export interface NoteCardRect {
@@ -34,7 +35,6 @@ export interface NoteCardPosition {
 interface Candidate {
     left: number;
     top: number;
-    cost: number;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -50,9 +50,10 @@ function overlapArea(a: NoteCardRect, b: NoteCardRect): number {
 
 /**
  * 计算卡片位置:
- *  1. 默认在选区下方、左缘对齐; 下方被指针挡住则下移到指针下方; 底部放不下再到上方/指针上方
- *  2. 若垂直方向都放不下, 尝试放到选区右侧(右侧有空间时)或左侧, 以及绕开指针的左右平移
- *  3. 用「指针重叠面积 × 大权重 + 位置偏好代价」打分选最优, 重叠为 0 的位置永远优先
+ *  1. 候选横坐标: 锚点左缘、锚点右侧、锚点左侧、视口左右边缘、绕开每个指针的左右侧
+ *  2. 候选纵坐标: 选区下方/上方、让开指针的下方/上方、与选区顶对齐、视口上下边缘
+ *  3. 打分: 盖住指针的重叠面积权重极高(必须优先避开), 其次是盖住选区正文, 最后按与「选区下方左缘」的距离取最近
+ * 这样在下方放不下整张卡片时, 会优先贴着选区下方左右平移避开指针, 而不是直接跳到视口最右/最左。
  */
 export function placeNoteCard(opts: PlaceNoteCardOptions): NoteCardPosition {
     const vw = Math.max(0, Number(opts.viewport && opts.viewport.width) || 0);
@@ -77,41 +78,50 @@ export function placeNoteCard(opts: PlaceNoteCardOptions): NoteCardPosition {
     const clampX = (x: number): number => clamp(x, margin, maxX);
     const clampY = (y: number): number => clamp(y, margin, maxY);
 
-    const lefts: { x: number; cost: number }[] = [];
-    lefts.push({ x: clampX(a.left), cost: 0 });
-    lefts.push({ x: clampX(a.right + gap + 4), cost: 42 });      // 选区右侧
-    lefts.push({ x: clampX(a.left - w - gap - 4), cost: 50 });   // 选区左侧
-    lefts.push({ x: maxX, cost: 60 });                           // 视口靠右
-    lefts.push({ x: margin, cost: 65 });                         // 视口靠左
+    const xs: number[] = [];
+    xs.push(clampX(a.left));
+    xs.push(clampX(a.right + gap + 4));      // 选区右侧
+    xs.push(clampX(a.left - w - gap - 4));   // 选区左侧
+    xs.push(maxX);                           // 视口靠右
+    xs.push(margin);                         // 视口靠左
     for (const r of blocked) {
-        lefts.push({ x: clampX(r.right + gap), cost: 45 });      // 绕到指针右侧
-        lefts.push({ x: clampX(r.left - w - gap), cost: 55 });   // 绕到指针左侧
+        xs.push(clampX(r.right + gap));      // 绕到指针右侧
+        xs.push(clampX(r.left - w - gap));   // 绕到指针左侧
     }
 
-    const tops: { y: number; cost: number }[] = [];
-    tops.push({ y: clampY(a.bottom + gap), cost: 0 });           // 选区下方
-    tops.push({ y: clampY(a.top - h - gap), cost: 18 });         // 选区上方
+    const ys: number[] = [];
+    ys.push(clampY(a.bottom + gap));         // 选区下方
+    ys.push(clampY(a.top - h - gap));        // 选区上方
     if (blocked.length) {
         const maxBottom = Math.max.apply(null, blocked.map((r) => r.bottom));
         const minTop = Math.min.apply(null, blocked.map((r) => r.top));
-        tops.push({ y: clampY(Math.max(a.bottom, maxBottom) + gap), cost: 10 });       // 下方并让开指针
-        tops.push({ y: clampY(Math.min(a.top, minTop) - h - gap), cost: 24 });         // 上方并让开指针
+        ys.push(clampY(Math.max(a.bottom, maxBottom) + gap));       // 下方并让开指针
+        ys.push(clampY(Math.min(a.top, minTop) - h - gap));         // 上方并让开指针
     }
-    tops.push({ y: clampY(a.top), cost: 48 });                   // 与选区顶对齐(侧边布局用)
-    tops.push({ y: margin, cost: 70 });
-    tops.push({ y: maxY, cost: 75 });
+    ys.push(clampY(a.top));                  // 与选区顶对齐(侧边布局用)
+    ys.push(margin);
+    ys.push(maxY);
+
+    // 理想位置: 选区正下方、左缘对齐
+    const idealX = clampX(a.left);
+    const idealY = Math.max(margin, a.bottom + gap);
 
     let best: Candidate | null = null;
-    for (const lx of lefts) {
-        for (const ty of tops) {
-            const rect: NoteCardRect = {
-                left: lx.x, top: ty.y, right: lx.x + w, bottom: ty.y + h,
-            };
+    let bestCost = Number.POSITIVE_INFINITY;
+    for (const x of xs) {
+        for (const y of ys) {
+            const rect: NoteCardRect = { left: x, top: y, right: x + w, bottom: y + h };
             let hit = 0;
             for (const b of blocked) { hit += overlapArea(rect, b); }
-            const cost = lx.cost + ty.cost + hit * 20;
-            if (!best || cost < best.cost) {
-                best = { left: lx.x, top: ty.y, cost: cost };
+            const anchorHit = overlapArea(rect, a);
+            // 横向偏离权重更高: 优先保持左缘对齐(上下微调), 其次才水平平移
+            const cost = hit * 10000
+                + anchorHit * 3
+                + Math.abs(x - idealX) * 0.6
+                + Math.abs(y - idealY) * 0.35;
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = { left: x, top: y };
             }
         }
     }

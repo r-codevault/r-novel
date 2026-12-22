@@ -302,7 +302,23 @@ const DRAFT = {
       && Math.min(r5.top + card.height, narrowHandle.bottom) - Math.max(r5.top, narrowHandle.top) > 0;
     assert(!overlap5, '窄屏也应优先选不盖住指针的位置(实际 left=' + r5.left + ', top=' + r5.top + ')');
     assert(r5.left >= 8 && r5.left + card.width <= vpNarrow.width - 8, '窄屏卡片应水平夹取在视口内');
-    console.log('卡片定位: 下方/下移避指针/上方避指针/右侧空间/窄屏避让 全部通过 ✔');
+    // 6) 下方被终点指针挡住且垂直下移放不下: 优先在选区下方左右平移避开, 不跑到视口最右
+    const vpReal = { width: 1165, height: 950 };
+    const cardReal = { width: 420, height: 236 };
+    const longAnchor = { left: 100, right: 1100, top: 110, bottom: 690 };
+    const longStart = { left: 100, right: 120, top: 100, bottom: 120 };
+    const longEnd = { left: 440, right: 460, top: 698, bottom: 718 };
+    const r6 = placeNoteCard({ viewport: vpReal, card: cardReal, anchor: longAnchor, avoid: [longStart, longEnd] });
+    const overlap6 = (r) => [longStart, longEnd].some((b) => {
+      const x = Math.min(r.left + cardReal.width, b.right) - Math.max(r.left, b.left);
+      const y = Math.min(r.top + cardReal.height, b.bottom) - Math.max(r.top, b.top);
+      return x > 0 && y > 0;
+    });
+    assert(r6.top >= 690 && r6.top <= 710, '卡片仍应贴近选区下方(实际 top=' + r6.top + ')');
+    assert(r6.left <= 20, '下方被指针挡住时应就近左移到指针左侧, 而不是跳到视口最右(实际 left=' + r6.left + ')');
+    assert(!overlap6(r6), '平移后的卡片不应盖住任何气泡指针');
+    assert(r6.left + cardReal.width <= vpReal.width - 8 && r6.top + cardReal.height <= vpReal.height - 8, '平移后应在视口内');
+    console.log('卡片定位: 下方/下移避指针/上方避指针/右侧空间/窄屏避让/就近平移 全部通过 ✔');
   }
   console.log('\n笔记测试全部通过 ✔');
 })().catch((err) => {
