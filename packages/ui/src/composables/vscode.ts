@@ -153,6 +153,10 @@ export interface NoteComposerState {
   anchorTop: number;
   anchorBottom: number;
   anchorLeft: number;
+  /** 锚点矩形右缘(选区/段落并集; 卡片避让与右侧布局用; 缺省按 anchorLeft+宽度 估计) */
+  anchorRight?: number;
+  /** 需要避开的矩形(气泡指针起止位置), 卡片定位优先不覆盖它们 */
+  avoid?: { left: number; top: number; right: number; bottom: number }[];
   error?: string;
 }
 

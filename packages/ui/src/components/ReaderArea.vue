@@ -1876,7 +1876,7 @@ function onDocSelectionChange(): void {
 }
 
 /** 选区覆盖段落的整体视口矩形(卡片定位用): 取首末段并集; 段落未渲染/无布局返回 null */
-function selectionAnchor(range: NoteTextRange): { top: number; bottom: number; left: number } | null {
+function selectionAnchor(range: NoteTextRange): { top: number; bottom: number; left: number; right: number } | null {
   const firstEl = findParaEl(range.startPara);
   const lastEl = range.endPara === range.startPara ? firstEl : findParaEl(range.endPara);
   if (!firstEl || typeof firstEl.getBoundingClientRect !== 'function') { return null; }
@@ -1885,7 +1885,12 @@ function selectionAnchor(range: NoteTextRange): { top: number; bottom: number; l
   const w = Math.max(a.width || 0, b.width || 0);
   const h = Math.max(a.height || 0, b.height || 0);
   if (!(w > 0 && h > 0)) { return null; }
-  return { top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), left: Math.min(a.left, b.left) };
+  return {
+    top: Math.min(a.top, b.top),
+    bottom: Math.max(a.bottom, b.bottom),
+    left: Math.min(a.left, b.left),
+    right: Math.max(a.right, b.right),
+  };
 }
 
 /** 点浮动按钮: 以当前选区打开新建笔记卡片(引文 = 选中文字) */
@@ -1895,9 +1900,9 @@ function openNoteFromSelection(): void {
   if (!pop || !ch) { return; }
   // 卡片锚定整个段落(与单击段落时一致): 不相对「记笔记」按钮/选区定位 ——
   // 按钮点完即消失, 相对它定位会让卡片停在旧按钮位置, 与段落脱节
-  let top = pop.top; let bottom = pop.top + 30; let left = pop.left;
+  let top = pop.top; let bottom = pop.top + 30; let left = pop.left; let right = pop.left + 200;
   const anchor = selectionAnchor(pop.range);
-  if (anchor) { top = anchor.top; bottom = anchor.bottom; left = anchor.left; }
+  if (anchor) { top = anchor.top; bottom = anchor.bottom; left = anchor.left; right = anchor.right; }
   state.noteComposer = {
     phase: 'composing',
     chapterTitle: ch.title,
@@ -1911,6 +1916,7 @@ function openNoteFromSelection(): void {
     anchorTop: top,
     anchorBottom: bottom,
     anchorLeft: left,
+    anchorRight: right,
   };
   selPopover.value = null;
   setSuppressParaClick(false);
@@ -1981,20 +1987,39 @@ function caretRectIn(el: HTMLElement, charOffset: number): { x: number; top: num
   return null;
 }
 
+/** 气泡指针按钮的视口矩形(20×20; left/top 为 CSS 定位点, 水平居中, 在上方时 bottom 对齐定位点) */
+function handleRectOf(p: HandlePoint): { left: number; top: number; right: number; bottom: number } {
+  const top = p.below ? p.top : p.top - 20;
+  return { left: p.left - 10, top: top, right: p.left + 10, bottom: top + 20 };
+}
+
+/** 把当前指针矩形写入卡片状态, 供 NoteComposer 避让(避免弹窗盖住指针) */
+function setComposerAvoid(rects: { left: number; top: number; right: number; bottom: number }[]): void {
+  const c = state.noteComposer;
+  if (!c) { return; }
+  const cur = c.avoid;
+  const same = Array.isArray(cur) && cur.length === rects.length && cur.every(function (r, i) {
+    const n = rects[i];
+    return Math.abs(r.left - n.left) < 0.5 && Math.abs(r.top - n.top) < 0.5
+      && Math.abs(r.right - n.right) < 0.5 && Math.abs(r.bottom - n.bottom) < 0.5;
+  });
+  if (!same) { c.avoid = rects; }
+}
+
 /** 重新计算两个气泡指针的位置; 找不到卡片引文范围/段落未渲染 → 隐藏 */
 function updateHandlePositions(): void {
   const cr = composerRange();
-  if (!cr) { handlePos.value = null; return; }
+  if (!cr) { handlePos.value = null; setComposerAvoid([]); return; }
   const spEl = findParaEl(cr.startPara);
   const epEl = cr.endPara === cr.startPara ? spEl : findParaEl(cr.endPara);
-  if (!spEl || !epEl) { handlePos.value = null; return; }
+  if (!spEl || !epEl) { handlePos.value = null; setComposerAvoid([]); return; }
   // 无布局环境(如 happy-dom 测试)拿不到 Range 矩形: 用占位坐标仍渲染手柄; 真实浏览器不可见时隐藏
   const contentBox = contentRef.value ? contentRef.value.getBoundingClientRect() : null;
   const hasLayout = !!(contentBox && (contentBox.width > 0 || contentBox.height > 0));
   const fallback = hasLayout ? null : { x: 0, top: 40, bottom: 58 };
   const sr = caretRectIn(spEl, cr.startOffset) || fallback;
   const er = caretRectIn(epEl, cr.endOffset) || fallback;
-  if (!sr || !er) { handlePos.value = null; return; }
+  if (!sr || !er) { handlePos.value = null; setComposerAvoid([]); return; }
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
   // 起点指针: 段落开头左上方, 尖角朝下指向文字; 顶部放不下翻到文字下方(尖角朝上)
@@ -2017,7 +2042,9 @@ function updateHandlePositions(): void {
     top = Math.max(6, Math.min(top, vh - 6));
     return { left: Math.round(left), top: Math.round(top), below: below };
   };
-  handlePos.value = { start: placeStart(sr), end: placeEnd(er) };
+  const next = { start: placeStart(sr), end: placeEnd(er) };
+  handlePos.value = next;
+  setComposerAvoid([handleRectOf(next.start), handleRectOf(next.end)]);
 }
 
 function scheduleHandleUpdate(): void {
@@ -2084,6 +2111,7 @@ function applyHandleTarget(which: 'start' | 'end', x: number, y: number): void {
     c.anchorTop = anchor.top;
     c.anchorBottom = anchor.bottom;
     c.anchorLeft = anchor.left;
+    c.anchorRight = anchor.right;
   }
 }
 
@@ -2169,6 +2197,7 @@ function onParaClick(index: number, e: MouseEvent): void {
     anchorTop: rect.top,
     anchorBottom: rect.bottom,
     anchorLeft: rect.left,
+    anchorRight: rect.right,
   };
 }
 

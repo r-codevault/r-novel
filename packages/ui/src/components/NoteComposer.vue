@@ -8,27 +8,66 @@
  *  - textarea 自动聚焦; Esc / 取消 → 丢弃草稿(不发消息); Ctrl/Cmd+Enter 或「保存」→ 发 addNote
  *  - 保存成功后由 App 关闭(收到 noteUpserted); 失败保留草稿并提示
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { state, send } from '../composables/vscode';
 import { trimNoteRange } from '../../../core/src/noteAnchor';
+import { placeNoteCard } from '../../../core/src/noteCardLayout';
 
 const textRef = ref<HTMLTextAreaElement | null>(null);
+const cardRef = ref<HTMLElement | null>(null);
+/** 实测卡片高度(px); 量不到时用 estH 兜底 */
+const measuredH = ref(0);
+
+function measureCard(): void {
+  const el = cardRef.value;
+  if (!el) { measuredH.value = 0; return; }
+  let h = 0;
+  try {
+    h = el.offsetHeight || (typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect().height : 0);
+  } catch { h = 0; }
+  if (h > 0 && Math.abs(h - measuredH.value) > 0.5) { measuredH.value = h; }
+}
 
 const comp = computed(function () { return state.noteComposer; });
 
-/** 卡片定位: 段落下方优先, 空间不足翻到上方; 水平夹取 */
+/** 卡片定位: 锚定整段, 同时尽量不盖住气泡指针(下方/上方/右侧/左右平移由纯函数 placeNoteCard 选优) */
 const cardStyle = computed(function () {
   const c = state.noteComposer;
   if (!c) { return {}; }
-  const margin = 8;
-  const w = Math.min(420, window.innerWidth - 32);
+  const vw = window.innerWidth || 1024;
+  const vh = window.innerHeight || 768;
+  const w = Math.min(420, vw - 32);
   const estH = c.phase === 'viewing' ? 150 : 244;
-  let top = c.anchorBottom + margin;
-  if (top + estH > window.innerHeight - margin) {
-    top = Math.max(margin, c.anchorTop - estH - margin);
-  }
-  const left = Math.max(margin, Math.min(c.anchorLeft, window.innerWidth - w - margin));
-  return { top: top + 'px', left: left + 'px', width: w + 'px' };
+  const h = measuredH.value > 0 ? measuredH.value : estH;
+  const anchorRight = typeof c.anchorRight === 'number' && Number.isFinite(c.anchorRight)
+    ? c.anchorRight : c.anchorLeft + w;
+  const pos = placeNoteCard({
+    viewport: { width: vw, height: vh },
+    card: { width: w, height: h },
+    anchor: { left: c.anchorLeft, right: anchorRight, top: c.anchorTop, bottom: c.anchorBottom },
+    avoid: c.avoid || [],
+    margin: 8,
+    gap: 8,
+  });
+  return { top: pos.top + 'px', left: pos.left + 'px', width: w + 'px' };
+});
+
+let cardRO: ResizeObserver | null = null;
+function attachCardObserver(): void {
+  if (cardRO) { cardRO.disconnect(); cardRO = null; }
+  void nextTick(function () {
+    measureCard();
+    const el = cardRef.value;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      cardRO = new ResizeObserver(function () { measureCard(); });
+      cardRO.observe(el);
+    }
+  });
+}
+watch(function () { return !!state.noteComposer; }, function (open) {
+  if (open) { attachCardObserver(); return; }
+  if (cardRO) { cardRO.disconnect(); cardRO = null; }
+  measuredH.value = 0;
 });
 
 function focusInput(): void {
@@ -37,7 +76,13 @@ function focusInput(): void {
     if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
   });
 }
-onMounted(focusInput);
+onMounted(function () {
+  focusInput();
+  if (state.noteComposer) { attachCardObserver(); }
+});
+onUnmounted(function () {
+  if (cardRO) { cardRO.disconnect(); cardRO = null; }
+});
 watch(function () {
   const c = state.noteComposer;
   return c ? c.paragraphIndex + ':' + (typeof c.startOffset === 'number' ? c.startOffset : '') : '';
@@ -50,6 +95,13 @@ const showQuote = computed<boolean>(function () {
   if (typeof c.startOffset === 'number') { return true; }
   return !c.editId && (c.phase === 'composing' || c.phase === 'saving');
 });
+
+// 卡片内容变化(引文/正文/错误行/阶段切换)后重新量高, 位置与避让才能跟着更新
+watch(function () {
+  const c = state.noteComposer;
+  if (!c) { return ''; }
+  return [c.phase, c.editId || '', (c.text || '').length, (c.quote || '').length, c.error ? 1 : 0].join('|');
+}, function () { void nextTick(measureCard); });
 
 function cancel(): void {
   state.noteComposer = null;
@@ -145,7 +197,7 @@ function onKeydown(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <div v-if="comp" class="note-composer" :style="cardStyle" @click.stop @keydown="onKeydown">
+  <div v-if="comp" ref="cardRef" class="note-composer" :style="cardStyle" @click.stop @keydown="onKeydown">
     <div class="nc-head">
       <span class="nc-title">{{ comp.phase === 'viewing' ? '笔记' : (comp.editId ? '编辑笔记' : '新建笔记') }}</span>
       <span class="spacer"></span>

@@ -3587,8 +3587,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(50);
     assert(document.querySelectorAll('[data-note-handle]').length === 2, '单击第 2 段应出现气泡指针');
     const openStyle = document.querySelector('.note-composer').getAttribute('style') || '';
-    assert(/left:\s*60px/.test(openStyle) && /top:\s*148px/.test(openStyle),
-      '卡片应锚定第 2 段(下方 8px, 左缘对齐), 实际: ' + openStyle);
+    assert(/left:\s*60px/.test(openStyle) && /top:\s*166px/.test(openStyle),
+      '卡片应锚定第 2 段并下移让开终点气泡指针(无布局环境指针 rect 底部 152, 加安全距后 166), 实际: ' + openStyle);
     await dragHandle('start', pointAt(hp1, 3));
     let hCard2 = document.querySelector('.note-composer');
     const hp1b = document.querySelector('#content p[data-p="1"]');
@@ -3596,7 +3596,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       '拖动起点气泡指针应裁掉开头的「第二段」');
     assert(hp1b.querySelector('.rd-note-hl-active') && hp1b.querySelector('.rd-note-hl-active').textContent.startsWith('文字'),
       '起点指针拖动后段内高亮应从新起点开始');
-    assert(/top:\s*148px/.test(hCard2.getAttribute('style') || ''), '起点仍在段内时卡片位置不变');
+    assert(/top:\s*166px/.test(hCard2.getAttribute('style') || ''), '起点仍在段内时卡片位置不变');
     await dragHandle('end', pointAt(hp2, 2));
     hCard2 = document.querySelector('.note-composer');
     const hQuote2 = hCard2.querySelector('.nc-sel-quote');
@@ -3606,8 +3606,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(hp2b.querySelector('.rd-note-hl-active') && hp2b.querySelector('.rd-note-hl-active').textContent === '第三',
       '跨段选区的末段应高亮「第三」');
     const crossStyle = hCard2.getAttribute('style') || '';
-    assert(/left:\s*60px/.test(crossStyle) && /top:\s*208px/.test(crossStyle),
-      '选区跨到第 3 段后卡片位置应刷新到新选区下方(200+8=208), 实际: ' + crossStyle);
+    assert(/left:\s*60px/.test(crossStyle) && /top:\s*226px/.test(crossStyle),
+      '选区跨到第 3 段后卡片位置应刷新并让开终点指针(选区底 200, 避开指针后 226), 实际: ' + crossStyle);
     hp1.getBoundingClientRect = origHp1Rect;
     hp2.getBoundingClientRect = origHp2Rect;
     posted.length = 0;

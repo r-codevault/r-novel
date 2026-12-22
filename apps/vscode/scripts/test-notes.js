@@ -257,6 +257,53 @@ const DRAFT = {
     assert.strictEqual(resolveNoteRange([], { paragraphIndex: 0, quote: 'x' }), null, '空章节应返回 null');
     console.log('选区解析: 精确/跨段/旧笔记/漂移重定位/重复就近/前缀兜底/未命中 全部通过 ✔');
   }
+
+  console.log('[笔记卡片定位: 尽量不盖住气泡指针]');
+  {
+    const { placeNoteCard } = require('@r-novel/core/noteCardLayout');
+    const vp = { width: 1000, height: 800 };
+    const card = { width: 400, height: 240 };
+    const anchor = { left: 100, right: 700, top: 300, bottom: 360 };
+    // 1) 没有气泡指针: 默认贴在选区下方、左缘对齐
+    assert.deepStrictEqual(placeNoteCard({ viewport: vp, card, anchor, avoid: [] }),
+      { left: 100, top: 368 }, '无指针时卡片应在选区下方 8px');
+    // 2) 终点指针在选区末尾右下、与卡片原位置重叠: 卡片下移到指针下方
+    const endHandle = { left: 380, right: 400, top: 368, bottom: 388 };
+    const r2 = placeNoteCard({ viewport: vp, card, anchor, avoid: [endHandle] });
+    assert.strictEqual(r2.left, 100, '下方避让时仍对齐选区左缘');
+    assert(r2.top >= endHandle.bottom + 6, '下方被终点指针挡住时应下移到指针下方(实际 top=' + r2.top + ')');
+    assert(r2.top + card.height <= vp.height, '下移后仍应在视口内');
+    // 3) 底部放不下 + 起点指针在选区左上: 翻到起点指针上方, 不盖住指针
+    const lowAnchor = { left: 100, right: 700, top: 700, bottom: 760 };
+    const startHandle = { left: 100, right: 120, top: 674, bottom: 694 };
+    const r3 = placeNoteCard({ viewport: vp, card, anchor: lowAnchor, avoid: [startHandle] });
+    assert(r3.top + card.height <= startHandle.top - 6 + 0.001,
+      '底部放不下时应翻到起点指针上方(实际 bottom=' + (r3.top + card.height) + ', 指针 top=' + startHandle.top + ')');
+    // 4) 上下都被指针/视口挡住, 选区右侧有空间 → 放到选区右侧, 不盖指针
+    const vpWide = { width: 1400, height: 620 };
+    const tallAnchor = { left: 100, right: 900, top: 150, bottom: 560 };
+    const hiStart = { left: 100, right: 120, top: 124, bottom: 144 };
+    const hiEnd = { left: 300, right: 320, top: 588, bottom: 608 };
+    const r4 = placeNoteCard({ viewport: vpWide, card, anchor: tallAnchor, avoid: [hiStart, hiEnd] });
+    const overlap4 = (r) => [hiStart, hiEnd].some((b) => {
+      const x = Math.min(r.left + card.width, b.right) - Math.max(r.left, b.left);
+      const y = Math.min(r.top + card.height, b.bottom) - Math.max(r.top, b.top);
+      return x > 0 && y > 0;
+    });
+    assert(r4.left >= tallAnchor.right + 8, '右侧有空间时应放到选区右侧(实际 left=' + r4.left + ')');
+    assert(!overlap4(r4), '右侧布局不应盖住任何气泡指针');
+    assert(r4.left + card.width <= vpWide.width && r4.top + card.height <= vpWide.height, '右侧布局应在视口内');
+    // 5) 右侧也无空间(视口窄)时: 选择与指针无重叠的位置; 有干净候选就绝不选重叠候选
+    const vpNarrow = { width: 700, height: 800 };
+    const narrowAnchor = { left: 100, right: 650, top: 300, bottom: 360 };
+    const narrowHandle = { left: 100, right: 120, top: 368, bottom: 388 };
+    const r5 = placeNoteCard({ viewport: vpNarrow, card, anchor: narrowAnchor, avoid: [narrowHandle] });
+    const overlap5 = Math.min(r5.left + card.width, narrowHandle.right) - Math.max(r5.left, narrowHandle.left) > 0
+      && Math.min(r5.top + card.height, narrowHandle.bottom) - Math.max(r5.top, narrowHandle.top) > 0;
+    assert(!overlap5, '窄屏也应优先选不盖住指针的位置(实际 left=' + r5.left + ', top=' + r5.top + ')');
+    assert(r5.left >= 8 && r5.left + card.width <= vpNarrow.width - 8, '窄屏卡片应水平夹取在视口内');
+    console.log('卡片定位: 下方/下移避指针/上方避指针/右侧空间/窄屏避让 全部通过 ✔');
+  }
   console.log('\n笔记测试全部通过 ✔');
 })().catch((err) => {
   console.error(err && err.stack ? err.stack : err);
