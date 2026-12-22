@@ -2026,9 +2026,10 @@ function updateHandlePositions(withAvoid = true): void {
     return Math.max(16, Math.round(r.bottom - r.top));
   };
   // below 在木轴形态下不再用于翻转, 保留取值以兼容既有断言(起点 false / 终点 true)
+  // 木轴 4px 宽: 中心压在引文边界上, 只盖住边界两侧各 2px, 不挡正文
   const next = {
-    start: { left: clampX(sr.x - 4), top: Math.round(sr.top), height: lineHeight(sr), below: false },
-    end: { left: clampX(er.x + 4), top: Math.round(er.top), height: lineHeight(er), below: true },
+    start: { left: clampX(sr.x - 2), top: Math.round(sr.top), height: lineHeight(sr), below: false },
+    end: { left: clampX(er.x + 2), top: Math.round(er.top), height: lineHeight(er), below: true },
   };
   handlePos.value = next;
   // 拖动指针期间卡片隐藏, 不必每帧写入避让矩形(松开后统一算一次, 避免卡片反复重排)

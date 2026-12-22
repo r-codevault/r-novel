@@ -2020,54 +2020,54 @@
   }
   .note-sel-btn:hover { background: var(--accent); color: var(--accent-fg); }
 
-  /* 引文起止手柄 = 卷轴两端的木轴: 竖圆柱贴住引文边界、占满行高(整段引用时占满段落高度),
-     上下各露一截铜轴头。整段引用时段落本身画成一只横卷(见 #content p.rd-para-active)。
+  /* 引文起止手柄 = 卷轴两端的细木轴: 4px 竖圆柱贴住引文边界、占满行高, 上下各露一截小铜轴头。
+     做细是为了不挡正文: 木轴只压住边界两侧各 2px, 轴头只外扩 3px。
      层级高于笔记卡片(46): 终点木轴在段落末尾右侧时可能落在卡片上方区域, 必须可点可拖 */
   .note-sel-handle {
     position: fixed; z-index: 48;
     box-sizing: border-box;
-    width: 9px; padding: 0; margin: 0; border: 0;
+    width: 4px; padding: 0; margin: 0; border: 0;
     /* 木轴配色由主题强调色推导, 7 套预设/省份/节气/节日主题自动跟随 */
     --rod: color-mix(in srgb, var(--accent) 55%, #6b4a2a);
     --rod-d: color-mix(in srgb, var(--accent) 28%, #24170c);
     --rod-l: color-mix(in srgb, var(--accent) 72%, #dcbc8e);
     --knob: color-mix(in srgb, var(--accent) 58%, #e3c48f);
     background:
-      repeating-linear-gradient(90deg, rgba(0, 0, 0, .10) 0 1.5px, transparent 1.5px 4px),
+      repeating-linear-gradient(90deg, rgba(0, 0, 0, .10) 0 1px, transparent 1px 3px),
       linear-gradient(90deg, var(--rod-d) 0%, var(--rod-l) 42%, var(--rod) 62%, var(--rod-d) 100%);
-    border-radius: 4.5px;
-    box-shadow: 0 3px 7px var(--shadow-color, rgba(0, 0, 0, .28));
+    border-radius: 2px;
+    box-shadow: 0 2px 5px var(--shadow-color, rgba(0, 0, 0, .28));
     cursor: grab; touch-action: none;
-    /* left 是木轴中线, top/height 由 JS 给(行高或段落高度) */
+    /* left 是木轴中线, top/height 由 JS 给(行高) */
     transform: translate(-50%, 0);
   }
-  /* 上下轴头: 比木轴宽一圈的铜帽 */
+  /* 上下轴头: 比木轴宽一圈的小铜帽 */
   .note-sel-handle::before, .note-sel-handle::after {
-    content: ""; position: absolute; left: 50%; width: 13px; height: 6px; margin-left: -6.5px;
-    border-radius: 2px;
+    content: ""; position: absolute; left: 50%; width: 8px; height: 4px; margin-left: -4px;
+    border-radius: 1.5px;
     background: linear-gradient(90deg,
       color-mix(in srgb, var(--knob) 60%, #000) 0%, var(--knob) 45%, color-mix(in srgb, var(--knob) 60%, #000) 100%);
-    box-shadow: 0 1px 2px var(--shadow-color, rgba(0, 0, 0, .28));
+    box-shadow: 0 1px 1px var(--shadow-color, rgba(0, 0, 0, .28));
     pointer-events: none;
   }
-  .note-sel-handle::before { top: -5px; }
-  .note-sel-handle::after { bottom: -5px; }
-  /* 命中区比木轴宽一圈(25px), 图形本身只有 9px 不压字 */
-  .note-sel-hit { position: absolute; inset: -6px -8px; }
+  .note-sel-handle::before { top: -3px; }
+  .note-sel-handle::after { bottom: -3px; }
+  /* 命中区比图形宽一圈(24px), 图形本身只有 4px 不压字 */
+  .note-sel-hit { position: absolute; inset: -6px -10px; }
   .note-sel-handle:hover {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent),
-      0 3px 7px var(--shadow-color, rgba(0, 0, 0, .28));
+      0 2px 5px var(--shadow-color, rgba(0, 0, 0, .28));
   }
   .note-sel-handle:active { cursor: grabbing; filter: saturate(1.25) brightness(1.06); }
   /* 拖动中: 木纹横向滚动 = 轴在转 */
   html.note-handle-dragging .note-sel-handle {
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 32%, transparent),
-      0 4px 10px var(--shadow-color, rgba(0, 0, 0, .28));
+      0 3px 8px var(--shadow-color, rgba(0, 0, 0, .28));
     animation: note-rod-roll .5s linear infinite;
   }
   @keyframes note-rod-roll {
     from { background-position: 0 0, 0 0; }
-    to { background-position: 4px 0, 0 0; }
+    to { background-position: 3px 0, 0 0; }
   }
   /* 拖动气泡指针期间: 禁止误拖出文本选区 */
   html.note-handle-dragging, html.note-handle-dragging #reader, html.note-handle-dragging #content,
@@ -2091,13 +2091,14 @@
     text-decoration-thickness: 1px;
     text-underline-offset: 5px;
   }
-  /* 正在新建笔记的段落: 选中态虚线下划线(稍粗, 压过持久标记) */
+  /* 正在新建笔记的段落: 选中态虚线下划线(稍粗, 压过持久标记) + 与局部选区同浓度的底色 */
   #content p.rd-para-active {
     text-decoration-line: underline;
     text-decoration-style: dashed;
     text-decoration-color: var(--accent);
     text-decoration-thickness: 1.5px;
     text-underline-offset: 5px;
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
   }
   /* 自定义选区笔记: 段落内只给被选中的文字加标记(整段引用仍用 .rd-para-noted) */
   #content .rd-note-hl {
