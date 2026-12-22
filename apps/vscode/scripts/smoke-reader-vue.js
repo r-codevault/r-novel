@@ -3494,7 +3494,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       h.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 21, clientX: 10, clientY: 10 }));
       await sleep(10);
       win.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 21, clientX: 30, clientY: 20 }));
-      await sleep(30);
+      // 等 rAF 节流帧真正落盘(卡片暂隐, 同时 pending 被清空), 这样松手走的是「无 pending 仍需重算锚点」路径
+      for (let i = 0; i < 40; i += 1) {
+        const c = document.querySelector('.note-composer');
+        if (c && c.classList.contains('is-dragging')) { break; }
+        await sleep(5);
+      }
+      await sleep(10);
       // 拖动期间卡片暂隐(类名 is-dragging), 指针位置照常跟随; 松手后回显并重算位置
       const dragCard = document.querySelector('.note-composer');
       assert(dragCard && dragCard.classList.contains('is-dragging'), '拖动气泡指针期间卡片应暂隐');

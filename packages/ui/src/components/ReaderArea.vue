@@ -2169,8 +2169,9 @@ function onHandlePointerUp(e?: PointerEvent): void {
   if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
   document.documentElement.classList.remove('note-handle-dragging');
   // 松手: 先落定最后一次拖动位置, 再统一重算锚点/指针/避让, 最后回显卡片(避免停在旧位置闪一下)
-  if (pending && state.noteComposer) {
-    applyHandleTarget(which, pending.x, pending.y, false);
+  // 注意: 最后一帧可能已由 rAF 落盘(pending 为空), 锚点/避让仍必须按当前范围重算, 否则卡片会留在原段落位置
+  if (state.noteComposer) {
+    if (pending) { applyHandleTarget(which, pending.x, pending.y, false); }
     const cr = composerRange();
     if (cr) { syncComposerAnchor(cr); }
   }
