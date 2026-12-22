@@ -363,20 +363,6 @@ const shortcutHintText = computed(function () {
         <button class="sp-step-btn" @click="stepSetting('paragraphSpacing', 0.1, 0, 2)">＋</button>
       </div>
     </div>
-    <div class="sp-row">
-      <span class="sp-label">章节切换</span>
-      <div class="sp-seg">
-        <button class="sp-seg-btn" :class="{ active: settings && settings.sideNavMode === 'always' }"
-          title="正文两侧箭头常驻显示"
-          @click="persistSettings({ sideNavMode: 'always' })">常驻</button>
-        <button class="sp-seg-btn" :class="{ active: settings && settings.sideNavMode === 'hover' }"
-          title="鼠标移到两侧箭头区域时才淡入（默认，不打扰阅读）"
-          @click="persistSettings({ sideNavMode: 'hover' })">悬浮</button>
-        <button class="sp-seg-btn" :class="{ active: settings && settings.sideNavMode === 'hidden' }"
-          title="不显示两侧箭头：用底部「上一章/下一章」或键盘快捷键翻章"
-          @click="persistSettings({ sideNavMode: 'hidden' })">隐藏</button>
-      </div>
-    </div>
     <!-- 阅读方式: 默认上下滚动; 卷轴是仿真效果(上轴固定, 底轴触底才出现);
          层叠翻页 / 3D 仿真翻页走同一套分页引擎(一页一屏, 段落不拆页) -->
     <div class="sp-row">

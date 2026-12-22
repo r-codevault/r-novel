@@ -157,9 +157,6 @@ function retryChapter(): void {
   const idx = state.chapter ? state.chapter.index : -1;
   if (idx >= 0) { send({ type: 'retryChapter', index: idx }); }
 }
-/** 两侧章节箭头: 跟随正文(纸面)左右边缘, 而非窗口边缘 */
-const sidePrevStyle = reactive({ left: 'auto', right: 'auto' });
-const sideNextStyle = reactive({ left: 'auto', right: 'auto' });
 const resizingWidth = ref(false);
 
 const chapter = computed(() => state.chapter);
@@ -169,11 +166,6 @@ const isFirst = computed(() => !state.chapter || state.chapter.index <= 0);
 const isLast = computed(() =>
   !state.chapter || !state.novel || state.chapter.index >= state.novel.totalChapters - 1
 );
-
-/** 两侧箭头显示模式: always 常驻(默认) / hover 鼠标移到箭头区域才显示 */
-const sideNavHoverOnly = computed(() => state.settings?.sideNavMode === 'hover');
-/** 彻底不渲染(纯键盘党): 连透明热区都不要, 避免误触 */
-const sideNavHidden = computed(() => state.settings?.sideNavMode === 'hidden');
 
 /** 卷轴模式: 上轴固定在视口顶, 底轴长在纸末尾(见 composables/reel.ts) */
 const reelOn = computed(() => !!state.settings && state.settings.readMode === 'reel');
@@ -1722,20 +1714,10 @@ function positionHandles(): void {
   handleLeftStyle.right = 'auto';
   handleRightStyle.right = readerRect.right - rect.right + 'px';
   handleRightStyle.left = 'auto';
-  // 两侧章节箭头: 锚在纸面左右边缘外侧(而非窗口边缘); 内容宽过窗口时贴边
-  // 尺寸从 CSS 令牌读(A3): 以前这里写死 56/12, 与 .side-nav 的 width 各存一份,
-  // 改按钮宽度后箭头会压到正文或飞出视口
-  const NAV_W = readCssPx('--side-nav-w', 56);
-  const NAV_GAP = readCssPx('--side-nav-gap', 12);
-  sidePrevStyle.left = Math.max(4, rect.left - NAV_W - NAV_GAP) + 'px';
-  sidePrevStyle.right = 'auto';
-  // 与「+」按钮共用同一个 gap, 顺带修掉两侧箭头同款的 8px 偏差
+  // 与「+」按钮共用同一个 gap: 纸面右侧留白(供卷轴上轴/宽度手柄对齐)
   const gap = Math.max(0, viewW - rect.right);
-  const navRight = Math.max(4, gap - NAV_W - NAV_GAP);
-  sideNextStyle.right = navRight + 'px';
-  sideNextStyle.left = 'auto';
   paperEdgePx.value = gap;
-  // 上轴: 对齐纸面左右缘(各外伸 --reel-side), 与手柄/箭头同一份实测坐标
+  // 上轴: 对齐纸面左右缘(各外伸 --reel-side), 与手柄同一份实测坐标
   const side = readCssPx('--reel-side', 30);
   reelTopStyle.left = (rect.left - side) + 'px';
   reelTopStyle.width = (rect.width + side * 2) + 'px';
@@ -1996,7 +1978,7 @@ onUnmounted(function () {
   document.documentElement.style.removeProperty('--pg-status-h');
 });
 
-defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage, currentPageParagraph });
+defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage, currentPageParagraph, prevChapter, nextChapter });
 </script>
 
 <template>
@@ -2137,20 +2119,6 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
         </div>
       </div>
     </article>
-
-    <!-- 正文两侧: 上/下一章箭头(垂直居中, 跟随正文左右边缘; 阅读设置可切 常驻/悬浮/隐藏) -->
-    <button v-if="!sideNavHidden" class="side-nav side-nav-prev" :class="{ 'hover-only': sideNavHoverOnly }" :style="sidePrevStyle"
-      :disabled="isFirst || skeletonVisible" title="上一章 (Alt+←)" aria-label="上一章" @click="prevChapter">
-      <svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
-        <path d="M213.752501 517.216385a90.360598 90.360598 0 0 0 2.336192 12.265012 60.490705 60.490705 0 0 0 15.185253 27.366829l3.504289 3.504289L695.759123 1003.895393A65.16309 65.16309 0 0 0 747.071928 1023.753031a63.911558 63.911558 0 0 0 61.825672-66.748364 65.413397 65.413397 0 0 0-20.441686-41.717727L373.197655 516.632336c-1.168096-1.168096-2.336193-1.752145-4.672386-4.088337a20.942299 20.942299 0 0 0 5.256434-2.920241Q581.786292 310.296457 789.62401 110.301671a66.748364 66.748364 0 0 0 21.025735-39.047793c0-0.584048 0.584048-0.584048 0.584048-1.168096l0-13.099366c0-0.584048-0.584048-1.168096-0.584048-2.336193a62.826898 62.826898 0 0 0-47.808516-51.312805l-9.928819-2.336193-14.017157-1e-8c0 0.584048-0.584048 0.584048-1.168096 0.58404901a64.745913 64.745913 0 0 0-40.799937 20.942299c-29.703022 29.118974-60.073527 57.737335-90.360598 86.856308l-369.53563 355.601909a55.317707 55.317707 0 0 0-15.769301 22.694444c-2.920241 8.34354499-5.256434 16.687091-7.592626 24.446588z" />
-      </svg>
-    </button>
-    <button v-if="!sideNavHidden" class="side-nav side-nav-next" :class="{ 'hover-only': sideNavHoverOnly }" :style="sideNextStyle"
-      :disabled="isLast || skeletonVisible" title="下一章 (Alt+→)" aria-label="下一章" @click="nextChapter">
-      <svg viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
-        <path d="M810.247499 506.783615a90.360598 90.360598 0 0 0-2.336192-12.265012 60.490705 60.490705 0 0 0-15.185253-27.366829l-3.504289-3.504289L328.240877 20.104607A65.16309 65.16309 0 0 0 276.928072 0.246969a63.911558 63.911558 0 0 0-61.825672 66.748364 65.413397 65.413397 0 0 0 20.441686 41.717727L650.802345 507.367664c1.168096 1.168096 2.336193 1.752145 4.672386 4.088337a20.942299 20.942299 0 0 0-5.256434 2.920241Q442.213708 713.703543 234.37599 913.698329a66.748364 66.748364 0 0 0-21.025735 39.047793c0 0.584048-0.584048 0.584048-0.584048 1.168096v13.099366c0 0.584048 0.584048 1.168096 0.584048 2.336193a62.826898 62.826898 0 0 0 47.808516 51.312805l9.928819 2.336193h14.017157c0-0.584048 0.584048-0.584048 1.168096-0.584049a64.745913 64.745913 0 0 0 40.799937-20.942299c29.703022-29.118974 60.073527-57.737335 90.360598-86.856308l369.53563-355.601909a55.317707 55.317707 0 0 0 15.769301-22.694444c2.920241-8.343545 5.256434-16.687091 7.592626-24.446588z" />
-      </svg>
-    </button>
 
     <!-- 章节底部导航(纸面外侧, 跟随页面滚动) -->
     <div class="ch-nav" v-if="chapter">

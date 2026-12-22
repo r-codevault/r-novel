@@ -286,12 +286,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(skeleton.querySelectorAll('.sk-line').length >= 20, '骨架行数应足够铺满整页');
   assert(document.querySelector('#content .chapter-title').textContent.includes('标题4'),
     '加载中标题应先切到目标章(点了要有反应)');
-  const navBusy = document.querySelector('.side-nav-next');
-  assert(navBusy && navBusy.disabled, '加载中应禁用翻章箭头, 防连点');
+  const navBusy = document.querySelector('.statusbar [data-chapter-nav] .pg-ind-btn:last-child');
+  assert(navBusy && navBusy.disabled, '加载中应禁用状态栏翻章箭头, 防连点');
   sendMsg({ type: 'chapterError', payload: { index: 3, message: '正文解析结果为空' } });
   await sleep(20);
   assert(!document.querySelector('#content [data-chapter-skeleton]'), '失败后骨架应消失');
-  assert(!document.querySelector('.side-nav-next').disabled, '失败后应恢复翻章');
+  assert(!document.querySelector('.statusbar [data-chapter-nav] .pg-ind-btn:last-child').disabled, '失败后应恢复翻章');
   assert(document.querySelector('#content [data-chapter-error]'), '失败应显示错误态');
   assert(document.querySelector('#content [data-chapter-error]').textContent.includes('正文解析结果为空'),
     '错误态应显示原因');
@@ -1360,40 +1360,38 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert(posted.some((m) => m.type === 'getChapter'), '点正文底部「上一章」应发 getChapter');
   console.log('正文底部章节导航: 通过');
 
-  // 正文两侧上/下一章箭头(垂直居中, 默认常驻; 可切悬浮显示)
-  const sidePrev = document.querySelector('.side-nav-prev');
-  const sideNext = document.querySelector('.side-nav-next');
-  assert(sidePrev && sideNext, '正文两侧应有上/下一章箭头');
-  assert(sidePrev.classList.contains('hover-only') && sideNext.classList.contains('hover-only'),
-    '默认应为「悬浮」档: 平时隐形, 不跟正文抢注意力');
-  assert(sidePrev.style.left && sidePrev.style.left !== 'auto' && sideNext.style.right !== 'auto',
-    '箭头位置应动态跟随正文左右边缘');
-  assert(!sidePrev.disabled && !sideNext.disabled, '中间章节两侧箭头均应可用');
-  assert(sideNext.querySelector('svg path'), '箭头应使用 SVG 图标');
-  posted.length = 0;
-  sideNext.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-  await sleep(30);
-  const sideGo = posted.find((m) => m.type === 'getChapter');
-  assert(sideGo && sideGo.dir === 'next', '点右箭头应请求下一章');
-  // 阅读设置切到「悬浮显示」→ 箭头带 hover-only; 切回常驻恢复
-  sendMsg({ type: 'settings', payload: { ...defaults, sideNavMode: 'hover' } });
-  await sleep(30);
-  // 常驻档: 去掉 hover-only
-  sendMsg({ type: 'settings', payload: { ...defaults, sideNavMode: 'always' } });
-  await sleep(30);
-  assert(!document.querySelector('.side-nav-prev').classList.contains('hover-only'),
-    '常驻档箭头不应带 hover-only');
-  // 隐藏档: 直接不渲染(v-if), 连透明热区都不留, 避免误触
-  sendMsg({ type: 'settings', payload: { ...defaults, sideNavMode: 'hidden' } });
-  await sleep(30);
+  // 状态栏正中间: 纵向模式(scroll/reel)显示章节箭头, 分页模式显示分页器
+  const chapterNav = document.querySelector('.statusbar [data-chapter-nav]');
+  assert(chapterNav, '纵向模式状态栏中间应有章节切换箭头');
+  const cBtns = Array.from(chapterNav.querySelectorAll('.pg-ind-btn'));
+  assert(cBtns.length === 2, '状态栏章节箭头应为上一章/下一章两枚');
+  assert(!cBtns[0].disabled && !cBtns[1].disabled, '中间章节两侧箭头均应可用');
+  assert(cBtns[0].getAttribute('aria-label') === '上一章' && cBtns[1].getAttribute('aria-label') === '下一章',
+    '状态栏箭头应有正确的无障碍标签');
+  assert(chapterNav.querySelector('.pg-ind-label')?.textContent.includes('章节切换'),
+    '两箭头中间应有「章节切换」文字');
   assert(!document.querySelector('.side-nav-prev') && !document.querySelector('.side-nav-next'),
-    '隐藏档不应渲染两侧箭头');
-  // 回到默认悬浮档
-  sendMsg({ type: 'settings', payload: { ...defaults, sideNavMode: 'hover' } });
+    '正文两侧不应再有浮动箭头');
+  posted.length = 0;
+  cBtns[1].dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
   await sleep(30);
-  assert(document.querySelector('.side-nav-prev').classList.contains('hover-only'),
-    '切回悬浮档箭头应带 hover-only');
-  console.log('正文两侧章节箭头(默认悬浮/点击切章/常驻/隐藏): 通过');
+  const statusGo = posted.find((m) => m.type === 'getChapter');
+  assert(statusGo && statusGo.dir === 'next', '点状态栏下一章箭头应请求下一章');
+  posted.length = 0;
+  cBtns[0].dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await sleep(30);
+  const statusGoPrev = posted.find((m) => m.type === 'getChapter');
+  assert(statusGoPrev && statusGoPrev.dir === 'prev', '点状态栏上一章箭头应请求上一章');
+  // 切到分页模式: 中间位置应让给分页器, 章节箭头消失(两者互斥)
+  sendMsg({ type: 'settings', payload: { ...defaults, readMode: 'paged' } });
+  await sleep(30);
+  assert(!document.querySelector('.statusbar [data-chapter-nav]'), '分页模式不应显示章节箭头');
+  assert(document.querySelector('.statusbar [data-paged-indicator-host]'), '分页模式中间列应保留分页器容器');
+  // 切回纵向模式
+  sendMsg({ type: 'settings', payload: { ...defaults, readMode: 'scroll' } });
+  await sleep(30);
+  assert(document.querySelector('.statusbar [data-chapter-nav]'), '切回滚动模式应恢复章节箭头');
+  console.log('状态栏中间章节箭头(纵向模式/点击切章/分页互斥/无正文浮动箭头): 通过');
 
   // 扩展消息 openDrawer 兼容(命令 [书架/目录/存储] 打开对应弹窗)
   sendMsg({ type: 'openDrawer', tab: 'catalog' });

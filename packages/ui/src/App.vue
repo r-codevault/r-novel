@@ -1223,7 +1223,8 @@ onMounted(function () {
       <NoteComposer />
       <ConfirmDialog ref="confirmRef" />
       <ReaderArea ref="readerRef" />
-      <StatusBar v-show="statusBarVisible()" @prev-page="readerRef?.flipPage(-1)" @next-page="readerRef?.flipPage(1)" />
+      <StatusBar v-show="statusBarVisible()" @prev-page="readerRef?.flipPage(-1)" @next-page="readerRef?.flipPage(1)"
+        @prev-chapter="readerRef?.prevChapter()" @next-chapter="readerRef?.nextChapter()" />
       <!-- 搜索进度播报: 可见进度区 aria-live=off, 由这个 sr-only 区统一播报(节流) -->
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ state.searchAnnounce }}</span>
       <div v-if="state.noteReturn" class="note-return">

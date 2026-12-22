@@ -4,7 +4,7 @@
  * 对应 方案.md 的 A1 / A2 / A3 / C1 / E1 / G1：
  *  1. A1: 列表行高只由 --src-result-h 决定, JS 只给行数(--src-alloc-rows)
  *  2. A2: 菜单宽度只有一份真源(html.menu-collapsed), 不再有 48px 兜底 + JS 写内联 px
- *  3. A3: 侧边箭头尺寸从 --side-nav-w / --side-nav-gap 读, JS 不再写死 56/12
+ *  3. A3: 正文两侧浮动箭头已移除, 章节切换改在状态栏中间(无独立尺寸令牌)
  *  4. C1: 微字号有 --ui-font-xs 令牌, 不再靠 calc(sub - 1px) 临时凑
  *  5. E1: 正文留白按字号等比(em), 不写死像素
  *  6. G1: 注释不再声称「已经改好了」
@@ -54,15 +54,21 @@ const appVue = read('App.vue');
 assert(appVue.indexOf("setProperty('--menu-w'") < 0, 'App.vue 不应再用 JS 写 --menu-w 的像素值');
 assert(appVue.indexOf("classList.toggle('menu-collapsed'") >= 0, 'App.vue 应通过 class 切换菜单宽度');
 
-// ---------------------------------------------------------------- A3 箭头尺寸
-assert(/--side-nav-w:\s*56px/.test(CSS_NO_COMMENT), ':root 应定义 --side-nav-w');
-assert(/--side-nav-gap:\s*12px/.test(CSS_NO_COMMENT), ':root 应定义 --side-nav-gap');
+// ---------------------------------------------------------------- A3 浮动箭头已移除
+assert(!/--side-nav-w/.test(CSS_NO_COMMENT), ':root 不应再定义 --side-nav-w(箭头已移到状态栏)');
+assert(!/--side-nav-gap/.test(CSS_NO_COMMENT), ':root 不应再定义 --side-nav-gap');
 
 const readerArea = read('components/ReaderArea.vue');
-assert(!/const NAV_W = 56/.test(readerArea), 'ReaderArea 不应写死 NAV_W = 56');
-assert(!/const NAV_GAP = 12/.test(readerArea), 'ReaderArea 不应写死 NAV_GAP = 12');
-assert(readerArea.indexOf("readCssPx('--side-nav-w'") >= 0, 'ReaderArea 应从 --side-nav-w 读箭头宽度');
-assert(readerArea.indexOf("readCssPx('--side-nav-gap'") >= 0, 'ReaderArea 应从 --side-nav-gap 读间距');
+assert(!/class="side-nav/.test(readerArea), 'ReaderArea 不应再渲染正文两侧浮动箭头');
+assert(!/sidePrevStyle|sideNextStyle/.test(readerArea), 'ReaderArea 不应再保留箭头定位状态');
+const statusBar = read('components/StatusBar.vue');
+assert(statusBar.indexOf('data-chapter-nav') >= 0, '状态栏中间应有章节箭头容器');
+assert(/emit\('prev-chapter'\)/.test(statusBar) && /emit\('next-chapter'\)/.test(statusBar),
+  '状态栏章节箭头应发出切章事件');
+// 状态栏中间(箭头/标签/页码)与状态栏其他文字同色, 不得再用 --fg-muted(黑夜主题 #8a8a8a 与 #bababa 不一致)
+const pgBlock = CSS_NO_COMMENT.slice(CSS_NO_COMMENT.indexOf('.pg-indicator {'), CSS_NO_COMMENT.indexOf('/* 按住拖动翻页'));
+assert(!/--fg-muted/.test(pgBlock), '状态栏中间的分页器/章节箭头不应使用 --fg-muted, 应继承 --chrome-fg');
+assert(/color:\s*var\(--chrome-fg\)/.test(pgBlock), '.pg-indicator 应使用 --chrome-fg 与状态栏文字同色');
 
 // ---------------------------------------------------------------- C1 微字号令牌
 assert(/--ui-font-xs:\s*11px/.test(CSS_NO_COMMENT), ':root 应定义 --ui-font-xs = 11px(首帧兜底)');

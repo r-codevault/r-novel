@@ -27,8 +27,6 @@
     --src-split-h: 17px;    /* 历史分隔条高度(不计入 10 行容量) */
 
     /* ---- 侧边章节箭头: JS 侧读它做碰撞计算(A3) ---- */
-    --side-nav-w: 56px;
-    --side-nav-gap: 12px;
 
     /* ---- 侧边菜单宽度: 唯一真源在 CSS, JS 只切 class(A2) ---- */
     --menu-w-expanded: 176px;
@@ -580,7 +578,7 @@
     display: inline-flex; align-items: center; gap: 6px;
     justify-self: end; min-width: 0; white-space: nowrap;
   }
-  .statusbar .status-sep { color: var(--fg-muted); }
+  .statusbar .status-sep { color: inherit; }
 
   /* ---------- 滚动条: 跟随阅读主题(默认 Chromium 深色滚动条会与浅色主题格格不入) ---------- */
   /* ---------- 滚动条: 与底部状态栏进度条同风格(细 + 高亮色 --sp-accent) ---------- */
@@ -969,40 +967,6 @@
     #catalogPanel.open, #settingsPanel.open, #shelfPopup.open, #storagePopup.open,
     #notesPopup.open, #sourcePopup.open, #historyPopup.open { animation: none; }
   }
-
-  /* ---------- 正文两侧: 上/下一章箭头(垂直居中, 跟随正文左右边缘; 阅读设置可切 常驻/悬浮显示) ---------- */
-  .side-nav {
-    position: fixed; top: 50%; transform: translateY(-50%);
-    z-index: 30;
-    width: 56px; height: 120px;
-    display: flex; align-items: center; justify-content: center;
-    padding: 0;
-    background: transparent; color: var(--fg-muted);
-    border: 0; cursor: pointer;
-    transition: opacity .15s ease, color .15s ease;
-  }
-  /* 40px 圆形悬停底: 只在 hover/focus 出现, 平时不构成视觉边框 */
-  .side-nav::before {
-    content: ""; position: absolute; left: 50%; top: 50%;
-    width: 40px; height: 40px; margin: -20px 0 0 -20px;
-    border-radius: 50%; background: transparent;
-    transition: background .15s ease, box-shadow .15s ease;
-  }
-  .side-nav svg {
-    position: relative; width: 24px; height: 24px; display: block;
-    transition: transform .15s ease;
-  }
-  .side-nav:hover, .side-nav:focus-visible { color: var(--accent); outline: none; }
-  .side-nav:hover::before, .side-nav:focus-visible::before { background: var(--sp-hover); }
-  .side-nav:focus-visible::before { box-shadow: 0 0 0 2px var(--accent); }
-  .side-nav:active svg { transform: scale(.94); }
-  .side-nav:disabled { opacity: .3; cursor: default; }
-  .side-nav:disabled::before { background: transparent; box-shadow: none; }
-  .side-nav:disabled:hover { color: var(--fg-muted); }
-  /* 悬浮显示模式: 平时透明, 鼠标移到箭头区域才出现 */
-  .side-nav.hover-only { opacity: 0; }
-  .side-nav.hover-only:hover, .side-nav.hover-only:focus-visible { opacity: 1; }
-  .side-nav.hover-only:disabled, .side-nav.hover-only:disabled:hover { opacity: 0; }
 
   /* ---------- 章节导航(纸面外侧留白区, 跟随页面滚动) ---------- */
   .ch-nav {
@@ -2714,16 +2678,19 @@
     position: static; flex: none;
     display: inline-flex; align-items: center; gap: 2px;
     height: 20px; padding: 0 6px; border-radius: 999px;
-    background: transparent; color: var(--fg-muted);
+    /* 与状态栏其他文字同色(--chrome-fg = 主题 fg, 黑夜 #bababa), 子元素统一继承 */
+    background: transparent; color: var(--chrome-fg);
     border: 1px solid var(--chrome-border);
     font-size: var(--ui-font-sub); font-variant-numeric: tabular-nums;
     line-height: 1;
   }
-  .pg-ind-text { min-width: 42px; text-align: center; }
+  .pg-ind-text { min-width: 42px; text-align: center; color: inherit; }
+  /* 章节切换标签: 两箭头中间的文字说明, 与状态栏文字同色 */
+  .pg-ind-label { padding: 0 2px; color: inherit; white-space: nowrap; }
   .pg-ind-btn {
     width: 18px; height: 18px; padding: 0; line-height: 1;
     display: inline-flex; align-items: center; justify-content: center;
-    background: transparent; color: var(--fg-muted);
+    background: transparent; color: inherit;
     border: 0; border-radius: 999px; cursor: pointer; font-size: 14px;
   }
   /* 悬浮只做图标高亮, 不加背景色(分页器在状态栏里, 底色保持透明干净) */

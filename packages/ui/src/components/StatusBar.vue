@@ -5,13 +5,27 @@
 import { computed } from 'vue';
 import { state } from '../composables/vscode';
 import { thousand } from '../composables/catalog';
-import { isPagedReadMode } from '../../../core/src/settings';
+import { isPagedReadMode, isFlowReadMode } from '../../../core/src/settings';
 import { pagedState } from '../composables/pagedView';
 
 const emit = defineEmits<{
   (e: 'prev-page'): void;
   (e: 'next-page'): void;
+  (e: 'prev-chapter'): void;
+  (e: 'next-chapter'): void;
 }>();
+
+/** 纵向模式(上下滚动 / 卷轴): 状态栏中间显示章节切换箭头; 分页类模式保持原分页器 */
+const showChapterNav = computed(function () {
+  return !!(state.settings && isFlowReadMode(state.settings.readMode));
+});
+const chapterPrevDisabled = computed(function () {
+  return (!!state.chapter && state.chapter.index <= 0) || !!state.chapterLoading;
+});
+const chapterNextDisabled = computed(function () {
+  const total = state.novel ? state.novel.totalChapters : 0;
+  return (!!state.chapter && total > 0 && state.chapter.index >= total - 1) || !!state.chapterLoading;
+});
 
 /** 分页模式(层叠翻页 / 3D 翻页)且已分页出页数: 在状态栏正中间显示分页器 */
 const showPager = computed(function () {
@@ -63,9 +77,16 @@ const progressPct = computed(function () {
     <div class="progress-track"><div class="progress-fill" :style="{ width: progressPct + '%' }"></div></div>
     <div class="status-row">
       <span id="bookInfo">{{ bookInfoText }}</span>
-      <!-- 分页器(层叠翻页/3D 翻页): 放在状态栏正中间 -->
+      <!-- 状态栏正中间: 纵向模式=章节箭头, 分页模式=分页器(两者互斥占同一位置) -->
       <div class="status-pager" data-paged-indicator-host>
-        <div v-if="showPager" class="pg-indicator pg-indicator-in" data-paged-indicator aria-live="polite">
+        <div v-if="showChapterNav" class="pg-indicator pg-indicator-in" data-chapter-nav aria-live="polite">
+          <button class="pg-ind-btn" type="button" :disabled="chapterPrevDisabled" aria-label="上一章" title="上一章 (Alt+←)"
+            @click="emit('prev-chapter')">‹</button>
+          <span class="pg-ind-label">章节切换</span>
+          <button class="pg-ind-btn" type="button" :disabled="chapterNextDisabled" aria-label="下一章" title="下一章 (Alt+→)"
+            @click="emit('next-chapter')">›</button>
+        </div>
+        <div v-else-if="showPager" class="pg-indicator pg-indicator-in" data-paged-indicator aria-live="polite">
           <button class="pg-ind-btn" type="button" :disabled="pagerPrevDisabled" aria-label="上一页" @click="emit('prev-page')">‹</button>
           <span class="pg-ind-text">{{ pageNo }} / {{ pageCount }}</span>
           <button class="pg-ind-btn" type="button" :disabled="pagerNextDisabled" aria-label="下一页" @click="emit('next-page')">›</button>

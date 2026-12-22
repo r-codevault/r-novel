@@ -58,7 +58,7 @@ export interface DragScrollHandle {
   dispose(): void;
 }
 
-const OVERLAY_SELECTOR = '.popup, #catalogPanel, #settingsPanel, .note-preview, .note-composer, .menu, .statusbar, .reel, .side-nav, .width-handle, .preview-add, .ch-nav, button, a, input, textarea, select, label';
+const OVERLAY_SELECTOR = '.popup, #catalogPanel, #settingsPanel, .note-preview, .note-composer, .menu, .statusbar, .reel, .width-handle, .preview-add, .ch-nav, button, a, input, textarea, select, label';
 
 /** 默认的接管范围: 只在正文纸面区域接管 */
 export function defaultShouldStart(target: EventTarget | null): boolean {
