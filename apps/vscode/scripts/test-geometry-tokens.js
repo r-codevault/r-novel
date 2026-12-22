@@ -92,5 +92,12 @@ assert(cssSrc.indexOf('目录字号与阅读区同步') < 0, '.cat-title 上方�
 assert(srcSearch.indexOf('不再写死 *44') < 0, 'SourceSearchView 的注释不应再声称「不再写死 *44」');
 assert(cssSrc.indexOf('不跟随正文字号') >= 0, '目录字号注释应说明「不跟随正文字号」');
 
+// 笔记列表时间(.nt-time)应与操作按钮(.nt-act)同色: 都使用 --fg
+const ntTimeRule = /\n\s*\.nt-time\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(ntTimeRule, '找不到 .nt-time 规则');
+assert(/color:\s*var\(--fg\)/.test(ntTimeRule[1]), '.nt-time 字体颜色应跟随 .nt-act 使用 var(--fg)');
+const ntActRule = /\n\s*\.nt-act\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(ntActRule && /color:\s*var\(--fg\)/.test(ntActRule[1]), '.nt-act 应使用 var(--fg) 作为字体颜色');
+
 console.log('几何令牌(A1 行高 / A2 菜单宽 / A3 箭头 / C1 微字号 / E1 留白 / G1 注释): 通过');
 process.exit(0);

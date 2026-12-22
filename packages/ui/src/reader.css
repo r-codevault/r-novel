@@ -1822,7 +1822,7 @@
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
     overflow: hidden; word-break: break-word;
   }
-  .nt-time { flex: none; color: var(--fg-muted); font-size: var(--ui-font-sub); }
+  .nt-time { flex: none; color: var(--fg); font-size: var(--ui-font-sub); }
 
   .nt-acts {
     /* 常显: 定位原文/编辑/删除始终可见, 不再依赖 hover 或「更多」开关 */
