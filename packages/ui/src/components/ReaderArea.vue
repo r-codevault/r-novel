@@ -1860,32 +1860,61 @@ function updateSelectionPopover(): void {
   const found = readNoteSelection();
   if (!found) { selPopover.value = null; liveSelRange.value = null; return; }
   let rect: { left: number; right: number; top: number; bottom: number } | null = null;
+  let firstRect: { left: number; right: number; top: number; bottom: number } | null = null;
   const sel = window.getSelection ? window.getSelection() : null;
   if (sel && sel.rangeCount) {
     try {
       const range = sel.getRangeAt(0);
-      // 多行选区: 用最后一行的矩形定位「记笔记」按钮(整段 bounding rect 会取到最长行右缘, 按钮会飞到右侧远处)
+      // 多行选区: 取首行与末行矩形。按钮优先贴在末行右侧, 避开浏览器/扩展的划词工具条（通常出现在选区下方）
       const rects = typeof range.getClientRects === 'function' ? range.getClientRects() : null;
+      let first: DOMRect | null = null;
       let last: DOMRect | null = null;
       if (rects && rects.length) {
         for (let i = 0; i < rects.length; i += 1) {
           const r = rects[i];
-          if (r && (r.width > 0 || r.height > 0)) { last = r as DOMRect; }
+          if (r && (r.width > 0 || r.height > 0)) {
+            if (!first) { first = r as DOMRect; }
+            last = r as DOMRect;
+          }
         }
       }
       const rr = last || range.getBoundingClientRect();
       if (rr && (rr.width || rr.height || rr.top || rr.bottom)) {
         rect = { left: rr.left, right: rr.right, top: rr.top, bottom: rr.bottom };
       }
+      if (first) {
+        firstRect = { left: first.left, right: first.right, top: first.top, bottom: first.bottom };
+      }
     } catch { rect = null; }
   }
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
   const bw = 76; const bh = 30;
-  let left = rect ? rect.right - bw / 2 : vw / 2;
-  let top = rect ? rect.bottom + 8 : 80;
-  left = Math.max(8, Math.min(left, vw - bw - 8));
-  if (top + bh > vh - 8) { top = rect ? Math.max(8, rect.top - bh - 8) : Math.max(8, vh - bh - 8); }
+  const clampX = function (x: number): number { return Math.max(8, Math.min(x, vw - bw - 8)); };
+  const clampY = function (y: number): number { return Math.max(8, Math.min(y, vh - bh - 8)); };
+  let left = vw / 2;
+  let top = 80;
+  if (rect) {
+    const head = firstRect || rect;
+    // 1) 末行右侧(与末行文字垂直居中): 避开选区下方的浏览器划词工具条
+    const rightSide = rect.right + 8;
+    const leftSide = head.left - bw - 8;
+    const lineMid = rect.top + (rect.bottom - rect.top - bh) / 2;
+    const headMid = head.top + (head.bottom - head.top - bh) / 2;
+    if (rightSide + bw <= vw - 8) {
+      left = rightSide; top = lineMid;
+    } else if (leftSide >= 8) {
+      left = leftSide; top = headMid;
+    } else if (rect.top - bh - 8 >= 8) {
+      // 2) 左右都没空间: 放到选区上方
+      left = rect.right - bw; top = rect.top - bh - 8;
+    } else {
+      // 3) 最后兜底才放选区下方(夹取在视口内)
+      left = rect.right - bw / 2; top = rect.bottom + 8;
+    }
+  }
+  left = clampX(left);
+  top = clampY(top);
   liveSelRange.value = found.range;
   selPopover.value = { left: Math.round(left), top: Math.round(top), range: found.range, quote: found.quote };
 }

@@ -104,18 +104,21 @@ const rodRule = /\n\s*\.note-sel-handle\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
 assert(rodRule, '找不到 .note-sel-handle 规则');
 assert(/width:\s*3px/.test(rodRule[1]), '.note-sel-handle 宽度应为 3px');
 
-// 整段选中底色只填文字: 段落块 .rd-para-active 不得铺背景, 底色由行内 .rd-note-hl-active 承担
+// 选中态只用卷轴+文字底色: .rd-para-active 不再定义下划线/背景; 行内高亮与原生选中也不带下划虚线
 const paraActiveRule = /#content p\.rd-para-active\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
-assert(paraActiveRule, '找不到 #content p.rd-para-active 规则');
-assert(!/background\s*:/.test(paraActiveRule[1]), '#content p.rd-para-active 不应有整块背景(会填满行尾空白)');
+assert(!paraActiveRule, '#content p.rd-para-active 不应再定义下划线/背景(选中态由卷轴 + 行内底色承担)');
+const noteHlRule = /#content \.rd-note-hl\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(noteHlRule && !/text-decoration/.test(noteHlRule[1]), '行内选区高亮 .rd-note-hl 不应带下划虚线');
 const activeHlRule = /#content \.rd-note-hl-active\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
 assert(activeHlRule && /background\s*:/.test(activeHlRule[1]), '行内 .rd-note-hl-active 应提供文字范围底色');
+assert(!/text-decoration/.test(activeHlRule[1]), '.rd-note-hl-active 不应再带下划虚线');
 
-// 正文常规文本选中: 使用与卷轴选区一致的强调色底(24%)，不用默认蓝
+// 正文常规文本选中: 使用与卷轴选区一致的强调色底(24%)，不用默认蓝，也不加下划虚线
 const selectRule = /#content::selection\s*,\s*#content ::selection\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
 assert(selectRule, '找不到正文 ::selection 规则');
 assert(/background:\s*color-mix\(in srgb,\s*var\(--accent\)\s*24%,\s*transparent\)/.test(selectRule[1]),
   '正文 ::selection 背景应使用 var(--accent) 24% 的强调色底');
+assert(!/text-decoration/.test(selectRule[1]), '正文 ::selection 不应再加下划虚线(有卷轴与底色即可)');
 
 // 已保存笔记(整段/局部/跨段统一): 段首「记」小标签; 不再有段落持久下划线, 只读卷轴不可拖动
 const noteTagRule = /#content p\.rd-para-has-note::before\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
