@@ -116,7 +116,11 @@ type WebviewMessage =
     | { type: 'refreshLibraryPreview'; opId?: string }
     | { type: 'refreshLibraryApply'; planId: number; opId?: string }
     // 阅读笔记
-    | { type: 'addNote'; chapterTitle: string; chapterIndex: number; paragraphIndex: number; quote: string; text: string }
+    | {
+        type: 'addNote'; chapterTitle: string; chapterIndex: number; paragraphIndex: number; quote: string; text: string;
+        /** 自定义选区(可选): 终点段落与段内偏移; 缺省 = 整段引用 */
+        endParagraphIndex?: number; startOffset?: number; endOffset?: number;
+    }
     | { type: 'updateNote'; id: string; text: string }
     | { type: 'removeNote'; id: string }
     | { type: 'removeNotes'; ids: string[]; opId?: string }
@@ -1238,6 +1242,9 @@ static showChapter(index: number, dir: 'next' | 'prev' | 'jump' = 'jump'): void 
                             paragraphIndex: msg.paragraphIndex,
                             quote: msg.quote,
                             text: msg.text,
+                            endParagraphIndex: msg.endParagraphIndex,
+                            startOffset: msg.startOffset,
+                            endOffset: msg.endOffset,
                         },
                         { bookPath: this._novel.filePath, bookTitle: this._novel.bookTitle }
                     )

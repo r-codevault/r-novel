@@ -124,6 +124,12 @@ export interface NoteItem {
   paragraphIndex: number;
   quote: string;
   text: string;
+  /** 自定义选区终点段落(缺省 = paragraphIndex, 即整段引用) */
+  endParagraphIndex?: number;
+  /** 自定义选区起点段内字符偏移(含); 缺省 = 整段引用 */
+  startOffset?: number;
+  /** 自定义选区终点段内字符偏移(不含); 缺省 = 整段引用 */
+  endOffset?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -137,6 +143,10 @@ export interface NoteComposerState {
   paragraphIndex: number;
   quote: string;
   text: string;
+  /** 自定义选区终点段落 / 偏移(有值 = 局部选区笔记, 卡片显示引文预览) */
+  endParagraphIndex?: number;
+  startOffset?: number;
+  endOffset?: number;
   /** 带入的已有笔记 id: 有值时保存走 updateNote(编辑), 无值走 addNote(新建) */
   editId?: string;
   /** 段落锚点(视口坐标), 卡片据此定位 */
@@ -160,6 +170,10 @@ export interface NoteJumpTarget {
   chapterIndex: number;
   paragraphIndex: number;
   quote: string;
+  /** 自定义选区(可选): 跨段终点与段内偏移, 用于重定位与精确高亮 */
+  endParagraphIndex?: number;
+  startOffset?: number;
+  endOffset?: number;
 }
 
 /** 笔记分组展开态: 只记录用户显式选择(bookPath -> 是否展开), 缺省值由"是否在读"推导 */

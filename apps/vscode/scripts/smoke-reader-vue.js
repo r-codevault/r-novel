@@ -3251,6 +3251,202 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   console.log('笔记补充(空内容保存/空笔记不显示正文/编辑清空/分组默认态/会话保留): 通过');
 
+  // ---------------- 自定义选区记笔记 ----------------
+  console.log('[自定义选区记笔记]');
+  {
+    const curPopup = document.querySelector('#notesPopup.open');
+    if (curPopup) {
+      curPopup.querySelector('.popup-close').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      await sleep(20);
+    }
+    const chapTitle = novel.chapters[2].title;
+    const selParas = ['甲乙丙丁戊己庚辛。', '另一段开头，结尾。', '第三段。'];
+    sendMsg({ type: 'chapter', payload: {
+      index: 2, title: chapTitle, paragraphs: selParas,
+      totalChapters: 5, chapterWords: 30, scrollRatio: 0,
+    } });
+    sendMsg({ type: 'notes', items: [] });
+    await sleep(40);
+
+    /** 在段落 DOM 中按纯文本偏移找到 (文本节点, 段内偏移) */
+    const pointIn = (el, charOffset) => {
+      const texts = [];
+      const walk = (n) => {
+        if (n.nodeType === 3) { texts.push(n); return; }
+        const kids = n.childNodes || [];
+        for (let i = 0; i < kids.length; i += 1) { walk(kids[i]); }
+      };
+      walk(el);
+      let rest = charOffset;
+      for (let i = 0; i < texts.length; i += 1) {
+        const len = (texts[i].nodeValue || '').length;
+        if (rest <= len) { return [texts[i], rest]; }
+        rest -= len;
+      }
+      const last = texts[texts.length - 1];
+      return [last, (last.nodeValue || '').length];
+    };
+    const sel = win.getSelection();
+    const makeRange = () => (typeof win.document.createRange === 'function' ? win.document.createRange() : new win.Range());
+    const selectRange = (n1, o1, n2, o2) => {
+      const r = makeRange();
+      r.setStart(n1, o1);
+      r.setEnd(n2, o2);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    };
+
+    const p0 = document.querySelector('#content p[data-p="0"]');
+    assert(p0 && p0.textContent === selParas[0],
+      '段落应完整渲染无多余空白(实际: ' + JSON.stringify(p0 && p0.textContent) + ')');
+    assert(!document.querySelector('[data-note-sel-btn]'), '无选区时不应出现「记笔记」浮动按钮');
+
+    // 1) 选中第 1 段偏移 2..6「丙丁戊己」→ 松手出现浮动按钮; 不自动弹卡片
+    const pt0 = pointIn(p0, 2);
+    const pt1 = pointIn(p0, 6);
+    selectRange(pt0[0], pt0[1], pt1[0], pt1[1]);
+    document.dispatchEvent(new win.MouseEvent('mouseup', { bubbles: true }));
+    await sleep(30);
+    let selBtn = document.querySelector('[data-note-sel-btn]');
+    assert(selBtn, '拖选正文文字松手后应出现「记笔记」浮动按钮');
+    assert(!document.querySelector('.note-composer'), '仅拖选不应自动弹出笔记卡片(复制/查词不被打扰)');
+
+    // 有选区时点击段落不应误弹整段卡片
+    p0.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    p0.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(!document.querySelector('.note-composer'), '有选区时点击段落不应弹出卡片');
+
+    // 2) 点浮动按钮 → 新建卡片, 引文为选区
+    posted.length = 0;
+    selBtn.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    selBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(30);
+    assert(!document.querySelector('[data-note-sel-btn]'), '点浮动按钮后应收起按钮');
+    let composer = document.querySelector('.note-composer');
+    assert(composer, '点「记笔记」应打开新建笔记卡片');
+    const quoteLine = composer.querySelector('.nc-sel-quote');
+    assert(quoteLine && quoteLine.textContent.includes('丙丁戊己'), '卡片应显示自定义选区引文预览');
+    assert(!composer.querySelector('.nc-quote'), '仍不应出现旧的 .nc-quote 引用行');
+    assert(p0.classList.contains('rd-para-active'), '新建选区所在段落应带选中态下划线');
+    const activeHl = p0.querySelector('.rd-note-hl-active');
+    assert(activeHl && activeHl.textContent === '丙丁戊己', '正在新建的选区应在段落内精确高亮选中文字');
+    assert(p0.textContent === selParas[0], '高亮切分后段落文本应保持不变');
+
+    const selTa = composer.querySelector('.nc-text');
+    selTa.value = '局部笔记';
+    selTa.dispatchEvent(new win.Event('input', { bubbles: true }));
+    composer.querySelector('.nc-btn-primary').click();
+    await sleep(30);
+    const selAdd = posted.find((m) => m.type === 'addNote');
+    assert(selAdd, '保存局部笔记应发 addNote');
+    assert(selAdd.quote === '丙丁戊己' && selAdd.paragraphIndex === 0 && selAdd.endParagraphIndex === 0
+      && selAdd.startOffset === 2 && selAdd.endOffset === 6,
+      'addNote 应带选区引文/段落/偏移(实际 ' + JSON.stringify(selAdd) + ')');
+    assert(selAdd.chapterTitle === chapTitle && selAdd.text === '局部笔记', '其余字段应与整段笔记一致');
+
+    // 回执 → 卡片关闭; 段落保留局部高亮(非 active) + 整段虚线下划线
+    const partialItem = {
+      id: 'note-partial', bookPath: novel.filePath, bookTitle: novel.bookTitle,
+      chapterTitle: chapTitle, chapterIndex: 2, paragraphIndex: 0,
+      endParagraphIndex: 0, startOffset: 2, endOffset: 6,
+      quote: '丙丁戊己', text: '局部笔记', createdAt: 10, updatedAt: 10,
+    };
+    sendMsg({ type: 'noteUpserted', item: partialItem });
+    await sleep(30);
+    assert(!document.querySelector('.note-composer'), '保存成功后卡片应关闭');
+    const p0After = document.querySelector('#content p[data-p="0"]');
+    assert(p0After.classList.contains('rd-para-noted'), '有局部笔记的段落仍应带持久虚线下划线');
+    assert(!p0After.classList.contains('rd-para-active'), '卡片关闭后选中态应消失');
+    const savedHl = p0After.querySelector('.rd-note-hl');
+    assert(savedHl && savedHl.textContent === '丙丁戊己', '保存后段落内应保留局部高亮');
+    assert(!savedHl.classList.contains('rd-note-hl-active'), '保存后高亮不应是 active 态');
+    assert(p0After.textContent === selParas[0], '高亮切分后段落文本应保持不变');
+
+    // 3) 点已有局部笔记的段落 → 带入该条预览卡片, 也显示引文预览
+    p0After.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    p0After.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(30);
+    const viewCard = document.querySelector('.note-composer');
+    assert(viewCard && viewCard.querySelector('.nc-view-text').textContent.includes('局部笔记'),
+      '点已有局部笔记的段落应打开查看卡片');
+    assert(viewCard.querySelector('.nc-sel-quote').textContent.includes('丙丁戊己'),
+      '查看局部笔记卡片也应显示引文预览');
+    document.querySelector('.chapter-title').dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
+    document.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(20);
+    assert(!document.querySelector('.note-composer'), '点卡片外应关闭卡片');
+
+    // 4) 跨段选区: 第 0 段 5..段尾 + 第 1 段 0..4
+    const p0b = document.querySelector('#content p[data-p="0"]');
+    const p1 = document.querySelector('#content p[data-p="1"]');
+    const a0 = pointIn(p0b, 5);
+    const b0 = pointIn(p1, 4);
+    selectRange(a0[0], a0[1], b0[0], b0[1]);
+    document.dispatchEvent(new win.MouseEvent('mouseup', { bubbles: true }));
+    await sleep(30);
+    selBtn = document.querySelector('[data-note-sel-btn]');
+    assert(selBtn, '跨段选区松手也应出现「记笔记」按钮');
+    selBtn.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    selBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(30);
+    composer = document.querySelector('.note-composer');
+    const crossQuoteLine = composer && composer.querySelector('.nc-sel-quote');
+    assert(crossQuoteLine && crossQuoteLine.textContent.includes('己庚辛。') && crossQuoteLine.textContent.includes('另一段开'),
+      '跨段卡片应显示跨段引文(实际: ' + JSON.stringify(crossQuoteLine && crossQuoteLine.textContent) + ')');
+    const p0c = document.querySelector('#content p[data-p="0"]');
+    const p1c = document.querySelector('#content p[data-p="1"]');
+    assert(p0c.querySelector('.rd-note-hl-active'), '跨段选区首段应有 active 高亮');
+    assert(p1c.querySelector('.rd-note-hl-active'), '跨段选区末段应有 active 高亮');
+    posted.length = 0;
+    const crossTa = composer.querySelector('.nc-text');
+    crossTa.value = '跨段笔记';
+    crossTa.dispatchEvent(new win.Event('input', { bubbles: true }));
+    composer.querySelector('.nc-btn-primary').click();
+    await sleep(30);
+    const crossAdd = posted.find((m) => m.type === 'addNote');
+    assert(crossAdd && crossAdd.quote === '己庚辛。\n另一段开'
+      && crossAdd.paragraphIndex === 0 && crossAdd.endParagraphIndex === 1
+      && crossAdd.startOffset === 5 && crossAdd.endOffset === 4,
+      '跨段 addNote 应带起止段落与偏移(实际 ' + JSON.stringify(crossAdd) + ')');
+    sendMsg({ type: 'noteUpserted', item: {
+      id: 'note-cross', bookPath: novel.filePath, bookTitle: novel.bookTitle,
+      chapterTitle: chapTitle, chapterIndex: 2, paragraphIndex: 0, endParagraphIndex: 1,
+      startOffset: 5, endOffset: 4, quote: '己庚辛。\n另一段开', text: '跨段笔记', createdAt: 11, updatedAt: 11,
+    } });
+    await sleep(30);
+    assert(!document.querySelector('.note-composer'), '跨段笔记保存成功后卡片应关闭');
+    assert(document.querySelector('#content p[data-p="1"]').querySelector('.rd-note-hl'),
+      '跨段笔记末段应保留局部高亮');
+
+    // 5) 清空选区 → 浮动按钮收起(复制完点别处即可)
+    const p2 = document.querySelector('#content p[data-p="2"]');
+    const c0 = pointIn(p2, 0);
+    const c1 = pointIn(p2, 3);
+    selectRange(c0[0], c0[1], c1[0], c1[1]);
+    document.dispatchEvent(new win.MouseEvent('mouseup', { bubbles: true }));
+    await sleep(30);
+    assert(document.querySelector('[data-note-sel-btn]'), '新选区应再次出现「记笔记」按钮');
+    sel.removeAllRanges();
+    document.dispatchEvent(new win.Event('selectionchange'));
+    await sleep(20);
+    assert(!document.querySelector('[data-note-sel-btn]'), '清空选区后浮动按钮应收起');
+
+    // 6) 局部笔记跳转定位: 仍能定位到所在段落并加 note-focus
+    menuItem('notes').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(40);
+    const partialGo = document.querySelector('#notesPopup [data-note-id="note-partial"] .nt-go');
+    assert(partialGo, '笔记浮层应有局部笔记条目及「定位到原文」按钮');
+    partialGo.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(80);
+    assert(document.querySelector('#content p[data-p="0"]').classList.contains('note-focus'),
+      '局部笔记跳转应定位到所在段落并加 .note-focus');
+    const nrClose = document.querySelector('.note-return .nr-close');
+    if (nrClose) { nrClose.dispatchEvent(new win.MouseEvent('click', { bubbles: true })); await sleep(20); }
+
+    console.log('自定义选区(浮动按钮/卡片引文/偏移透传/局部高亮/跨段/清选区收起/跳转定位): 通过');
+  }
+
   // 预览模式: 正文右上角「加入书架」 -> 转正式书架后隐藏
   sendMsg({ type: 'init', payload: {
     filePath: 'online://s1/preview1', bookTitle: '预览书', author: '作者',

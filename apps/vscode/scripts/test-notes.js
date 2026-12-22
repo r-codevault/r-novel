@@ -7,7 +7,10 @@
 
 const assert = require('assert');
 const { NotesStore } = require('@r-novel/core/notes');
-const { normalizeTitle, resolveChapterIndex, findParagraph } = require('@r-novel/core/noteAnchor');
+const {
+  normalizeTitle, resolveChapterIndex, findParagraph,
+  clampNoteRange, buildNoteQuote, trimNoteRange, resolveNoteRange, hasNoteOffsets,
+} = require('@r-novel/core/noteAnchor');
 
 /** 内存版 Memento */
 function memoryState() {
@@ -163,6 +166,97 @@ const DRAFT = {
   assert.deepStrictEqual(findParagraph(shifted, 2, '这是被引用的整段原文。'), { index: 4, exact: true }, '段落漂移应靠全文匹配找回');
 
   console.log('锚点: 章节标题/同名就近/包含匹配/段落漂移/前缀兜底 全部通过 ✔');
+
+  console.log('[自定义选区: 数据落盘]');
+  {
+    const st = memoryState();
+    const store = new NotesStore(st);
+    const plain = await store.add({ ...DRAFT, text: '整段' }, BOOK);
+    assert(!hasNoteOffsets(plain), '整段笔记不应带选区偏移字段');
+    assert(!('startOffset' in plain) && !('endOffset' in plain) && !('endParagraphIndex' in plain),
+      '整段笔记不应写入选区字段(保持旧数据形状)');
+    const partial = await store.add({
+      ...DRAFT, quote: '丙丁戊己', text: '局部', startOffset: 2, endOffset: 6, endParagraphIndex: 1,
+    }, BOOK);
+    assert(hasNoteOffsets(partial), '局部笔记应带选区偏移');
+    assert.strictEqual(partial.startOffset, 2);
+    assert.strictEqual(partial.endOffset, 6);
+    assert.strictEqual(partial.endParagraphIndex, 1);
+    const persisted = store.list().find((n) => n.id === partial.id);
+    assert(persisted && persisted.startOffset === 2 && persisted.endOffset === 6 && persisted.endParagraphIndex === 1,
+      '选区偏移应原样落盘(读取保留)');
+    // 非数字/非有限值不落盘
+    const junk = await store.add({
+      ...DRAFT, quote: '局部', startOffset: NaN, endOffset: '4', endParagraphIndex: Infinity,
+    }, BOOK);
+    assert(!('startOffset' in junk) && !('endOffset' in junk) && !('endParagraphIndex' in junk),
+      '非法偏移值不应写入笔记');
+    console.log('选区字段: 整段不写 / 局部落盘保留 / 非法值忽略 ✔');
+  }
+
+  console.log('[自定义选区: 锚点解析]');
+  {
+    const selParas = ['甲乙丙丁戊己庚辛', '第二段开头，中间，结尾。', '第三段。'];
+    const r4 = { startPara: 0, startOffset: 2, endPara: 0, endOffset: 6 };
+    assert.deepStrictEqual(clampNoteRange(selParas, r4), r4, '合法范围原样返回');
+    assert.deepStrictEqual(clampNoteRange(selParas, { startPara: 0, startOffset: 0, endPara: 99, endOffset: 999 }),
+      { startPara: 0, startOffset: 0, endPara: 2, endOffset: 4 }, '越界段落/偏移应被夹取');
+    assert.deepStrictEqual(clampNoteRange(selParas, { startPara: 2, startOffset: 1, endPara: 0, endOffset: 3 }),
+      { startPara: 0, startOffset: 3, endPara: 2, endOffset: 1 }, '起止颠倒应交换');
+    assert.strictEqual(clampNoteRange([], r4), null, '空章节应返回 null');
+
+    assert.strictEqual(buildNoteQuote(selParas, r4), '丙丁戊己', '单段引文按偏移切片');
+    assert.strictEqual(buildNoteQuote(selParas, { startPara: 0, startOffset: 4, endPara: 1, endOffset: 3 }),
+      '戊己庚辛\n第二段', '跨段引文用换行符连接');
+
+    const trimmed = trimNoteRange(selParas, { startPara: 0, startOffset: 1, endPara: 1, endOffset: 4 });
+    assert(trimmed && trimmed.quote === '乙丙丁戊己庚辛\n第二段开', '去空白应保留中间内容');
+    assert.deepStrictEqual(trimmed.range, { startPara: 0, startOffset: 1, endPara: 1, endOffset: 4 });
+    const wsParas = ['  甲乙  ', '  丙  '];
+    const ws = trimNoteRange(wsParas, { startPara: 0, startOffset: 0, endPara: 1, endOffset: 5 });
+    assert(ws && ws.quote === '甲乙  \n  丙', '首尾空白去掉, 内部空白保留');
+    assert.deepStrictEqual(ws.range, { startPara: 0, startOffset: 2, endPara: 1, endOffset: 3 }, '去空白应同步收缩偏移');
+    assert.deepStrictEqual(trimNoteRange(['   ', '  '], { startPara: 0, startOffset: 0, endPara: 1, endOffset: 2 }), null,
+      '全空白选区应返回 null');
+
+    // 带偏移精确命中
+    assert.deepStrictEqual(
+      resolveNoteRange(selParas, { paragraphIndex: 0, quote: '丙丁戊己', startOffset: 2, endOffset: 6 }),
+      { startPara: 0, startOffset: 2, endPara: 0, endOffset: 6, exact: true }, '带偏移的局部笔记应精确命中');
+    // 跨段 + 带偏移精确命中
+    assert.deepStrictEqual(
+      resolveNoteRange(selParas, {
+        paragraphIndex: 0, quote: '戊己庚辛\n第二段', endParagraphIndex: 1, startOffset: 4, endOffset: 3,
+      }),
+      { startPara: 0, startOffset: 4, endPara: 1, endOffset: 3, exact: true }, '跨段局部笔记应精确命中');
+    // 旧笔记(无偏移整段引用)
+    assert.deepStrictEqual(
+      resolveNoteRange(selParas, { paragraphIndex: 0, quote: '甲乙丙丁戊己庚辛' }),
+      { startPara: 0, startOffset: 0, endPara: 0, endOffset: 8, exact: true }, '旧笔记整段引文应解析为整段范围');
+    // 段落漂移: 前面插入两段后 hint 失效, 偏移校验失败 → 全章搜索重定位
+    const shifted = ['新增一', '新增二', ...selParas];
+    assert.deepStrictEqual(
+      resolveNoteRange(shifted, { paragraphIndex: 0, quote: '丙丁戊己', startOffset: 2, endOffset: 6 }),
+      { startPara: 2, startOffset: 2, endPara: 2, endOffset: 6, exact: true }, '段落漂移后应靠引文重定位并重算偏移');
+    assert.deepStrictEqual(
+      resolveNoteRange(shifted, {
+        paragraphIndex: 0, quote: '戊己庚辛\n第二段', endParagraphIndex: 1, startOffset: 4, endOffset: 3,
+      }),
+      { startPara: 2, startOffset: 4, endPara: 3, endOffset: 3, exact: true }, '跨段笔记在漂移后也应重定位');
+    // 重复段落: 取离 hint 最近的命中
+    assert.deepStrictEqual(
+      resolveNoteRange(['啊', '重复段', '重复段'], { paragraphIndex: 2, quote: '重复段' }),
+      { startPara: 2, startOffset: 0, endPara: 2, endOffset: 3, exact: true }, '重复段落应取离 hint 最近的');
+    // 引文被改过: 前 16 字前缀兜底, exact=false
+    const prefixHit = resolveNoteRange(['ABCDEFGHIJKLMNOPQRSTUVWXYZ'], { paragraphIndex: 0, quote: 'ABCDEFGHIJKLMNOPX' });
+    assert.deepStrictEqual(prefixHit, { startPara: 0, startOffset: 0, endPara: 0, endOffset: 17, exact: false },
+      '引文改动后应按前 16 字前缀兜底(exact=false)');
+    // 找不到 / 空引文
+    assert.strictEqual(resolveNoteRange(selParas, { paragraphIndex: 1, quote: '完全不存在' }), null, '找不到应返回 null');
+    assert.strictEqual(resolveNoteRange(selParas, { paragraphIndex: 1, quote: '   ' }), null, '空引文应返回 null');
+    assert.strictEqual(resolveNoteRange([], { paragraphIndex: 0, quote: 'x' }), null, '空章节应返回 null');
+    console.log('选区解析: 精确/跨段/旧笔记/漂移重定位/重复就近/前缀兜底/未命中 全部通过 ✔');
+  }
   console.log('\n笔记测试全部通过 ✔');
 })().catch((err) => {
   console.error(err && err.stack ? err.stack : err);

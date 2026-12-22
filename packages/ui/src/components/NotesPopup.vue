@@ -380,7 +380,7 @@ function jumpTo(n: NoteItem): void {
   emit('jump', n);
 }
 
-const emptyText = '还没有笔记。在正文中单击任意段落，写下第一条想法。';
+const emptyText = '还没有笔记。在正文中单击任意段落，或拖选文字后点「记笔记」。';
 </script>
 
 <template>
@@ -548,7 +548,7 @@ const emptyText = '还没有笔记。在正文中单击任意段落，写下第�
 
     <div class="popup-foot nt-foot">
       <template v-if="!managing">
-        <span class="nt-foot-tip">在正文中单击任意段落即可记笔记</span>
+        <span class="nt-foot-tip">单击段落或拖选文字即可记笔记</span>
       </template>
       <template v-else>
         <button class="popup-btn" data-note-select-all @click="selectAllNotes">

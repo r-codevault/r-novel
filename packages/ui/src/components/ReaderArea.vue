@@ -6,7 +6,8 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { previewAddLayout, layoutViewportWidth } from '../../../core/src/overlayLayout';
 import { send, state, gotoChapter, prefetchChapter, peekChapter, type NoteItem } from '../composables/vscode';
-import { findParagraph } from '../../../core/src/noteAnchor';
+import { findParagraph, resolveNoteRange, trimNoteRange, type NoteTextRange, type ResolvedNoteRange } from '../../../core/src/noteAnchor';
+import ParaContent from './ParaContent.vue';
 import { pagedChapterTitle } from '../composables/catalog';
 import { persistSettings, CONTENT_WIDTH, peekSuppressParaClick, setSuppressParaClick, setPagedProgressReader, sendProgress } from '../store';
 import { bindReel } from '../composables/reel';
@@ -1591,33 +1592,286 @@ function pagedConsumeClick(): boolean {
   return hit;
 }
 
-// ---------------------------------------------------------------- 笔记: 段落下划线标记
+// ---------------------------------------------------------------- 笔记: 段落标记 / 自定义选区
+interface NoteAnchorEntry {
+  note: NoteItem;
+  range: ResolvedNoteRange;
+}
+
 /**
- * 当前章节每个段落锚定的笔记(引文精确命中才收录)。
- * 持久下划线与悬浮预览共用这一份数据。
+ * 当前章每条笔记解析出的正文范围(引文精确命中才收录)。
+ * 旧笔记(无偏移)解析为整段; 自定义选区笔记解析为段内/跨段范围。
  */
-const paraNotes = computed<Map<number, NoteItem[]>>(function () {
+const noteAnchors = computed<NoteAnchorEntry[]>(function () {
   const ch = state.chapter;
-  const out = new Map<number, NoteItem[]>();
-  if (!ch) { return out; }
+  if (!ch) { return []; }
   const filePath = (state.novel as { filePath?: string } | null)?.filePath || '';
+  const out: NoteAnchorEntry[] = [];
   for (const n of state.notes) {
     if (n.bookPath !== filePath || n.chapterTitle !== ch.title) { continue; }
-    const found = findParagraph(ch.paragraphs, n.paragraphIndex, n.quote);
-    if (!found.exact) { continue; }
-    const list = out.get(found.index);
-    if (list) { list.push(n); } else { out.set(found.index, [n]); }
+    const range = resolveNoteRange(ch.paragraphs, n);
+    if (!range || !range.exact) { continue; }
+    out.push({ note: n, range: range });
   }
   return out;
 });
 
-/** 正在新建笔记(卡片打开)的段落 → 高亮虚线下划线 */
-const composerPara = computed<number>(function () {
+/** 当前章节每个段落关联的笔记(跨段笔记在覆盖的每一段都能点到) */
+const paraNotes = computed<Map<number, NoteItem[]>>(function () {
+  const out = new Map<number, NoteItem[]>();
+  for (const entry of noteAnchors.value) {
+    const r = entry.range;
+    for (let i = r.startPara; i <= r.endPara; i += 1) {
+      const list = out.get(i);
+      if (list) { list.push(entry.note); } else { out.set(i, [entry.note]); }
+    }
+  }
+  return out;
+});
+
+interface ParaMark { start: number; end: number; active?: boolean }
+
+/** 段落内局部选区标记: 已有局部笔记 + 正在新建的选区(整段引用走 .rd-para-noted, 不重复行内标记) */
+const paraMarks = computed<Map<number, ParaMark[]>>(function () {
+  const ch = state.chapter;
+  const out = new Map<number, ParaMark[]>();
+  if (!ch) { return out; }
+  const push = function (i: number, start: number, end: number, active: boolean): void {
+    if (end <= start) { return; }
+    const mark: ParaMark = { start: start, end: end, active: active };
+    const list = out.get(i);
+    if (list) { list.push(mark); } else { out.set(i, [mark]); }
+  };
+  const paras = ch.paragraphs;
+  for (const entry of noteAnchors.value) {
+    const r = entry.range;
+    if (r.startPara === r.endPara) {
+      const len = (paras[r.startPara] || '').length;
+      if (r.startOffset <= 0 && r.endOffset >= len) { continue; } // 整段引用: 沿用整段虚线下划线
+      push(r.startPara, r.startOffset, r.endOffset, false);
+    } else {
+      for (let i = r.startPara; i <= r.endPara; i += 1) {
+        const len = (paras[i] || '').length;
+        const s = i === r.startPara ? r.startOffset : 0;
+        const e = i === r.endPara ? r.endOffset : len;
+        push(i, s, e, false);
+      }
+    }
+  }
+  const c = state.noteComposer;
+  if (c && c.chapterTitle === ch.title && typeof c.startOffset === 'number' && typeof c.endOffset === 'number') {
+    const sp = c.paragraphIndex;
+    const ep = typeof c.endParagraphIndex === 'number' ? c.endParagraphIndex : sp;
+    for (let i = sp; i <= ep; i += 1) {
+      const len = (paras[i] || '').length;
+      const s = i === sp ? c.startOffset : 0;
+      const e = i === ep ? c.endOffset : len;
+      push(i, s, e, true);
+    }
+  }
+  return out;
+});
+
+/** 正在新建/查看/编辑笔记覆盖的段落 → 高亮虚线下划线 */
+function isComposerPara(index: number): boolean {
   const c = state.noteComposer;
   const ch = state.chapter;
-  if (!c || !ch || c.chapterTitle !== ch.title) { return -1; }
-  return c.paragraphIndex;
+  if (!c || !ch || c.chapterTitle !== ch.title) { return false; }
+  const sp = c.paragraphIndex;
+  const ep = typeof c.endParagraphIndex === 'number' ? c.endParagraphIndex : sp;
+  return index >= sp && index <= ep;
+}
+
+// ---- 自定义选区: 拖选文字 → 浮动「记笔记」按钮 → 以选区为引文 ----
+interface SelNoteState {
+  /** 浮动按钮视口坐标(fixed) */
+  left: number;
+  top: number;
+  range: NoteTextRange;
+  quote: string;
+}
+
+const selPopover = ref<SelNoteState | null>(null);
+const selPopoverStyle = computed<Record<string, string>>(function () {
+  const s = selPopover.value;
+  return s ? { left: s.left + 'px', top: s.top + 'px' } : {};
 });
+
+function elementFor(node: Node): Element | null {
+  if (node.nodeType === 1) { return node as Element; }
+  return ((node.parentElement || node.parentNode) as Element | null) || null;
+}
+
+/** 选区端点所在的正文段落元素(必须在 #content 内且带 data-p) */
+function paraElementOf(node: Node): HTMLElement | null {
+  const el = elementFor(node);
+  if (!el || typeof el.closest !== 'function') { return null; }
+  const p = el.closest('.rd-para[data-p]') as HTMLElement | null;
+  if (!p) { return null; }
+  if (contentRef.value && !contentRef.value.contains(p)) { return null; }
+  return p;
+}
+
+function fullTextLen(node: Node): number {
+  if (node.nodeType === 3) { return (node.nodeValue || '').length; }
+  let total = 0;
+  const kids = node.childNodes || [];
+  for (let i = 0; i < kids.length; i += 1) { total += fullTextLen(kids[i]); }
+  return total;
+}
+
+/** 某节点/偏移在段落纯文本中的字符下标(按文本节点累加, 兼容段落内有高亮 span) */
+function textOffsetIn(el: HTMLElement, node: Node, offset: number): number {
+  if (node.nodeType === 3) {
+    let total = 0;
+    let found = false;
+    const walk = function (n: Node): void {
+      if (found) { return; }
+      if (n === node) { found = true; return; }
+      if (n.nodeType === 3) { total += (n.nodeValue || '').length; return; }
+      const kids = n.childNodes || [];
+      for (let i = 0; i < kids.length; i += 1) { walk(kids[i]); if (found) { break; } }
+    };
+    walk(el);
+    if (found) { return total + Math.max(0, Math.min(offset, (node.nodeValue || '').length)); }
+    return total;
+  }
+  // 元素节点边界: 累加 (node, offset) 之前的文本长度
+  let total = 0;
+  if (node === el) {
+    const kids = el.childNodes || [];
+    for (let i = 0; i < Math.min(offset, kids.length); i += 1) { total += fullTextLen(kids[i]); }
+    return total;
+  }
+  let found = false;
+  const walk = function (n: Node): void {
+    if (found) { return; }
+    if (n === node) {
+      found = true;
+      const inner = n.childNodes || [];
+      for (let i = 0; i < Math.min(offset, inner.length); i += 1) { total += fullTextLen(inner[i]); }
+      return;
+    }
+    if (n.nodeType === 3) { total += (n.nodeValue || '').length; return; }
+    const kids = n.childNodes || [];
+    for (let i = 0; i < kids.length; i += 1) { walk(kids[i]); if (found) { break; } }
+  };
+  walk(el);
+  return total;
+}
+
+/** 读取当前文本选区并换算成「段落序号 + 段内偏移 + 引文」; 不在正文段落内/全空白返回 null */
+function readNoteSelection(): { range: NoteTextRange; quote: string } | null {
+  const ch = state.chapter;
+  if (!ch) { return null; }
+  const sel = window.getSelection ? window.getSelection() : null;
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) { return null; }
+  if (!String(sel.toString() || '').trim()) { return null; }
+  let domRange: Range;
+  try { domRange = sel.getRangeAt(0); } catch { return null; }
+  const startEl = paraElementOf(domRange.startContainer);
+  const endEl = paraElementOf(domRange.endContainer);
+  if (!startEl || !endEl) { return null; }
+  // 同一渲染层: 分页/3D 有多层重复 DOM(底页/翻页/卷角), 只认同一个容器内的选区
+  if (startEl.parentElement !== endEl.parentElement) { return null; }
+  const si = Number(startEl.getAttribute('data-p'));
+  const ei = Number(endEl.getAttribute('data-p'));
+  if (!Number.isFinite(si) || !Number.isFinite(ei)) { return null; }
+  let sp = si; let ep = ei;
+  let so = textOffsetIn(startEl, domRange.startContainer, domRange.startOffset);
+  let eo = textOffsetIn(endEl, domRange.endContainer, domRange.endOffset);
+  if (sp > ep || (sp === ep && so > eo)) {
+    const tp = sp; sp = ep; ep = tp;
+    const to = so; so = eo; eo = to;
+  }
+  return trimNoteRange(ch.paragraphs, { startPara: sp, startOffset: so, endPara: ep, endOffset: eo });
+}
+
+function updateSelectionPopover(): void {
+  const found = readNoteSelection();
+  if (!found) { selPopover.value = null; return; }
+  let rect: { left: number; right: number; top: number; bottom: number } | null = null;
+  const sel = window.getSelection ? window.getSelection() : null;
+  if (sel && sel.rangeCount) {
+    try {
+      const rr = sel.getRangeAt(0).getBoundingClientRect();
+      if (rr && (rr.width || rr.height || rr.top || rr.bottom)) {
+        rect = { left: rr.left, right: rr.right, top: rr.top, bottom: rr.bottom };
+      }
+    } catch { rect = null; }
+  }
+  const vw = window.innerWidth || 1024;
+  const vh = window.innerHeight || 768;
+  const bw = 76; const bh = 30;
+  let left = rect ? rect.right - bw / 2 : vw / 2;
+  let top = rect ? rect.bottom + 8 : 80;
+  left = Math.max(8, Math.min(left, vw - bw - 8));
+  if (top + bh > vh - 8) { top = rect ? Math.max(8, rect.top - bh - 8) : Math.max(8, vh - bh - 8); }
+  selPopover.value = { left: Math.round(left), top: Math.round(top), range: found.range, quote: found.quote };
+}
+
+let selTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleSelectionPopover(): void {
+  if (selTimer) { clearTimeout(selTimer); selTimer = null; }
+  selTimer = setTimeout(function () { selTimer = null; updateSelectionPopover(); }, 0);
+}
+function hideSelectionPopover(): void {
+  if (selPopover.value) { selPopover.value = null; }
+}
+function onDocMouseUp(e: MouseEvent): void {
+  const t = e.target as HTMLElement | null;
+  if (t && typeof t.closest === 'function' && t.closest('.note-sel-btn')) { return; }
+  scheduleSelectionPopover();
+}
+function onDocTouchEnd(e: TouchEvent): void {
+  const t = e.target as HTMLElement | null;
+  if (t && typeof t.closest === 'function' && t.closest('.note-sel-btn')) { return; }
+  scheduleSelectionPopover();
+}
+function onDocKeyUp(e: KeyboardEvent): void {
+  if (e.key === 'Shift' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    scheduleSelectionPopover();
+  }
+}
+function onDocSelectionChange(): void {
+  const sel = window.getSelection ? window.getSelection() : null;
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed || !String(sel.toString() || '').trim()) {
+    selPopover.value = null;
+  }
+}
+
+/** 点浮动按钮: 以当前选区打开新建笔记卡片(引文 = 选中文字) */
+function openNoteFromSelection(): void {
+  const pop = selPopover.value;
+  const ch = state.chapter;
+  if (!pop || !ch) { return; }
+  let top = pop.top; let bottom = pop.top + 30; let left = pop.left;
+  const btn = readerRef.value
+    ? readerRef.value.querySelector('.note-sel-btn') as HTMLElement | null
+    : null;
+  if (btn && typeof btn.getBoundingClientRect === 'function') {
+    const r = btn.getBoundingClientRect();
+    if (r.width || r.height) { top = r.top; bottom = r.bottom; left = r.left; }
+  }
+  state.noteComposer = {
+    phase: 'composing',
+    chapterTitle: ch.title,
+    chapterIndex: ch.index,
+    paragraphIndex: pop.range.startPara,
+    endParagraphIndex: pop.range.endPara,
+    startOffset: pop.range.startOffset,
+    endOffset: pop.range.endOffset,
+    quote: pop.quote,
+    text: '',
+    anchorTop: top,
+    anchorBottom: bottom,
+    anchorLeft: left,
+  };
+  selPopover.value = null;
+  setSuppressParaClick(false);
+  const sel = window.getSelection ? window.getSelection() : null;
+  if (sel) { try { sel.removeAllRanges(); } catch { /* 忽略 */ } }
+}
 
 /** mousedown 时是否已有文本选区(拖选复制/查词时不应弹卡片) */
 let hadSelection = false;
@@ -1657,13 +1911,23 @@ function onParaClick(index: number, e: MouseEvent): void {
     latest = existing.reduce(function (a, b) { return (b.updatedAt || 0) > (a.updatedAt || 0) ? b : a; });
   }
   const hasContent = !!(latest && latest.text && latest.text.trim());
+  const partial = latest
+    && typeof latest.startOffset === 'number' && Number.isFinite(latest.startOffset)
+    && typeof latest.endOffset === 'number' && Number.isFinite(latest.endOffset)
+    ? latest : null;
+  selPopover.value = null;
   state.noteComposer = {
     phase: hasContent ? 'viewing' : 'composing',
     chapterTitle: ch.title,
     chapterIndex: ch.index,
-    paragraphIndex: index,
-    quote: text,
+    paragraphIndex: latest ? latest.paragraphIndex : index,
+    quote: latest ? latest.quote : text,
     text: latest ? latest.text : '',
+    endParagraphIndex: partial
+      ? (typeof partial.endParagraphIndex === 'number' ? partial.endParagraphIndex : partial.paragraphIndex)
+      : undefined,
+    startOffset: partial ? partial.startOffset : undefined,
+    endOffset: partial ? partial.endOffset : undefined,
     editId: latest ? latest.id : undefined,
     anchorTop: rect.top,
     anchorBottom: rect.bottom,
@@ -1672,11 +1936,19 @@ function onParaClick(index: number, e: MouseEvent): void {
 }
 
 /** 滚动到指定段落并短暂高亮; 引文找不到时落到 hint 附近 */
-function scrollToParagraph(target: { paragraphIndex: number; quote: string }): { index: number; exact: boolean } {
+function scrollToParagraph(target: {
+  paragraphIndex: number;
+  quote: string;
+  endParagraphIndex?: number;
+  startOffset?: number;
+  endOffset?: number;
+}): { index: number; exact: boolean } {
   const ch = state.chapter;
-  const found = ch
-    ? findParagraph(ch.paragraphs, target.paragraphIndex, target.quote)
-    : { index: target.paragraphIndex, exact: false };
+  if (!ch) { return { index: target.paragraphIndex, exact: false }; }
+  const resolved = resolveNoteRange(ch.paragraphs, target);
+  const found = resolved
+    ? { index: resolved.startPara, exact: resolved.exact }
+    : findParagraph(ch.paragraphs, target.paragraphIndex, target.quote);
   // 分页模式: 直接跳到该段所在的页(段落在页内完整存在, 不需要滚动定位)
   if (pagedOn.value) {
     goToParagraph(found.index);
@@ -1922,11 +2194,21 @@ function onPagedResize(): void {
   schedulePaginate(currentParagraphIndex());
 }
 
+// 切章 / 打开笔记卡片时收起选区浮动按钮(位置依赖旧正文)
+watch(function () { return state.chapter; }, function () { hideSelectionPopover(); });
+watch(function () { return state.noteComposer; }, function (c) { if (c) { hideSelectionPopover(); } });
+
 // ---------------------------------------------------------------- 按住拖动滚动
 /** 拖动滚动句柄(鼠标/触屏都能用; 直接拖选文字走原生行为不受影响) */
 let dragScroll: DragScrollHandle | null = null;
 
 onMounted(function () {
+  // 自定义选区记笔记: 鼠标/触屏松手后检查选区; 键盘选字(Shift+方向键)同理
+  document.addEventListener('mouseup', onDocMouseUp);
+  document.addEventListener('touchend', onDocTouchEnd);
+  document.addEventListener('keyup', onDocKeyUp);
+  document.addEventListener('selectionchange', onDocSelectionChange);
+  window.addEventListener('scroll', hideSelectionPopover, true);
   dragScroll = installDragScroll({
     // 拖动时给 <html> 挂类名: 临时禁掉正文选区 + 抓取手型光标(松手即还原)
     onDragStart: function () { document.documentElement.classList.add('drag-scrolling'); },
@@ -1948,6 +2230,13 @@ onMounted(function () {
 });
 
 onUnmounted(function () {
+  document.removeEventListener('mouseup', onDocMouseUp);
+  document.removeEventListener('touchend', onDocTouchEnd);
+  document.removeEventListener('keyup', onDocKeyUp);
+  document.removeEventListener('selectionchange', onDocSelectionChange);
+  window.removeEventListener('scroll', hideSelectionPopover, true);
+  if (selTimer) { clearTimeout(selTimer); selTimer = null; }
+  selPopover.value = null;
   if (unbindReel) { unbindReel(); unbindReel = null; }
   if (dragScroll) { dragScroll.dispose(); dragScroll = null; document.documentElement.classList.remove('drag-scrolling'); }
   setPagedProgressReader(null);
@@ -2023,9 +2312,9 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <h2 v-if="flipBaseHasTitle" class="chapter-title">{{ flipBaseTitle }}</h2>
             <template v-if="flipBaseSlice">
               <p v-for="item in flipBaseSlice" :key="'b' + item.index" class="rd-para" :data-p="item.index"
-                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': composerPara === item.index }"
+                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerPara(item.index) }"
                 @mousedown="onParaMouseDown" @click="onParaClick(item.index, $event)">
-                {{ item.text }}
+                <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
               </p>
             </template>
           </div>
@@ -2036,7 +2325,7 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
               <div class="pg-turn-shadow" :style="turnShadowStyle" aria-hidden="true"></div>
               <div class="pg-turn-sheet" :style="turnSheetStyle" :data-pg-page="curlLeafPageIndex">
                 <h2 v-if="flipLeafHasTitle" class="chapter-title">{{ flipLeafTitle }}</h2>
-                <p v-for="item in flipLeafSlice" :key="'ct' + item.index" class="rd-para">{{ item.text }}</p>
+                <p v-for="item in flipLeafSlice" :key="'ct' + item.index" class="rd-para"><ParaContent :text="item.text" :marks="paraMarks.get(item.index)" /></p>
               </div>
             </template>
             <!-- 角部折页(右上角/右下角跟手): 前页按折线裁切 + 翻起的角沿折线做 2D 反射
@@ -2044,13 +2333,13 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <template v-else>
               <div class="pg-curl-front" :style="curlFrontStyle" :data-pg-page="curlLeafPageIndex">
                 <h2 v-if="flipLeafHasTitle" class="chapter-title">{{ flipLeafTitle }}</h2>
-                <p v-for="item in flipLeafSlice" :key="'cf' + item.index" class="rd-para">{{ item.text }}</p>
+                <p v-for="item in flipLeafSlice" :key="'cf' + item.index" class="rd-para"><ParaContent :text="item.text" :marks="paraMarks.get(item.index)" /></p>
               </div>
               <div class="pg-curl-flap" :style="curlFlapStyle" aria-hidden="true">
                 <div class="pg-curl-flap-paper"></div>
                 <div class="pg-curl-flap-text">
                   <h2 v-if="flipLeafHasTitle" class="chapter-title">{{ flipLeafTitle }}</h2>
-                  <p v-for="item in flipLeafSlice" :key="'cft' + item.index" class="rd-para">{{ item.text }}</p>
+                  <p v-for="item in flipLeafSlice" :key="'cft' + item.index" class="rd-para"><ParaContent :text="item.text" :marks="paraMarks.get(item.index)" /></p>
                 </div>
                 <div class="pg-curl-flap-shade" :style="curlFlapShadeStyle"></div>
               </div>
@@ -2064,9 +2353,9 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
             <h2 v-if="basePageIndex === 0" class="chapter-title">{{ displayTitle }}</h2>
             <template v-if="baseSlice">
               <p v-for="item in baseSlice" :key="'b' + item.index" class="rd-para" :data-p="item.index"
-                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': composerPara === item.index }"
+                :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerPara(item.index) }"
                 @mousedown="onParaMouseDown" @click="onParaClick(item.index, $event)">
-                {{ item.text }}
+                <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
               </p>
             </template>
           </div>
@@ -2074,8 +2363,8 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
           <div v-if="leafStyle && leafSlice" class="pg-leaf" :style="leafStyle" :data-pg-page="leafPageIndex">
             <h2 v-if="leafPageIndex === 0" class="chapter-title">{{ displayTitle }}</h2>
             <p v-for="item in leafSlice" :key="'l' + item.index" class="rd-para" :data-p="item.index"
-              :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': composerPara === item.index }">
-              {{ item.text }}
+              :class="{ 'rd-para-noted': paraNotes.has(item.index), 'rd-para-active': isComposerPara(item.index) }">
+              <ParaContent :text="item.text" :marks="paraMarks.get(item.index)" />
             </p>
           </div>
           <!-- 跨章长按拖动跟手预览: 下一页=目标章首页从右滑入盖旧页; 上一页=目标章末页垫底 + 当前页向右滑开。
@@ -2105,9 +2394,9 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
       <template v-else>
         <!-- 建/看笔记的唯一入口: 单击段落本体(v1.48.18 起不再有段落级徽章) -->
         <p v-for="(p, i) in paras" :key="i" class="rd-para" :data-p="i"
-          :class="{ 'rd-para-noted': paraNotes.has(i), 'rd-para-active': composerPara === i }"
+          :class="{ 'rd-para-noted': paraNotes.has(i), 'rd-para-active': isComposerPara(i) }"
           @mousedown="onParaMouseDown" @click="onParaClick(i, $event)">
-          {{ p }}
+          <ParaContent :text="p" :marks="paraMarks.get(i)" />
         </p>
       </template>
       <!-- 卷轴底轴: 长在纸末尾, 纸没读完时在视口外, 触底才随纸升上来 -->
@@ -2129,5 +2418,8 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
       @pointerdown="beginWidthDrag('left', $event)"></div>
     <div ref="handleRightRef" class="width-handle" :style="handleRightStyle" aria-hidden="true"
       @pointerdown="beginWidthDrag('right', $event)"></div>
+    <!-- 自定义选区记笔记: 拖选正文文字后浮在选区旁, 点它才打开卡片(不自动弹, 避免干扰复制/查词) -->
+    <button v-if="selPopover" type="button" class="note-sel-btn" data-note-sel-btn :style="selPopoverStyle"
+      aria-label="用选中的文字记笔记" @mousedown.prevent.stop @click.stop="openNoteFromSelection">记笔记</button>
   </main>
 </template>

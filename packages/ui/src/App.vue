@@ -463,6 +463,9 @@ function handleExtensionMessage(msg: { type?: string; payload?: Record<string, u
           chapterIndex: pending.chapterIndex,
           paragraphIndex: pending.paragraphIndex,
           quote: pending.quote,
+          endParagraphIndex: pending.endParagraphIndex,
+          startOffset: pending.startOffset,
+          endOffset: pending.endOffset,
         };
         gotoChapter(resolveChapterIndex(state.chapters, pending), 'jump');
       } else if (pending) {
@@ -933,6 +936,9 @@ watch(function () { return state.chapter; }, function (ch) {
           readerRef.value?.scrollToParagraph({
             paragraphIndex: target.paragraphIndex,
             quote: target.quote,
+            endParagraphIndex: target.endParagraphIndex,
+            startOffset: target.startOffset,
+            endOffset: target.endOffset,
           });
           setProgressSuppressed(true, 600);
           readerRef.value?.positionHandles();
@@ -1006,6 +1012,9 @@ function jumpToNote(note: NoteItem): void {
         readerRef.value?.scrollToParagraph({
           paragraphIndex: note.paragraphIndex,
           quote: note.quote,
+          endParagraphIndex: note.endParagraphIndex,
+          startOffset: note.startOffset,
+          endOffset: note.endOffset,
         });
         setProgressSuppressed(true, 600);
       });
@@ -1018,6 +1027,9 @@ function jumpToNote(note: NoteItem): void {
     chapterIndex: note.chapterIndex,
     paragraphIndex: note.paragraphIndex,
     quote: note.quote,
+    endParagraphIndex: note.endParagraphIndex,
+    startOffset: note.startOffset,
+    endOffset: note.endOffset,
   };
   gotoChapter(target, 'jump');
 }

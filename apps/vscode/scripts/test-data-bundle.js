@@ -50,7 +50,7 @@ const KEY = {
         { filePath: 'D:/a.txt', title: 'A(new)', chapterIndex: 5, updatedAt: 50 },
         { filePath: 'D:/from-other.txt', title: '导入端', chapterIndex: -1, updatedAt: 30 },
       ],
-      [KEY.notes]: { v: 1, items: [{ id: 'n1', text: 'incoming1' }, { id: 'n2', text: '导入端' }] },
+      [KEY.notes]: { v: 1, items: [{ id: 'n1', text: 'incoming1', quote: '原文', paragraphIndex: 2, endParagraphIndex: 3, startOffset: 1, endOffset: 5 }, { id: 'n2', text: '导入端' }] },
       [KEY.history]: { v: 1, local: [{ filePath: 'D:/a.txt', lastReadAt: 200 }, { filePath: 'D:/from-other.txt', lastReadAt: 400 }], online: [{ filePath: 'online://s/h', lastReadAt: 500 }] },
       [KEY.library]: 'D:/incoming-library',
       'novelReader.custom': 'incoming-value',
@@ -66,6 +66,10 @@ const KEY = {
     const notes = m[KEY.notes].items;
     assert.strictEqual(notes.length, 3, '笔记应按 id 合并(2+2-1)');
     assert.strictEqual(notes.find((n) => n.id === 'n1').text, 'incoming1', '同 id 笔记以导入端为准');
+    const n1Merged = notes.find((n) => n.id === 'n1');
+    assert.strictEqual(n1Merged.endParagraphIndex, 3, '笔记自定义选区终点段落实导入后应保留');
+    assert.strictEqual(n1Merged.startOffset, 1, '笔记自定义选区起点偏移导入后应保留');
+    assert.strictEqual(n1Merged.endOffset, 5, '笔记自定义选区终点偏移导入后应保留');
     assert(notes.find((n) => n.id === 'n-local'), '本端独有笔记应保留');
     const hist = m[KEY.history];
     assert.strictEqual(hist.local.length, 3, '历史(local)应按 filePath 合并');

@@ -2,9 +2,10 @@
 /**
  * NoteComposer.vue — 新建笔记卡片
  *
- * 由正文段落单击触发(state.noteComposer 非空即显示):
- *  - 默认引用整段原文, textarea 自动聚焦
- *  - Esc / 取消 → 丢弃草稿(不发消息); Ctrl/Cmd+Enter 或「保存」→ 发 addNote
+ * 由正文段落单击(整段引用)或拖选文字后点「记笔记」(自定义选区)触发(state.noteComposer 非空即显示):
+ *  - 整段引用: 引文 = 整段, 靠段落虚线下划线预览
+ *  - 自定义选区: 引文 = 选中文字, 卡片内显示引文预览, 保存时附带起止段落与偏移
+ *  - textarea 自动聚焦; Esc / 取消 → 丢弃草稿(不发消息); Ctrl/Cmd+Enter 或「保存」→ 发 addNote
  *  - 保存成功后由 App 关闭(收到 noteUpserted); 失败保留草稿并提示
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -36,7 +37,16 @@ function focusInput(): void {
   });
 }
 onMounted(focusInput);
-watch(function () { return state.noteComposer && state.noteComposer.paragraphIndex; }, focusInput);
+watch(function () {
+  const c = state.noteComposer;
+  return c ? c.paragraphIndex + ':' + (typeof c.startOffset === 'number' ? c.startOffset : '') : '';
+}, focusInput);
+
+/** 自定义选区笔记: 卡片里显示引文预览(整段引用的旧路径保持没有引用行, 靠段落虚线下划线预览) */
+const hasCustomQuote = computed<boolean>(function () {
+  const c = state.noteComposer;
+  return !!(c && typeof c.startOffset === 'number' && c.quote);
+});
 
 function cancel(): void {
   state.noteComposer = null;
@@ -86,14 +96,19 @@ function save(): void {
     send({ type: 'updateNote', id: c.editId, text });
     return;
   }
-  send({
+  const msg: Record<string, unknown> = {
     type: 'addNote',
     chapterTitle: c.chapterTitle,
     chapterIndex: c.chapterIndex,
     paragraphIndex: c.paragraphIndex,
     quote: c.quote,
     text,
-  });
+  };
+  // 自定义选区: 只在有值时附带终点段落与偏移(整段引用不附带, 保持旧数据形状)
+  if (typeof c.endParagraphIndex === 'number') { msg.endParagraphIndex = c.endParagraphIndex; }
+  if (typeof c.startOffset === 'number') { msg.startOffset = c.startOffset; }
+  if (typeof c.endOffset === 'number') { msg.endOffset = c.endOffset; }
+  send(msg);
 }
 
 function onKeydown(e: KeyboardEvent): void {
@@ -118,6 +133,7 @@ function onKeydown(e: KeyboardEvent): void {
       <span class="spacer"></span>
       <span class="nc-chap" :title="comp.chapterTitle">{{ comp.chapterTitle }}</span>
     </div>
+    <div v-if="hasCustomQuote" class="nc-sel-quote" :title="comp.quote">引文：{{ comp.quote }}</div>
     <template v-if="comp.phase === 'viewing'">
       <div class="nc-view-text">{{ comp.text && comp.text.trim() ? comp.text : '（未填写内容）' }}</div>
       <div class="nc-foot">

@@ -1990,6 +1990,27 @@
   .nc-btn-primary:hover { color: var(--accent-fg); opacity: .92; }
   .nc-btn-primary:disabled { opacity: .6; cursor: default; }
   .nc-btn-danger { color: var(--accent); border-color: var(--accent); }
+  /* 自定义选区引文预览(只在拖选文字记笔记时出现; 整段引用仍靠段落虚线下划线预览) */
+  .nc-sel-quote {
+    margin: 0 0 8px; padding: 5px 8px;
+    max-height: 4.6em; overflow: auto;
+    background: var(--sp-control-bg); color: var(--fg-muted);
+    border-left: 2px solid var(--accent); border-radius: 3px;
+    font-size: var(--ui-font-sub); line-height: 1.6;
+    white-space: pre-wrap; word-break: break-word;
+  }
+
+  /* 选区记笔记浮动按钮: 拖选正文文字后悬在选区旁, 点它打开新建卡片 */
+  .note-sel-btn {
+    position: fixed; z-index: 45;
+    padding: 4px 12px;
+    background: var(--bg); color: var(--accent);
+    border: 1px solid var(--accent); border-radius: 999px;
+    box-shadow: 0 4px 14px var(--shadow-color, rgba(0, 0, 0, .22));
+    font-family: inherit; font-size: var(--ui-font-sub); line-height: 1.4;
+    white-space: nowrap; cursor: pointer;
+  }
+  .note-sel-btn:hover { background: var(--accent); color: var(--accent-fg); }
 
   /* 跳转后的段落高亮: 跟随主题强调色(淡金底), 3.6s 后淡出 */
   #content p { scroll-margin-top: 16px; scroll-margin-bottom: 90px; }
@@ -2014,6 +2035,21 @@
     text-decoration-color: var(--accent);
     text-decoration-thickness: 1.5px;
     text-underline-offset: 5px;
+  }
+  /* 自定义选区笔记: 段落内只给被选中的文字加标记(整段引用仍用 .rd-para-noted) */
+  #content .rd-note-hl {
+    text-decoration-line: underline;
+    text-decoration-style: dashed;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-radius: 2px;
+  }
+  /* 正在新建/编辑的选区: 线条更粗、底色更明显 */
+  #content .rd-note-hl-active {
+    text-decoration-thickness: 1.5px;
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
   }
 
   /* 段落虚线下划线(不再有段落悬浮提示浮窗) */

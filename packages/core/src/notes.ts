@@ -24,10 +24,16 @@ export interface NoteItem {
     chapterIndex: number;
     /** 写入时的段落序号: 仅作恢复提示 */
     paragraphIndex: number;
-    /** 被引用的整段原文(上限 4000 字, 超出截断) */
+    /** 被引用的原文; 整段引用时为整段, 自定义选区时为选中文字(上限 4000 字, 超出截断) */
     quote: string;
     /** 笔记正文(上限 5000 字, trim 后可为空串: 只记原文锚点) */
     text: string;
+    /** 自定义选区终点段落(缺省 = paragraphIndex, 表示整段引用) */
+    endParagraphIndex?: number;
+    /** 自定义选区起点段内字符偏移(含); 缺省 = 整段引用 */
+    startOffset?: number;
+    /** 自定义选区终点段内字符偏移(不含); 缺省 = 整段引用 */
+    endOffset?: number;
     createdAt: number;
     updatedAt: number;
 }
@@ -39,6 +45,10 @@ export interface NoteDraft {
     paragraphIndex: number;
     quote: string;
     text: string;
+    /** 自定义选区(可选): 终点段落与段内偏移; 缺省 = 整段引用 */
+    endParagraphIndex?: number;
+    startOffset?: number;
+    endOffset?: number;
 }
 
 export interface NoteBookRef {
@@ -147,6 +157,16 @@ export class NotesStore {
                 createdAt: now,
                 updatedAt: now,
             };
+            // 自定义选区: 只在 webview 给了合法数字时落盘(缺省 = 整段引用, 兼容旧数据)
+            if (typeof draft.endParagraphIndex === 'number' && Number.isFinite(draft.endParagraphIndex)) {
+                item.endParagraphIndex = Math.max(0, Math.round(draft.endParagraphIndex));
+            }
+            if (typeof draft.startOffset === 'number' && Number.isFinite(draft.startOffset)) {
+                item.startOffset = Math.max(0, Math.round(draft.startOffset));
+            }
+            if (typeof draft.endOffset === 'number' && Number.isFinite(draft.endOffset)) {
+                item.endOffset = Math.max(0, Math.round(draft.endOffset));
+            }
             const items = this._read();
             items.push(item);
             await this._write(items);
