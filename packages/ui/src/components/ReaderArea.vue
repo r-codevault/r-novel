@@ -1875,6 +1875,19 @@ function onDocSelectionChange(): void {
   }
 }
 
+/** 选区覆盖段落的整体视口矩形(卡片定位用): 取首末段并集; 段落未渲染/无布局返回 null */
+function selectionAnchor(range: NoteTextRange): { top: number; bottom: number; left: number } | null {
+  const firstEl = findParaEl(range.startPara);
+  const lastEl = range.endPara === range.startPara ? firstEl : findParaEl(range.endPara);
+  if (!firstEl || typeof firstEl.getBoundingClientRect !== 'function') { return null; }
+  const a = firstEl.getBoundingClientRect();
+  const b = lastEl && lastEl !== firstEl ? lastEl.getBoundingClientRect() : a;
+  const w = Math.max(a.width || 0, b.width || 0);
+  const h = Math.max(a.height || 0, b.height || 0);
+  if (!(w > 0 && h > 0)) { return null; }
+  return { top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), left: Math.min(a.left, b.left) };
+}
+
 /** 点浮动按钮: 以当前选区打开新建笔记卡片(引文 = 选中文字) */
 function openNoteFromSelection(): void {
   const pop = selPopover.value;
@@ -1883,19 +1896,8 @@ function openNoteFromSelection(): void {
   // 卡片锚定整个段落(与单击段落时一致): 不相对「记笔记」按钮/选区定位 ——
   // 按钮点完即消失, 相对它定位会让卡片停在旧按钮位置, 与段落脱节
   let top = pop.top; let bottom = pop.top + 30; let left = pop.left;
-  const firstEl = findParaEl(pop.range.startPara);
-  const lastEl = pop.range.endPara === pop.range.startPara ? firstEl : findParaEl(pop.range.endPara);
-  if (firstEl && typeof firstEl.getBoundingClientRect === 'function') {
-    const a = firstEl.getBoundingClientRect();
-    const b = lastEl && lastEl !== firstEl ? lastEl.getBoundingClientRect() : a;
-    const w = Math.max(a.width || 0, b.width || 0);
-    const h = Math.max(a.height || 0, b.height || 0);
-    if (w > 0 && h > 0) {
-      top = Math.min(a.top, b.top);
-      bottom = Math.max(a.bottom, b.bottom);
-      left = Math.min(a.left, b.left);
-    }
-  }
+  const anchor = selectionAnchor(pop.range);
+  if (anchor) { top = anchor.top; bottom = anchor.bottom; left = anchor.left; }
   state.noteComposer = {
     phase: 'composing',
     chapterTitle: ch.title,
@@ -2076,6 +2078,13 @@ function applyHandleTarget(which: 'start' | 'end', x: number, y: number): void {
   c.startOffset = next.startOffset;
   c.endOffset = next.endOffset;
   c.quote = quote;
+  // 选区范围变了(尤其拖气泡指针跨段/向下选中更多文本) → 同步刷新卡片锚点, 让弹窗跟着整段范围重新定位
+  const anchor = selectionAnchor(next);
+  if (anchor) {
+    c.anchorTop = anchor.top;
+    c.anchorBottom = anchor.bottom;
+    c.anchorLeft = anchor.left;
+  }
 }
 
 function startHandleDrag(which: 'start' | 'end', e: PointerEvent): void {

@@ -22,7 +22,7 @@ const cardStyle = computed(function () {
   if (!c) { return {}; }
   const margin = 8;
   const w = Math.min(420, window.innerWidth - 32);
-  const estH = c.phase === 'viewing' ? 150 : 214;
+  const estH = c.phase === 'viewing' ? 150 : 244;
   let top = c.anchorBottom + margin;
   if (top + estH > window.innerHeight - margin) {
     top = Math.max(margin, c.anchorTop - estH - margin);

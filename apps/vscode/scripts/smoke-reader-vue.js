@@ -3574,12 +3574,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(20);
     assert(!document.querySelector('.note-composer'), '点卡片外应关闭卡片');
 
-    // 4) 起点 + 终点跨段拖动: 第 1 段偏移 3 起 → 第 2 段偏移 2 止
+    // 4) 起点 + 终点跨段拖动: 第 1 段偏移 3 起 → 第 2 段偏移 2 止; 卡片位置随选区刷新
     const hp1 = document.querySelector('#content p[data-p="1"]');
+    const hp2 = document.querySelector('#content p[data-p="2"]');
+    const rectOf = (top, bottom) => ({ left: 60, right: 660, top, bottom, width: 600, height: bottom - top, x: 60, y: top });
+    const origHp1Rect = hp1.getBoundingClientRect.bind(hp1);
+    const origHp2Rect = hp2.getBoundingClientRect.bind(hp2);
+    hp1.getBoundingClientRect = () => rectOf(100, 140);
+    hp2.getBoundingClientRect = () => rectOf(160, 200);
     hp1.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true }));
     hp1.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     await sleep(50);
     assert(document.querySelectorAll('[data-note-handle]').length === 2, '单击第 2 段应出现气泡指针');
+    const openStyle = document.querySelector('.note-composer').getAttribute('style') || '';
+    assert(/left:\s*60px/.test(openStyle) && /top:\s*148px/.test(openStyle),
+      '卡片应锚定第 2 段(下方 8px, 左缘对齐), 实际: ' + openStyle);
     await dragHandle('start', pointAt(hp1, 3));
     let hCard2 = document.querySelector('.note-composer');
     const hp1b = document.querySelector('#content p[data-p="1"]');
@@ -3587,7 +3596,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       '拖动起点气泡指针应裁掉开头的「第二段」');
     assert(hp1b.querySelector('.rd-note-hl-active') && hp1b.querySelector('.rd-note-hl-active').textContent.startsWith('文字'),
       '起点指针拖动后段内高亮应从新起点开始');
-    const hp2 = document.querySelector('#content p[data-p="2"]');
+    assert(/top:\s*148px/.test(hCard2.getAttribute('style') || ''), '起点仍在段内时卡片位置不变');
     await dragHandle('end', pointAt(hp2, 2));
     hCard2 = document.querySelector('.note-composer');
     const hQuote2 = hCard2.querySelector('.nc-sel-quote');
@@ -3596,6 +3605,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const hp2b = document.querySelector('#content p[data-p="2"]');
     assert(hp2b.querySelector('.rd-note-hl-active') && hp2b.querySelector('.rd-note-hl-active').textContent === '第三',
       '跨段选区的末段应高亮「第三」');
+    const crossStyle = hCard2.getAttribute('style') || '';
+    assert(/left:\s*60px/.test(crossStyle) && /top:\s*208px/.test(crossStyle),
+      '选区跨到第 3 段后卡片位置应刷新到新选区下方(200+8=208), 实际: ' + crossStyle);
+    hp1.getBoundingClientRect = origHp1Rect;
+    hp2.getBoundingClientRect = origHp2Rect;
     posted.length = 0;
     const hTa2 = hCard2.querySelector('.nc-text');
     hTa2.value = '跨段气泡指针';
