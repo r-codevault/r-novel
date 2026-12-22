@@ -3317,14 +3317,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(20);
     assert(!document.querySelector('.note-composer'), '有选区时点击段落不应弹出卡片');
 
-    // 2) 点浮动按钮 → 新建卡片, 引文为选区
+    // 2) 点浮动按钮 → 新建卡片, 引文为选区; 卡片锚定整个段落(不是会消失的按钮位置)
     posted.length = 0;
+    const origP0Rect = p0.getBoundingClientRect.bind(p0);
+    p0.getBoundingClientRect = () => ({
+      left: 120, right: 620, top: 200, bottom: 260, width: 500, height: 60, x: 120, y: 200,
+    });
     selBtn.dispatchEvent(new win.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     selBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    p0.getBoundingClientRect = origP0Rect;
     await sleep(30);
     assert(!document.querySelector('[data-note-sel-btn]'), '点浮动按钮后应收起按钮');
     let composer = document.querySelector('.note-composer');
     assert(composer, '点「记笔记」应打开新建笔记卡片');
+    const cStyle = composer.getAttribute('style') || '';
+    assert(/left:\s*120px/.test(cStyle), '卡片应横向锚定整段左缘(而非记笔记按钮位置), 实际: ' + cStyle);
+    assert(/top:\s*268px/.test(cStyle), '卡片应在整段下方 8px(而非按钮下方), 实际: ' + cStyle);
     const quoteLine = composer.querySelector('.nc-sel-quote');
     assert(quoteLine && quoteLine.textContent.includes('丙丁戊己'), '卡片应显示自定义选区引文预览');
     assert(!composer.querySelector('.nc-quote'), '仍不应出现旧的 .nc-quote 引用行');

@@ -1880,13 +1880,21 @@ function openNoteFromSelection(): void {
   const pop = selPopover.value;
   const ch = state.chapter;
   if (!pop || !ch) { return; }
+  // 卡片锚定整个段落(与单击段落时一致): 不相对「记笔记」按钮/选区定位 ——
+  // 按钮点完即消失, 相对它定位会让卡片停在旧按钮位置, 与段落脱节
   let top = pop.top; let bottom = pop.top + 30; let left = pop.left;
-  const btn = readerRef.value
-    ? readerRef.value.querySelector('.note-sel-btn') as HTMLElement | null
-    : null;
-  if (btn && typeof btn.getBoundingClientRect === 'function') {
-    const r = btn.getBoundingClientRect();
-    if (r.width || r.height) { top = r.top; bottom = r.bottom; left = r.left; }
+  const firstEl = findParaEl(pop.range.startPara);
+  const lastEl = pop.range.endPara === pop.range.startPara ? firstEl : findParaEl(pop.range.endPara);
+  if (firstEl && typeof firstEl.getBoundingClientRect === 'function') {
+    const a = firstEl.getBoundingClientRect();
+    const b = lastEl && lastEl !== firstEl ? lastEl.getBoundingClientRect() : a;
+    const w = Math.max(a.width || 0, b.width || 0);
+    const h = Math.max(a.height || 0, b.height || 0);
+    if (w > 0 && h > 0) {
+      top = Math.min(a.top, b.top);
+      bottom = Math.max(a.bottom, b.bottom);
+      left = Math.min(a.left, b.left);
+    }
   }
   state.noteComposer = {
     phase: 'composing',
