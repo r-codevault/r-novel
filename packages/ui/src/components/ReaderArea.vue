@@ -1924,8 +1924,8 @@ function openNoteFromSelection(): void {
   if (sel) { try { sel.removeAllRanges(); } catch { /* 忽略 */ } }
 }
 
-// ---- 气泡指针: 选中段落/新建选区后在引文前后出现, 拖动自由调整引用范围(可跨段) ----
-interface HandlePoint { left: number; top: number; below: boolean }
+// ---- 引文起止手柄(卷轴两端的木轴): 选中段落/新建选区后在引文两端出现, 拖动自由调整引用范围(可跨段) ----
+interface HandlePoint { left: number; top: number; height: number; below: boolean }
 const handlePos = ref<{ start: HandlePoint; end: HandlePoint } | null>(null);
 
 /** 在当前渲染层里找段落元素(分页/3D 有多层重复 DOM, 优先取有实际布局的第一个) */
@@ -1987,10 +1987,9 @@ function caretRectIn(el: HTMLElement, charOffset: number): { x: number; top: num
   return null;
 }
 
-/** 气泡指针按钮的视口矩形(20×20; left/top 为 CSS 定位点, 水平居中, 在上方时 bottom 对齐定位点) */
+/** 手柄(木轴)的视口矩形: 木轴 9px 宽 + 上下轴头外扩 5px, 供 NoteComposer 避让(避免弹窗盖住手柄) */
 function handleRectOf(p: HandlePoint): { left: number; top: number; right: number; bottom: number } {
-  const top = p.below ? p.top : p.top - 20;
-  return { left: p.left - 10, top: top, right: p.left + 10, bottom: top + 20 };
+  return { left: p.left - 8, top: p.top - 7, right: p.left + 8, bottom: p.top + p.height + 7 };
 }
 
 /** 把当前指针矩形写入卡片状态, 供 NoteComposer 避让(避免弹窗盖住指针) */
@@ -2016,33 +2015,21 @@ function updateHandlePositions(withAvoid = true): void {
   // 无布局环境(如 happy-dom 测试)拿不到 Range 矩形: 用占位坐标仍渲染手柄; 真实浏览器不可见时隐藏
   const contentBox = contentRef.value ? contentRef.value.getBoundingClientRect() : null;
   const hasLayout = !!(contentBox && (contentBox.width > 0 || contentBox.height > 0));
+  const vw = window.innerWidth || 1024;
+  const clampX = function (x: number): number { return Math.round(Math.max(8, Math.min(x, vw - 8))); };
+  // 两端木轴: 贴住引文起止的光标边界、占满该行行高(整段引用与局部选区同一套定位)
   const fallback = hasLayout ? null : { x: 0, top: 40, bottom: 58 };
   const sr = caretRectIn(spEl, cr.startOffset) || fallback;
   const er = caretRectIn(epEl, cr.endOffset) || fallback;
   if (!sr || !er) { handlePos.value = null; if (withAvoid) { setComposerAvoid([]); } return; }
-  const vw = window.innerWidth || 1024;
-  const vh = window.innerHeight || 768;
-  // 起点指针: 段落开头左上方, 尖角朝下指向文字; 顶部放不下翻到文字下方(尖角朝上)
-  const placeStart = function (r: { x: number; top: number; bottom: number }): HandlePoint {
-    let left = r.x - 2;
-    left = Math.max(12, Math.min(left, vw - 12));
-    let below = false;
-    let top = r.top - 6;
-    if (top - 20 < 6) { below = true; top = r.bottom + 6; }
-    top = Math.max(6, Math.min(top, vh - 6));
-    return { left: Math.round(left), top: Math.round(top), below: below };
+  const lineHeight = function (r: { top: number; bottom: number }): number {
+    return Math.max(16, Math.round(r.bottom - r.top));
   };
-  // 终点指针: 段落末尾右下角, 在文字下方、尖角朝上指向末尾; 底部放不下才翻到上方(尖角朝下)
-  const placeEnd = function (r: { x: number; top: number; bottom: number }): HandlePoint {
-    let left = r.x + 6;
-    left = Math.max(12, Math.min(left, vw - 12));
-    let below = true;
-    let top = r.bottom + 8;
-    if (top + 20 > vh - 6) { below = false; top = r.top - 6; }
-    top = Math.max(6, Math.min(top, vh - 6));
-    return { left: Math.round(left), top: Math.round(top), below: below };
+  // below 在木轴形态下不再用于翻转, 保留取值以兼容既有断言(起点 false / 终点 true)
+  const next = {
+    start: { left: clampX(sr.x - 4), top: Math.round(sr.top), height: lineHeight(sr), below: false },
+    end: { left: clampX(er.x + 4), top: Math.round(er.top), height: lineHeight(er), below: true },
   };
-  const next = { start: placeStart(sr), end: placeEnd(er) };
   handlePos.value = next;
   // 拖动指针期间卡片隐藏, 不必每帧写入避让矩形(松开后统一算一次, 避免卡片反复重排)
   if (withAvoid) { setComposerAvoid([handleRectOf(next.start), handleRectOf(next.end)]); }
@@ -2757,17 +2744,17 @@ defineExpose({ positionHandles, scrollToParagraph, measureAndPaginate, flipPage,
     <template v-if="handlePos">
       <button type="button" class="note-sel-handle note-sel-handle-start" data-note-handle="start"
         :class="{ below: handlePos.start.below }"
-        :style="{ left: handlePos.start.left + 'px', top: handlePos.start.top + 'px' }"
+        :style="{ left: handlePos.start.left + 'px', top: handlePos.start.top + 'px', height: handlePos.start.height + 'px' }"
         aria-label="拖动调整引文起点" title="拖动调整引文起点"
         @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('start', $event)">
-        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 4h10M4 4v9" /></svg>
+        <i class="note-sel-hit" aria-hidden="true"></i>
       </button>
       <button type="button" class="note-sel-handle note-sel-handle-end" data-note-handle="end"
         :class="{ below: handlePos.end.below }"
-        :style="{ left: handlePos.end.left + 'px', top: handlePos.end.top + 'px' }"
+        :style="{ left: handlePos.end.left + 'px', top: handlePos.end.top + 'px', height: handlePos.end.height + 'px' }"
         aria-label="拖动调整引文终点" title="拖动调整引文终点"
         @mousedown.stop.prevent @pointerdown.stop="startHandleDrag('end', $event)">
-        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M14 14H4M14 14V5" /></svg>
+        <i class="note-sel-hit" aria-hidden="true"></i>
       </button>
     </template>
   </main>

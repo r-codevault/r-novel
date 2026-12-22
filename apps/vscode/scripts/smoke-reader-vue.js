@@ -3598,8 +3598,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await sleep(50);
     assert(document.querySelectorAll('[data-note-handle]').length === 2, '单击第 2 段应出现气泡指针');
     const openStyle = document.querySelector('.note-composer').getAttribute('style') || '';
-    assert(/left:\s*60px/.test(openStyle) && /top:\s*166px/.test(openStyle),
-      '卡片应锚定第 2 段并下移让开终点气泡指针(无布局环境指针 rect 底部 152, 加安全距后 166), 实际: ' + openStyle);
+    assert(/left:\s*60px/.test(openStyle) && /top:\s*148px/.test(openStyle),
+      '卡片应锚定第 2 段并下移让开终点木轴(无布局环境木轴 rect 底部 131, 卡片落在 148), 实际: ' + openStyle);
     await dragHandle('start', pointAt(hp1, 3));
     let hCard2 = document.querySelector('.note-composer');
     const hp1b = document.querySelector('#content p[data-p="1"]');
@@ -3607,7 +3607,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       '拖动起点气泡指针应裁掉开头的「第二段」');
     assert(hp1b.querySelector('.rd-note-hl-active') && hp1b.querySelector('.rd-note-hl-active').textContent.startsWith('文字'),
       '起点指针拖动后段内高亮应从新起点开始');
-    assert(/top:\s*166px/.test(hCard2.getAttribute('style') || ''), '起点仍在段内时卡片位置不变');
+    assert(/top:\s*148px/.test(hCard2.getAttribute('style') || ''),
+      '起点拖动后改为行内小木轴, 卡片随之上移到 148, 实际: ' + (hCard2.getAttribute('style') || ''));
     await dragHandle('end', pointAt(hp2, 2));
     hCard2 = document.querySelector('.note-composer');
     const hQuote2 = hCard2.querySelector('.nc-sel-quote');
@@ -3617,8 +3618,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(hp2b.querySelector('.rd-note-hl-active') && hp2b.querySelector('.rd-note-hl-active').textContent === '第三',
       '跨段选区的末段应高亮「第三」');
     const crossStyle = hCard2.getAttribute('style') || '';
-    assert(/left:\s*60px/.test(crossStyle) && /top:\s*226px/.test(crossStyle),
-      '选区跨到第 3 段后卡片位置应刷新并让开终点指针(选区底 200, 避开指针后 226), 实际: ' + crossStyle);
+    assert(/left:\s*60px/.test(crossStyle) && /top:\s*208px/.test(crossStyle),
+      '选区跨到第 3 段后卡片位置应刷新并让开终点木轴(选区底 200, 让开后 208), 实际: ' + crossStyle);
     hp1.getBoundingClientRect = origHp1Rect;
     hp2.getBoundingClientRect = origHp2Rect;
     posted.length = 0;
@@ -4336,6 +4337,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const acts = item.querySelector('.nt-acts');
     assert(acts, '动作组应存在于 DOM');
     assert(win.getComputedStyle(acts).display === 'flex', '操作组应默认常显(不依赖 hover)');
+    assert(acts.querySelector('.nt-time'), '笔记时间应位于操作组 .nt-acts 内(左下角)');
+    assert(!item.querySelector('.nt-meta .nt-time'), '笔记时间不应再留在 .nt-meta 行');
     const actTexts = Array.from(acts.querySelectorAll('.nt-act')).map((b) => b.textContent.trim());
     assert(actTexts.join('|').indexOf('定位到原文') === 0, '第一个动作应为「定位到原文」, 实际 ' + actTexts.join('|'));
     assert(actTexts.indexOf('编辑') >= 0 && actTexts.indexOf('删除') >= 0,

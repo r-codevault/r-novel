@@ -1830,6 +1830,8 @@
     align-items: center; gap: 6px; justify-content: flex-end;
     margin-top: 6px;
   }
+  /* 时间挪到操作行左下角: 靠左, 其余动作仍靠右成组 */
+  .nt-acts .nt-time { margin-right: auto; }
   .nt-go {
     background: transparent; color: var(--accent);
     border: 0; padding: 2px 0; cursor: pointer;
@@ -2018,45 +2020,55 @@
   }
   .note-sel-btn:hover { background: var(--accent); color: var(--accent-fg); }
 
-  /* 引文起止手柄: 起点是「、终点是」—— 手柄就是中文引号本身, 不再是实心圆球加尖角。
-     1px 细线把引号指回文字边界; 描边跟 --accent, 7 套预设/省份/节气/节日主题自动跟随。
-     层级高于笔记卡片(46): 终点手柄在段落末尾右下方时可能落在卡片上方区域, 必须可点可拖 */
+  /* 引文起止手柄 = 卷轴两端的木轴: 竖圆柱贴住引文边界、占满行高(整段引用时占满段落高度),
+     上下各露一截铜轴头。整段引用时段落本身画成一只横卷(见 #content p.rd-para-active)。
+     层级高于笔记卡片(46): 终点木轴在段落末尾右侧时可能落在卡片上方区域, 必须可点可拖 */
   .note-sel-handle {
     position: fixed; z-index: 48;
     box-sizing: border-box;
-    width: 22px; height: 22px; padding: 0;
-    background: none; border: 0;
+    width: 9px; padding: 0; margin: 0; border: 0;
+    /* 木轴配色由主题强调色推导, 7 套预设/省份/节气/节日主题自动跟随 */
+    --rod: color-mix(in srgb, var(--accent) 55%, #6b4a2a);
+    --rod-d: color-mix(in srgb, var(--accent) 28%, #24170c);
+    --rod-l: color-mix(in srgb, var(--accent) 72%, #dcbc8e);
+    --knob: color-mix(in srgb, var(--accent) 58%, #e3c48f);
+    background:
+      repeating-linear-gradient(90deg, rgba(0, 0, 0, .10) 0 1.5px, transparent 1.5px 4px),
+      linear-gradient(90deg, var(--rod-d) 0%, var(--rod-l) 42%, var(--rod) 62%, var(--rod-d) 100%);
+    border-radius: 4.5px;
+    box-shadow: 0 3px 7px var(--shadow-color, rgba(0, 0, 0, .28));
     cursor: grab; touch-action: none;
-    /* --dx: JS 给的 left 是盒子中心, 这里把引号的竖笔平移回引文边界上 */
-    --dx: 0px;
-    transform: translate(-50%, -100%) translateX(var(--dx));
+    /* left 是木轴中线, top/height 由 JS 给(行高或段落高度) */
+    transform: translate(-50%, 0);
   }
-  /* 命中区比图形大一圈(30×30), 图形本身保持 18px 不压字 */
-  .note-sel-handle::before { content: ""; position: absolute; inset: -4px; }
-  .note-sel-handle svg {
-    display: block; width: 18px; height: 18px; margin: 0 auto;
-    fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: square;
-    transition: transform .12s ease; transform-origin: center;
+  /* 上下轴头: 比木轴宽一圈的铜帽 */
+  .note-sel-handle::before, .note-sel-handle::after {
+    content: ""; position: absolute; left: 50%; width: 13px; height: 6px; margin-left: -6.5px;
+    border-radius: 2px;
+    background: linear-gradient(90deg,
+      color-mix(in srgb, var(--knob) 60%, #000) 0%, var(--knob) 45%, color-mix(in srgb, var(--knob) 60%, #000) 100%);
+    box-shadow: 0 1px 2px var(--shadow-color, rgba(0, 0, 0, .28));
     pointer-events: none;
   }
-  .note-sel-handle::after {
-    content: ""; position: absolute; top: 100%; width: 1px; height: 5px;
-    background: var(--accent); opacity: .55;
-    transition: opacity .12s ease, height .12s ease;
+  .note-sel-handle::before { top: -5px; }
+  .note-sel-handle::after { bottom: -5px; }
+  /* 命中区比木轴宽一圈(25px), 图形本身只有 9px 不压字 */
+  .note-sel-hit { position: absolute; inset: -6px -8px; }
+  .note-sel-handle:hover {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent),
+      0 3px 7px var(--shadow-color, rgba(0, 0, 0, .28));
   }
-  /* 起点「: 竖笔在盒子左起 6px, 盒子中心比引文左边界偏左 7px */
-  .note-sel-handle-start { --dx: 7px; }
-  .note-sel-handle-start::after { left: 6px; }
-  /* 终点」: 竖笔在盒子左起 16px, 盒子中心比引文右边界偏右 11px */
-  .note-sel-handle-end { --dx: -11px; }
-  .note-sel-handle-end::after { left: 16px; }
-  .note-sel-handle.below { transform: translate(-50%, 0) translateX(var(--dx)); }
-  .note-sel-handle.below::after { top: auto; bottom: 100%; }
-  .note-sel-handle:hover svg { transform: scale(1.14); }
-  .note-sel-handle:hover::after { opacity: 1; height: 6px; }
-  .note-sel-handle:active { cursor: grabbing; }
-  .note-sel-handle:active svg { transform: scale(1.26); }
-  .note-sel-handle:active::after { opacity: 1; height: 7px; }
+  .note-sel-handle:active { cursor: grabbing; filter: saturate(1.25) brightness(1.06); }
+  /* 拖动中: 木纹横向滚动 = 轴在转 */
+  html.note-handle-dragging .note-sel-handle {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 32%, transparent),
+      0 4px 10px var(--shadow-color, rgba(0, 0, 0, .28));
+    animation: note-rod-roll .5s linear infinite;
+  }
+  @keyframes note-rod-roll {
+    from { background-position: 0 0, 0 0; }
+    to { background-position: 4px 0, 0 0; }
+  }
   /* 拖动气泡指针期间: 禁止误拖出文本选区 */
   html.note-handle-dragging, html.note-handle-dragging #reader, html.note-handle-dragging #content,
   html.note-handle-dragging #content * {

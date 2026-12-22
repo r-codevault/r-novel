@@ -525,11 +525,11 @@ const emptyText = '还没有笔记。在正文中单击任意段落，或拖选�
               <p v-if="noteHasText(n)" class="nt-text">{{ n.text }}</p>
               <div class="nt-meta">
                 <span class="nt-quote">原文：{{ n.quote }}</span>
-                <span class="nt-time">{{ relativeTime(n.updatedAt) }}</span>
               </div>
               <!-- 操作组常显: 触屏/键盘不再依赖 hover 或「更多」开关(R11-03/04)。
                    点笔记正文定位原文的行为保持不变(正文与 meta 仍是主点击区)。 -->
               <div v-if="!managing" class="nt-acts">
+                <span class="nt-time">{{ relativeTime(n.updatedAt) }}</span>
                 <button class="nt-act nt-go" @click.stop="jumpTo(n)">定位到原文</button>
                 <span class="spacer"></span>
                 <button class="nt-act" @click.stop="beginEdit(n)">编辑</button>
