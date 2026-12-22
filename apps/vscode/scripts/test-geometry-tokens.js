@@ -99,5 +99,10 @@ assert(/color:\s*var\(--fg\)/.test(ntTimeRule[1]), '.nt-time 字体颜色应跟�
 const ntActRule = /\n\s*\.nt-act\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
 assert(ntActRule && /color:\s*var\(--fg\)/.test(ntActRule[1]), '.nt-act 应使用 var(--fg) 作为字体颜色');
 
+// 木轴手柄宽度 3px（高度 22px 由 ReaderArea 固定输出）
+const rodRule = /\n\s*\.note-sel-handle\s*\{([^}]*)\}/.exec(CSS_NO_COMMENT);
+assert(rodRule, '找不到 .note-sel-handle 规则');
+assert(/width:\s*3px/.test(rodRule[1]), '.note-sel-handle 宽度应为 3px');
+
 console.log('几何令牌(A1 行高 / A2 菜单宽 / A3 箭头 / C1 微字号 / E1 留白 / G1 注释): 通过');
 process.exit(0);

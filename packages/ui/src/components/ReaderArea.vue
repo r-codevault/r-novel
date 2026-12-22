@@ -2017,19 +2017,17 @@ function updateHandlePositions(withAvoid = true): void {
   const hasLayout = !!(contentBox && (contentBox.width > 0 || contentBox.height > 0));
   const vw = window.innerWidth || 1024;
   const clampX = function (x: number): number { return Math.round(Math.max(8, Math.min(x, vw - 8))); };
-  // 两端木轴: 贴住引文起止的光标边界、占满该行行高(整段引用与局部选区同一套定位)
+  // 两端木轴: 贴住引文起止的光标边界(整段引用与局部选区同一套定位)
   const fallback = hasLayout ? null : { x: 0, top: 40, bottom: 58 };
   const sr = caretRectIn(spEl, cr.startOffset) || fallback;
   const er = caretRectIn(epEl, cr.endOffset) || fallback;
   if (!sr || !er) { handlePos.value = null; if (withAvoid) { setComposerAvoid([]); } return; }
-  const lineHeight = function (r: { top: number; bottom: number }): number {
-    return Math.max(16, Math.round(r.bottom - r.top));
-  };
+  const HANDLE_HEIGHT = 22;
   // below 在木轴形态下不再用于翻转, 保留取值以兼容既有断言(起点 false / 终点 true)
-  // 木轴 4px 宽: 中心压在引文边界上, 只盖住边界两侧各 2px, 不挡正文
+  // 木轴 3px 宽、固定 22px 高: 中心压在引文边界上, 只盖住边界两侧各 1.5px, 不挡正文
   const next = {
-    start: { left: clampX(sr.x - 2), top: Math.round(sr.top), height: lineHeight(sr), below: false },
-    end: { left: clampX(er.x + 2), top: Math.round(er.top), height: lineHeight(er), below: true },
+    start: { left: clampX(sr.x - 2), top: Math.round(sr.top), height: HANDLE_HEIGHT, below: false },
+    end: { left: clampX(er.x + 2), top: Math.round(er.top), height: HANDLE_HEIGHT, below: true },
   };
   handlePos.value = next;
   // 拖动指针期间卡片隐藏, 不必每帧写入避让矩形(松开后统一算一次, 避免卡片反复重排)

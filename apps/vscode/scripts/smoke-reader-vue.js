@@ -3523,6 +3523,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(document.querySelector('[data-note-handle="end"]'), '应有终点气泡指针');
     assert(!document.querySelector('[data-note-handle="start"]').classList.contains('below'),
       '起点气泡指针默认在文字上方(尖角朝下)');
+    assert(/height:\s*22px/.test(document.querySelector('[data-note-handle="start"]').getAttribute('style') || '')
+      && /height:\s*22px/.test(document.querySelector('[data-note-handle="end"]').getAttribute('style') || ''),
+      '两端木轴高度应固定 22px');
     assert(document.querySelector('[data-note-handle="end"]').classList.contains('below'),
       '终点气泡指针默认在段落末尾右下方(尖角朝上)');
     assert(hp0.classList.contains('rd-para-active'), '整段选中时段落应带选中态下划线');

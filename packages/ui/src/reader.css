@@ -2020,13 +2020,13 @@
   }
   .note-sel-btn:hover { background: var(--accent); color: var(--accent-fg); }
 
-  /* 引文起止手柄 = 卷轴两端的细木轴: 4px 竖圆柱贴住引文边界、占满行高, 上下各露一截小铜轴头。
-     做细是为了不挡正文: 木轴只压住边界两侧各 2px, 轴头只外扩 3px。
+  /* 引文起止手柄 = 卷轴两端的细木轴: 3px 宽、固定 22px 高, 贴住引文边界。
+     做细是为了不挡正文: 木轴中心压在边界上, 只盖住边界两侧各 1.5px, 轴头只外扩 3px。
      层级高于笔记卡片(46): 终点木轴在段落末尾右侧时可能落在卡片上方区域, 必须可点可拖 */
   .note-sel-handle {
     position: fixed; z-index: 48;
     box-sizing: border-box;
-    width: 4px; padding: 0; margin: 0; border: 0;
+    width: 3px; padding: 0; margin: 0; border: 0;
     /* 木轴配色由主题强调色推导, 7 套预设/省份/节气/节日主题自动跟随 */
     --rod: color-mix(in srgb, var(--accent) 55%, #6b4a2a);
     --rod-d: color-mix(in srgb, var(--accent) 28%, #24170c);
@@ -2038,7 +2038,7 @@
     border-radius: 2px;
     box-shadow: 0 2px 5px var(--shadow-color, rgba(0, 0, 0, .28));
     cursor: grab; touch-action: none;
-    /* left 是木轴中线, top/height 由 JS 给(行高) */
+    /* left 是木轴中线, top 由 JS 给, height 固定 22px */
     transform: translate(-50%, 0);
   }
   /* 上下轴头: 比木轴宽一圈的小铜帽 */
